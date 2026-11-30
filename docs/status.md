@@ -3,7 +3,7 @@
 新しいセッションはまずこのファイルを読む。更新は PR をマージするたび、または週次レビューで行う。
 
 ## 現在地（2026-11-28）
-- **公開直後のジョブを作っている（#248 → `spec:` の PR #249 → 実装 #250）**。オーナーの決定（2026-11-28）: 実行場所は GitHub Actions、起動は 10 分ごとの定期実行、範囲は実行チェックと静止サムネまで。**#249 はオーナーのマージ待ち。実装はブランチ `feat/250-post-publish-job`（#249 の上に積んである。#249 がマージされたら `git rebase --onto origin/main spec/248-post-publish-job`）**
+- **公開直後のジョブを作っている（#248 → `spec:` の PR #249 → 実装 #250）**。オーナーの決定（2026-11-28）: 実行場所は GitHub Actions、起動は 10 分ごとの定期実行、範囲は実行チェックと静止サムネまで。#249 はオーナーがマージ済み（2026-11-30）。実装は PR #251。オーナーは Variables の `APP_ORIGIN` と R2 の鍵（Secrets）を設定済み（AI のトークンでは一覧を読めないので、ジョブの実行結果で確かめる）
   - できたもの: ハーネスのページ `/harness/<post_id>`（`apps/web/src/harness/`。`useSinglePlayer` と `GameFrame` をそのまま使い、INITED になったら自分で `start`。結果は `<main data-harness>` に JSON）、結果の反映（`apps/api/src/post-publish.ts` の `judge` / `pendingPosts` / `applyCheck`）、ブラウザで開く部分（`apps/api/scripts/harness-browser.ts`。Playwright 1.63.0）、ジョブ（`scripts/post-publish.ts`。`count` で件数だけ）、ワークフロー `post-publish.yml`（対象が 0 件ならブラウザを入れない）、R2 の `putThumb`
   - **まだのもの**: `GET /api/posts/{id}/thumb`（R2 から読んで配る。`r2.ts` に GET が無い）と、ゲームページでのサムネの表示。ここまでやって #250 を閉じる。`set-thumb-key` のワークフローは、ジョブが本番で動くのを見てから消す
   - **固まったゲームはページごと止める**。この環境の headless Chromium では、アプリと配信を別のサイト（127.0.0.1 と localhost）にしても、`for(;;)` のゲームが Host のページを止め、監視タイマーも `data-harness` の読み取りも止まった。ジョブは 30 秒で外から打ち切り、ゲームの HTML が 200 で届いていたら broken（`invalid`）にする。届いていなければ retry（公開直後は KV の反映待ちで 404）
