@@ -78,8 +78,10 @@ export interface PendingPost {
 }
 
 /**
- * ジョブの対象。公開中・未校正・`thumb_key` が NULL の投稿（公開の古い順）。
- * `redoManual`（R2 の鍵がある）なら、目印 `manual` の投稿も拾って画像を作る。
+ * ジョブの対象。公開中・未校正・`thumb_key` が NULL の投稿。
+ * `redoManual`（R2 の鍵がある）なら、目印 `manual` の投稿も拾って画像を作る（NULL の投稿の後）。
+ * 上限を超えるときは無作為に選ぶ。古い順にすると、毎回 retry になる投稿（配信されない、など）や
+ * 落ちても状態が変わらない投稿が先頭に居座り、後ろの投稿に順番が回らない。
  */
 export async function pendingPosts(
   db: Db,
@@ -92,7 +94,7 @@ export async function pendingPosts(
       and ((p.calibration = 'uncalibrated' and p.thumb_key is null)
         or (${opts.redoManual} and p.thumb_key = ${MANUAL_THUMB_KEY}
           and p.calibration in ('uncalibrated', 'calibrated')))
-    order by p.published_at, p.id
+    order by (p.thumb_key is null) desc, random()
     limit ${opts.limit ?? BATCH_LIMIT}`);
   return rows.map((r) => ({ id: r.id, thumbKey: r.thumb_key }));
 }
