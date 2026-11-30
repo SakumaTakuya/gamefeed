@@ -33,6 +33,8 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
   /** trust_score 10（公開すると limited） */
   let newbie: { id: string; cookie: string };
   let salt = 0;
+  /** R2 の代わり（静止サムネ） */
+  let thumbStore: Map<string, Uint8Array>;
 
   beforeAll(async () => {
     const h = createDb(url as string, { max: 1 });
@@ -69,7 +71,18 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       appOrigin: BASE,
       now: () => NOW,
     };
-    app = createApp({ auth, baseURL: BASE, publish: deps });
+    thumbStore = new Map();
+    app = createApp({
+      auth,
+      baseURL: BASE,
+      publish: deps,
+      thumbs: {
+        getThumb: async (key) => {
+          if (thumbStore.get(key)?.length === 0) throw new Error("R2 GetObject が 503 を返した");
+          return thumbStore.get(key) ?? null;
+        },
+      },
+    });
 
     const test = ((await auth.$context) as unknown as { test: TestHelpers }).test;
     async function login(email: string, handle: string, trustScore: number) {
@@ -118,6 +131,7 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       published_at: NOW.toISOString(),
       liked: false,
       stats: null,
+      thumb: false,
     });
   });
 
@@ -133,6 +147,7 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       published_at: NOW.toISOString(),
       liked: false,
       stats: null,
+      thumb: false,
     });
   });
 
@@ -318,6 +333,46 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
   const statsOf = async (id: string) =>
     ((await (await get(id)).json()) as { stats: unknown }).stats;
   const dev = (id: string, query: string) => app.request(`/api/posts/${id}/deviation${query}`);
+
+  it("R-mc.A9-1 GET /api/posts/:id/thumb は、見える投稿に本物のキーがあるときだけ画像を返す。投稿の thumb もそれに合わせる", async () => {
+    const id = await post(true);
+    const key = `thumbs/${id}.webp`;
+    const webp = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+    const thumb = (postId: string) => app.request(`/api/posts/${postId}/thumb`);
+    const flag = async () =>
+      ((await (await app.request(`/api/posts/${id}`)).json()) as { thumb: boolean }).thumb;
+    thumbStore.set(key, webp);
+
+    // thumb_key が NULL、目印 manual（画像はまだ）
+    expect((await thumb(id)).status).toBe(404);
+    await db.execute(sql`update posts set thumb_key = 'manual' where id = ${id}`);
+    expect((await thumb(id)).status).toBe(404);
+    expect(await flag()).toBe(false);
+
+    await db.execute(sql`update posts set thumb_key = ${key} where id = ${id}`);
+    const res = await thumb(id);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(webp);
+    expect(await flag()).toBe(true);
+
+    // キーはあるが R2 に無い
+    thumbStore.delete(key);
+    expect((await thumb(id)).status).toBe(404);
+    // R2 が読めない（空の値を「失敗」の印にしている）。無い画像と区別して 500
+    thumbStore.set(key, new Uint8Array());
+    expect((await thumb(id)).status).toBe(500);
+    thumbStore.set(key, webp);
+
+    // 見えない投稿、存在しない ID、形の違う ID は区別しない
+    await db.execute(sql`update posts set base_status = 'unpublished' where id = ${id}`);
+    const hidden = await thumb(id);
+    expect(hidden.status).toBe(404);
+    expect(await hidden.json()).toEqual({ error: "not_found" });
+    expect((await thumb("01M782MV00TMYMTHTGG5C6KS3Z")).status).toBe(404);
+    expect((await thumb("x")).status).toBe(404);
+  });
 
   it("R-run.A14-6 校正済みの投稿は stats にプレイ数（分布の件数）といいね数を返す", async () => {
     const id = await post(true);

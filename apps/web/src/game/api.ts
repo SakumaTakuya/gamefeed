@@ -14,6 +14,8 @@ export interface PostInfo {
   liked: boolean;
   /** プレイ数といいね数。校正済みの投稿だけ（product#9 の 5）。それ以外・読めないときは null */
   stats: PostStats | null;
+  /** 静止サムネがあるか（`GET /api/posts/{id}/thumb`。mc#A.9） */
+  thumb: boolean;
 }
 
 export interface PostStats {
@@ -74,6 +76,7 @@ export function readPostLookup(status: number, body: unknown): PostLookup {
       handle: author.handle,
       liked: body.liked === true,
       stats: readStats(body.stats),
+      thumb: body.thumb === true,
     },
   };
 }

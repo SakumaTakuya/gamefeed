@@ -5,7 +5,10 @@
 ## 現在地（2026-11-28）
 - **公開直後のジョブを作っている（#248 → `spec:` の PR #249 → 実装 #250）**。オーナーの決定（2026-11-28）: 実行場所は GitHub Actions、起動は 10 分ごとの定期実行、範囲は実行チェックと静止サムネまで。#249 はオーナーがマージ済み（2026-11-30）。実装は PR #251。オーナーは Variables の `APP_ORIGIN` と R2 の鍵（Secrets）を設定済み（AI のトークンでは一覧を読めないので、ジョブの実行結果で確かめる）
   - できたもの: ハーネスのページ `/harness/<post_id>`（`apps/web/src/harness/`。`useSinglePlayer` と `GameFrame` をそのまま使い、INITED になったら自分で `start`。結果は `<main data-harness>` に JSON）、結果の反映（`apps/api/src/post-publish.ts` の `judge` / `pendingPosts` / `applyCheck`）、ブラウザで開く部分（`apps/api/scripts/harness-browser.ts`。Playwright 1.63.0）、ジョブ（`scripts/post-publish.ts`。`count` で件数だけ）、ワークフロー `post-publish.yml`（対象が 0 件ならブラウザを入れない）、R2 の `putThumb`
-  - **まだのもの**: `GET /api/posts/{id}/thumb`（R2 から読んで配る。`r2.ts` に GET が無い）と、ゲームページでのサムネの表示。ここまでやって #250 を閉じる。`set-thumb-key` のワークフローは、ジョブが本番で動くのを見てから消す
+  - **本番で動いた（2026-11-30）**。#251 のマージ後に `post-publish` を手動で実行し、公開中の 10 本がすべて `ok → thumb`（オーナーが実行結果のページで確認。R2 への保存まで通った）。**AI のトークンでは Actions のログも Secrets / Variables の一覧も読めない**（ログの置き場に接続できない）。結果はジョブの成否と各ステップの成否、オーナーが読む Summary で確かめる
+  - サムネを配る `GET /api/posts/{id}/thumb`（`app.ts`。見える投稿に本物のキーがあるときだけ `image/webp`、1 時間キャッシュ。それ以外は理由を区別せず `not_found`）、投稿の `thumb`（真偽値）、`r2.ts` の `getThumb`、ゲームページ（始める前と読み込み中の画面にサムネを暗くして敷く）
+  - **定期実行がまだ 1 回も走っていない**（マージから 1 時間あまりの時点）。GitHub の定期実行は追加直後に遅れることがあるが、次のセッションで `gh api "repos/SakumaTakuya/gamefeed/actions/runs?event=schedule"` を見て、走っていなければ起動のしかたを見直す（公開時に API から `workflow_dispatch` を呼ぶ、など。#248 で後回しにした案）
+  - まだのもの: `set-thumb-key` のワークフローを消す（定期実行が動くのを見てから）。一覧にサムネを出す（一覧の画面がまだ無い）。e2e を CI で回す
   - **固まったゲームはページごと止める**。この環境の headless Chromium では、アプリと配信を別のサイト（127.0.0.1 と localhost）にしても、`for(;;)` のゲームが Host のページを止め、監視タイマーも `data-harness` の読み取りも止まった。ジョブは 30 秒で外から打ち切り、ゲームの HTML が 200 で届いていたら broken（`invalid`）にする。届いていなければ retry（公開直後は KV の反映待ちで 404）
   - **`gameUrl` は https 以外を localhost にしか許さない**。手元の e2e はアプリを 127.0.0.1:5300、配信を localhost:5301 にする（逆にするとページが例外で描かれない）
   - 手元の e2e: `VITE_GAMES_ORIGIN=http://localhost:5301 pnpm --filter @gamefeed/web build` → `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers pnpm --filter @gamefeed/api harness:e2e`。配信は `apps/games` の Worker のハンドラを Node の HTTP で包む（R2 と KV だけ代わり。CSP と SDK の差し込みは本番のコード）

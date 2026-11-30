@@ -38,6 +38,7 @@ const found: Extract<PostLookup, { kind: "found" }> = {
     handle: "taku-sakuma",
     liked: false,
     stats: null,
+    thumb: false,
   },
 };
 const BINS = [
