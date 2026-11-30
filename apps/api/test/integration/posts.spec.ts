@@ -76,7 +76,12 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       auth,
       baseURL: BASE,
       publish: deps,
-      thumbs: { getThumb: async (key) => thumbStore.get(key) ?? null },
+      thumbs: {
+        getThumb: async (key) => {
+          if (thumbStore.get(key)?.length === 0) throw new Error("R2 GetObject が 503 を返した");
+          return thumbStore.get(key) ?? null;
+        },
+      },
     });
 
     const test = ((await auth.$context) as unknown as { test: TestHelpers }).test;
@@ -355,6 +360,9 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     // キーはあるが R2 に無い
     thumbStore.delete(key);
     expect((await thumb(id)).status).toBe(404);
+    // R2 が読めない（空の値を「失敗」の印にしている）。無い画像と区別して 500
+    thumbStore.set(key, new Uint8Array());
+    expect((await thumb(id)).status).toBe(500);
     thumbStore.set(key, webp);
 
     // 見えない投稿、存在しない ID、形の違う ID は区別しない

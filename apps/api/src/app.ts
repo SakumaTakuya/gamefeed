@@ -134,7 +134,8 @@ export function createApp(input: AppInput): Hono {
   // 目印 `manual`・NULL・見えない投稿・存在しない ID は、理由を区別せず not_found
   app.get("/api/posts/:id/thumb", async (c) => {
     const key = input.thumbs ? await readThumbKey(publish.db, c.req.param("id")) : null;
-    const webp = key ? await input.thumbs?.getThumb(key).catch(() => null) : null;
+    // R2 に無ければ null。読めなかった（権限、5xx、通信）は握りつぶさず 500 にする
+    const webp = key ? await input.thumbs?.getThumb(key) : null;
     if (!webp) {
       c.header("cache-control", "no-store");
       return c.json({ error: "not_found" }, 404);
