@@ -127,16 +127,16 @@ dbSuite("R-mc.A9-1 公開直後のジョブ（対象の拾い方と結果の反�
     return { puts, putThumb: async (key: string, webp: Uint8Array) => void puts.set(key, webp) };
   }
 
-  it("拾うのは、公開中・未校正・thumb_key が NULL の投稿だけ。公開の古い順", async () => {
+  it("拾うのは、公開中・未校正・thumb_key が NULL の投稿だけ", async () => {
     await seed(A, { status: "public" });
     await seed(B, { status: "limited" });
     await seed(C, { status: "draft" });
     await seed(D, { calibration: "invalid" });
     await seed(E, { thumbKey: MANUAL_THUMB_KEY });
-    await h.db.execute(
-      sql`update posts set published_at = now() - interval '1 hour' where id = ${B}`,
-    );
-    expect((await pendingPosts(h.db, { redoManual: false })).map((p) => p.id)).toEqual([B, A]);
+    expect((await pendingPosts(h.db, { redoManual: false })).map((p) => p.id).sort()).toEqual([
+      A,
+      B,
+    ]);
   });
 
   it("R2 の鍵があるときは、目印 manual の投稿（校正済みも）も拾って画像を作り直す", async () => {
@@ -146,6 +146,21 @@ dbSuite("R-mc.A9-1 公開直後のジョブ（対象の拾い方と結果の反�
     await seed(D, { thumbKey: MANUAL_THUMB_KEY, calibration: "invalid" });
     const got = await pendingPosts(h.db, { redoManual: true });
     expect(got.map((p) => p.id).sort()).toEqual([A, B]);
+  });
+
+  it("上限を超えるときは無作為に選ぶ（進まない投稿が先頭に居座らない）。NULL の投稿は目印の投稿より先", async () => {
+    for (const id of [A, B, C, D]) await seed(id);
+    await seed(E, { thumbKey: MANUAL_THUMB_KEY });
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const got = await pendingPosts(h.db, { redoManual: true, limit: 2 });
+      expect(got).toHaveLength(2);
+      for (const p of got) seen.add(p.id);
+    }
+    // 40 回引いて、NULL の 4 件のどれかが 1 度も出ない確率は 4 × (1/2)^40
+    expect([...seen].sort()).toEqual([A, B, C, D]);
+    const all = await pendingPosts(h.db, { redoManual: true });
+    expect(all.at(-1)?.id).toBe(E);
   });
 
   it("ok: サムネを thumbs/<post_id>.webp に保存して thumb_key を入れる。新作枠（new）に入る", async () => {
