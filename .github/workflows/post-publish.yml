@@ -5,8 +5,11 @@ name: post-publish
 # 対象が 0 件ならブラウザを入れずに終わる。
 #
 # Secrets: `SUPABASE_DIRECT_URL`（db-migrate と同じ）。
-#   サムネを保存するには `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_ENDPOINT` / `R2_BUCKET`（Vercel と同じ値）。
-#   無ければ実行チェックだけして、thumb_key に目印を入れる（ランには出る）。
+#   サムネを保存するには `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`。Vercel に入れた値は後から読めないので、
+#   Cloudflare の R2 で API トークンを新しく作る（Object Read & Write、バケットは gamefeed-games だけ）。前のトークンはそのまま使える。
+#   エンドポイントは `CLOUDFLARE_ACCOUNT_ID`（deploy-games と同じ Secret）から作り、バケットは gamefeed-games（.env.example と同じ）。
+#   別の値にするときだけ Variables の `R2_ENDPOINT` / `R2_BUCKET` を入れる。
+#   鍵が無ければ実行チェックだけして、thumb_key に目印を入れる（ランには出る）。
 # Variables: `APP_ORIGIN`（例 https://gamefeed-seven.vercel.app）。
 on:
   schedule:
@@ -49,5 +52,5 @@ jobs:
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || format('https://{0}.r2.cloudflarestorage.com', secrets.CLOUDFLARE_ACCOUNT_ID) }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'gamefeed-games' }}
