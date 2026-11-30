@@ -127,11 +127,36 @@ export function createR2Storage(
     }
   }
 
+  async function getObject(key: string): Promise<Uint8Array | null> {
+    const url = new URL(`${base}/${cfg.bucket}/${key}`);
+    const headers = { "x-amz-date": amzDateOf(now()), "x-amz-content-sha256": sha256Hex("") };
+    const authorization = signV4({
+      method: "GET",
+      url,
+      headers,
+      region: "auto",
+      service: "s3",
+      accessKeyId: cfg.accessKeyId,
+      secretAccessKey: cfg.secretAccessKey,
+    });
+    const res = await doFetch(url.toString(), {
+      method: "GET",
+      headers: { ...headers, authorization },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => "")).slice(0, 200);
+      throw new Error(`R2 GetObject ${key} が ${res.status} を返した: ${detail}`);
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   return {
     put: (key, html) => putObject(key, html, "text/html; charset=utf-8"),
     // 入力ログ（dm#A.6 `replays/{session_id}.json.gz`）。gzip 済みのバイト列をそのまま置く
     putReplay: (key, gz) => putObject(key, gz, "application/gzip"),
     // 静止サムネ（dm#A.6 `thumbs/{post_id}.webp`。公開直後のジョブ。sc#A.10）
     putThumb: (key, webp) => putObject(key, webp, "image/webp"),
+    getThumb: (key) => getObject(key),
   };
 }

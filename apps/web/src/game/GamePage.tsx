@@ -111,6 +111,13 @@ function Player({ postId, src }: { postId: string; src: string }) {
     deviation,
   });
   const dead = view.kind === "unavailable" || view.kind === "stopped";
+  // 始める前は、静止サムネ（公開直後のジョブが撮った、開始 1.5 秒後の画面）を敷く。文字が読めるよう暗くする
+  const thumb =
+    (view.kind === "loading" || view.kind === "start") &&
+    lookup?.kind === "found" &&
+    lookup.post.thumb
+      ? thumbBackdrop(postId)
+      : null;
 
   return (
     <main style={styles.stage}>
@@ -119,7 +126,10 @@ function Player({ postId, src }: { postId: string; src: string }) {
 
         {/* Host の UI は iframe より上のレイヤに置く（se#A.3）。遊んでいる間は何もかぶせない */}
         {view.kind !== "playing" && (
-          <div style={styles.overlay}>
+          <div
+            style={thumb ? { ...styles.overlay, ...thumb } : styles.overlay}
+            data-thumb={thumb ? "" : undefined}
+          >
             {view.kind === "loading" && <p>ゲームを読み込んでいます…</p>}
 
             {view.kind === "start" && (
@@ -244,6 +254,19 @@ function Player({ postId, src }: { postId: string; src: string }) {
 }
 
 /** プレイ数といいね数（校正済みの投稿だけ。product#9 の 5） */
+/** 静止サムネを敷くスタイル。画像が読めなくても、下の色（overlay の背景）のまま */
+export function thumbBackdrop(postId: string): {
+  backgroundImage: string;
+  backgroundSize: string;
+  backgroundPosition: string;
+} {
+  return {
+    backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), url("/api/posts/${postId}/thumb")`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+  };
+}
+
 function Stats({ stats }: { stats: Counts }) {
   return (
     <span style={styles.stats}>

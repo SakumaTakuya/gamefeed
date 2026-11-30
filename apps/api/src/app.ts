@@ -19,7 +19,8 @@ import { createMcpFetchHandler } from "./mcp.ts";
 import { parseModerationReason, restorePost } from "./moderation.ts";
 import { consentPage, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
-import { parseScoreQuery, readDeviation, readPublicPost } from "./post-read.ts";
+import type { ThumbStorage } from "./post-publish.ts";
+import { parseScoreQuery, readDeviation, readPublicPost, readThumbKey } from "./post-read.ts";
 import type { PublishDeps } from "./publish.ts";
 import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
@@ -55,6 +56,8 @@ export interface AppDeps {
   gamesSigningSecret?: string;
   /** 入力ログの置き場（R2）。無ければ結果は受理するが入力ログは保存しない（dm#A.6） */
   replays?: ReplayStorage;
+  /** 静止サムネの置き場（R2）。無ければ `GET /api/posts/:id/thumb` は `not_found`（mc#A.9） */
+  thumbs?: Pick<ThumbStorage, "getThumb">;
   /** 運営の `users.id`（se#A.8 の `MODERATOR_IDS`）。無い・空なら運営の操作は誰も呼べない */
   moderatorIds?: readonly string[];
   /** [0, 1) の乱数。山札の抽選（run#A.10）とランの seed に使う。既定は Math.random。テストは seed から決まるものを渡す */
@@ -125,6 +128,26 @@ export function createApp(input: AppInput): Hono {
     const deviceId = parseDeviceId(c.req.header(DEVICE_ID_HEADER));
     const post = await readPublicPost(publish.db, c.req.param("id"), deviceId);
     return post ? c.json(post) : c.json({ error: "not_found" }, 404);
+  });
+
+  // 静止サムネ（mc#A.9、sc#A.10）。匿名で呼べる。見える投稿で、本物のキーが入っているときだけ画像を返す。
+  // 目印 `manual`・NULL・見えない投稿・存在しない ID は、理由を区別せず not_found
+  app.get("/api/posts/:id/thumb", async (c) => {
+    const key = input.thumbs ? await readThumbKey(publish.db, c.req.param("id")) : null;
+    const webp = key ? await input.thumbs?.getThumb(key).catch(() => null) : null;
+    if (!webp) {
+      c.header("cache-control", "no-store");
+      return c.json({ error: "not_found" }, 404);
+    }
+    // 画像は作り直さない（1 投稿 1 枚）。制限された投稿のキャッシュは 1 時間で切れる（暫定）
+    return new Response(webp, {
+      status: 200,
+      headers: {
+        "content-type": "image/webp",
+        "cache-control": "public, max-age=3600",
+        "x-content-type-options": "nosniff",
+      },
+    });
   });
 
   // ゲームページの「今の偏差値」（product#5.3、sc#A.5）。匿名で呼べ、セッションも主体も引かない。何も残さない
@@ -333,7 +356,7 @@ export function depsFromConfig(config: ApiConfig): AppDeps {
     auth,
     baseURL: config.baseURL,
     publish,
-    ...(storage ? { replays: storage } : {}),
+    ...(storage ? { replays: storage, thumbs: storage } : {}),
     ...(config.gamesSigningSecret ? { gamesSigningSecret: config.gamesSigningSecret } : {}),
     moderatorIds: config.moderatorIds,
   };

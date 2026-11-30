@@ -16,6 +16,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { postStats, posts, users } from "./db/schema.ts";
+import { MANUAL_THUMB_KEY } from "./manual-thumb.ts";
 
 /** ULID（dm#A.1）。形の違う ID は DB を引かずに「無い」 */
 const POST_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -34,6 +35,21 @@ export interface PublicPost {
    * 校正済みの投稿だけ（product#9 の 5）。それ以外は null
    */
   stats: { plays: number; likes: number; histogram: HistogramBin[] } | null;
+  /** 静止サムネがあるか。あれば `GET /api/posts/{id}/thumb` で取れる（mc#A.9）。無ければ「？」の枠 */
+  thumb: boolean;
+}
+
+/** `thumb_key` が本物のキーか。NULL と目印 `manual`（画像はまだ）は false */
+const hasThumb = (key: string | null): key is string => key !== null && key !== MANUAL_THUMB_KEY;
+
+/** 見える投稿（limited / public）の静止サムネのキー。無ければ null（存在しない ID・見えない投稿も同じ） */
+export async function readThumbKey(db: Db, postId: string): Promise<string | null> {
+  if (!POST_ID.test(postId)) return null;
+  const [row] = await db
+    .select({ thumbKey: posts.thumbKey })
+    .from(posts)
+    .where(and(eq(posts.id, postId), visible));
+  return row && hasThumb(row.thumbKey) ? row.thumbKey : null;
 }
 
 /** 投稿状態が `limited` / `public` か（dm#A.4 のビュー post_status。制限は indiv_restricted と tree_locks から） */
@@ -71,6 +87,7 @@ export async function readPublicPost(
             where l.post_id = ${posts.id} and a.device_id = ${deviceId})`
         : sql<boolean>`false`,
       calibration: posts.calibration,
+      thumbKey: posts.thumbKey,
       plays: postStats.n,
       scores: postStats.scores,
       // 選択列の副問い合わせでは表名を自分で書く（drizzle は `${posts.id}` を表名なしの "id" にする）
@@ -97,6 +114,7 @@ export async function readPublicPost(
             histogram: histogram([...(row.scores ?? [])].sort((a, b) => a - b)),
           }
         : null,
+    thumb: hasThumb(row.thumbKey),
   };
 }
 

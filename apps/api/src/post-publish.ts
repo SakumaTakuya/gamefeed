@@ -101,6 +101,8 @@ export async function pendingPosts(
 
 export interface ThumbStorage {
   putThumb(key: string, webp: Uint8Array): Promise<void>;
+  /** 無ければ null */
+  getThumb(key: string): Promise<Uint8Array | null>;
 }
 
 /**
@@ -115,7 +117,7 @@ export async function applyCheck(
   db: Db,
   postId: string,
   outcome: CheckOutcome,
-  io: { thumb: Uint8Array | null; storage: ThumbStorage | null },
+  io: { thumb: Uint8Array | null; storage: Pick<ThumbStorage, "putThumb"> | null },
 ): Promise<"thumb" | "manual" | "invalid" | "none"> {
   if (outcome.kind === "retry") return "none";
   const published = sql`exists (
