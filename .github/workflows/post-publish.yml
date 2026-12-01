@@ -13,8 +13,9 @@ name: post-publish
 # Variables: `APP_ORIGIN`（例 https://gamefeed-seven.vercel.app）。
 on:
   schedule:
-    # 10 分ごと（暫定）。GitHub の定期実行は遅れることがある
-    - cron: "*/10 * * * *"
+    # 10 分ごと（暫定）。毎時 3 分から（0 分ちょうどは GitHub 側が混み、遅れたり落とされたりしやすい）。
+    # 2026-12-01: `*/10` で登録してから 10 時間、1 回も起動しなかったので、式を変えて登録し直した（#250）
+    - cron: "3-59/10 * * * *"
   workflow_dispatch:
     inputs:
       post_id:
