@@ -2,7 +2,7 @@
 
 仕様のうち並行性・状態遷移が絡む箇所を TLA+ でモデル化し、TLC で有限境界の全状態を網羅検査する。旧 `spec.md` 13 章の「別添」はリポジトリに存在したことがなく、ここにあるモデルは 2026-11-08 に新文書（`docs/protocol.md`・`run.md`・`scoring.md`・`moderation.md`・`data-model.md`）から書き起こしたもの（#68）。
 
-`scoring_check.py` は数値の検査（`scoring.md` A.11 の S1〜S6）で、TLA+ ではない。`python3 verification/scoring_check.py` で走る。
+`scoring_check.py` は数値の検査（`scoring.md` A.11 の S1〜S7）で、TLA+ ではない。`python3 verification/scoring_check.py` で走る。
 
 ## 実行
 

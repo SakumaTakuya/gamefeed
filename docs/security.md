@@ -112,7 +112,7 @@ Referrer-Policy: no-referrer
 
 | 項目 | 規則 |
 | --- | --- |
-| 発行 | Host（ログイン済みの作者）が `GET /api/posts/{id}/play-token` を呼ぶ。作者本人で投稿が `draft` のときだけ返す。他は `not_found` |
+| 発行 | Host（ログイン済みの作者）が `GET /api/posts/{id}/play-token` を呼ぶ。作者本人で投稿が `draft` のときだけ返す。他は `not_found`。応答は `{token, exp, game_hash}`。`game_hash` は発行時の `posts.game_hash` で、試遊の結果に添えて送る（`scoring.md` A.12。#254） |
 | 形 | `base64url(post_id + "." + exp) + "." + base64url(HMAC-SHA256(secret, post_id + "." + exp))`。`exp` は発行から `PLAY_TOKEN_TTL = 10 分`（暫定） |
 | 検証 | Worker が `GAMES_SIGNING_SECRET`（API と共有する秘密）で検証し、`post_id` が URL と一致し `exp` が未来なら配信する。トークンは `?t=` に載せる。`referrerpolicy=no-referrer` なので Guest 内からも外に漏れない |
 | 使い回し | 期限内なら何度でも使える（試遊で何度もリロードする）。期限が切れたら Host が取り直す |
