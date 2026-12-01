@@ -12,7 +12,7 @@
 - [ ] 配信 Worker がリダイレクトを返さない（PT-5.3-4, R-5.3-4）
 - [ ] 配信レスポンスの CSP が se#A.4 のヘッダと一致する（`default-src 'none'`、`worker-src 'none'`、`frame-src 'none'`、`object-src 'none'`、`base-uri 'none'`、`form-action 'none'`、`frame-ancestors <app origin>` を含む）。`Cross-Origin-Resource-Policy: cross-origin`、`nosniff`、`Referrer-Policy: no-referrer`（PT-5.3-7〜11）
 - [ ] `<meta http-equiv>` で CSP を緩められない（PT-5.3-8）
-- [ ] 配信可否は KV `serve:<post_id>` で判定し、`ok` 以外は 404。`draft` は有効な試遊トークン（`?t=`）があるときだけ配信し、期限切れ・他の `post_id` のトークンは 404（R-se.A5-1, R-se.A5-2）
+- [ ] 配信可否は KV `serve:<post_id>` で判定し、`ok` 以外は 404。`draft` は有効な試遊トークン（`?t=`）があるときだけ配信し、期限切れ・他の `post_id` のトークン・KV と違う内容を名指ししたトークンは 404（R-se.A5-1, R-se.A5-2）
 - [ ] `Cache-Control` が状態ごとに se#A.4 のとおり（`draft` は `no-store`）
 - [ ] `/lib/` は `manifest.json` にある `name@version` だけを返し、`sha256` が一致する（R-se.A9-1）
 

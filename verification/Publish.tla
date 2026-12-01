@@ -26,7 +26,7 @@ CONSTANTS
   MaxFaults,      \* how many R2 / KV writes may fail in one behaviour
   ClearOnReplace, \* A.6 step 7: replacing a draft's content clears the author's record
   StaleGuard,     \* sc#A.12: a result for a draft is refused when its game_hash is not the current one
-  PinServed       \* the delivery origin serves a draft only when it holds the content play-token named
+  PinServed       \* se#A.5: the trial token names the content; a draft is served only when KV holds it
 
 ASSUME Rule \in {"asis", "D"}
 ASSUME ClearOnReplace \in BOOLEAN /\ StaleGuard \in BOOLEAN /\ PinServed \in BOOLEAN
