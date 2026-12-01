@@ -2,7 +2,7 @@
 
 仕様のうち並行性・状態遷移が絡む箇所を TLA+ でモデル化し、TLC で有限境界の全状態を網羅検査する。旧 `spec.md` 13 章の「別添」はリポジトリに存在したことがなく、ここにあるモデルは 2026-11-08 に新文書（`docs/protocol.md`・`run.md`・`scoring.md`・`moderation.md`・`data-model.md`）から書き起こしたもの（#68）。
 
-`scoring_check.py` は数値の検査（`scoring.md` A.11 の S1〜S6）で、TLA+ ではない。`python3 verification/scoring_check.py` で走る。
+`scoring_check.py` は数値の検査（`scoring.md` A.11 の S1〜S7）で、TLA+ ではない。`python3 verification/scoring_check.py` で走る。
 
 ## 実行
 
@@ -30,7 +30,7 @@ java -cp ../tla2tools.jar tlc2.TLC -deadlock -config RunLog_faults.cfg RunLog.tl
 | `RunSync.tla` | **#153 より前の設計**のランを Host（`run.ts`）とサーバ（`next` / `result` / `finish`、`summarizeRun`）に分け、順序の入れ替わり・消失・拒否のある通信で結ぶ（#151） | A1〜A6（下） | （#151 の判断材料） |
 | `RunLog.tla` | **現行**（#151 で選んだ設計）: 計画を `POST /runs` で凍結し、サーバは次の手番の結果だけを記録に足す。`next` は無い | F9〜F13 = B1〜B7（下） | R-run.A15-2 |
 | `Lifecycle.tla` | 1 投稿の校正状態（sc#A.7）× 投稿状態（mo#A.2）× 制限と、`limited → public` の昇格、`post_eligibility`（dm#A.4） | L1〜L6（この README で定義） | （R-sc.* / R-mo.* の補助） |
-| `Publish.tla` | `publish_game` のトランザクションと、コミット後の R2 / KV の失敗、同じ入力の呼び直し（mc#A.6, A.7, A.10） | G1〜G6（下） | （#97 の判断材料） |
+| `Publish.tla` | `publish_game` のトランザクションと、コミット後の R2 / KV の失敗、同じ入力の呼び直し（mc#A.6, A.7, A.10）。#254 から、作者の記録と試遊ページ（sc#A.12）、公開の条件（mc#A.6 の 7〜8） | G1〜G11（下） | （#97 の判断材料）、R-mc.A6-2、R-sc.A12-1 |
 | `Moderation.tla` | 2 ユーザー・投稿 3 件の投稿状態・系譜・通報・自動制限・運営操作・ツリー制限・BAN（mo#A.2, A.4〜A.7、dm#A.4, A.5） | M1〜M10（mo#A.10） | R-mo.A10-1 |
 
 ### 性質の対応（文書の ID → モデルの定義）
@@ -48,7 +48,7 @@ java -cp ../tla2tools.jar tlc2.TLC -deadlock -config RunLog_faults.cfg RunLog.tl
 | F3 | 生存 iframe ⊆ `{cur} ∪ Candidates`、`|Candidates| <= 2`。**スロットを手番番号でなく位置と読む**（下の穴 1） | 不変条件 |
 | F5 | `[][frame'[t] = RUNNING かつ frame[t] # RUNNING => frame[t] = INITED]` | アクション性質 |
 | F6 | `<>finished`（`WF_vars(Next)`） | 活性 |
-| F7 | `missTurns` に `isNew` の手番がない | 不変条件 |
+| F7 | `missTurns` に `isNew` の手番がない。**モデルの `isNew` は「`miss_below` が `null` の手番」のこと**。#254 から新作枠の手番も `miss_below` を持つので、エンドレスは `isNew` が常に FALSE の場合にあたる（モデルが調べる振る舞いの一部で、F1〜F8 はそのまま成り立つ） | 不変条件 |
 | F8 | `~startedAfterZero`（残機 0 で `start` を送った履歴がない）。`Cheat = FALSE` でだけ検査 | 不変条件 |
 | F9 | `finish` 時、サーバの到達本数は Host の 3 回目のミスの手番を超えない（結果を送らない `Withhold`、残機を無視する `Cheat` でも）。全部送れば 3 回目のミスの手番と一致し、ミスが 3 回未満なら最後に報告した手番。未提出の手番は run#A.7 / sc#A.9 の規則（最後の結果より後は数えず、前は `miss_below` ありならミス・なしなら skip） | 不変条件 |
 | A1 / B3 | 凍結した到達本数が、遊ぶ側が見た本数と同じ | 不変条件 |
@@ -155,6 +155,30 @@ java -cp ../tla2tools.jar tlc2.TLC -deadlock -config Publish.cfg Publish.tla
 | `Publish.cfg` | #97 の案 D（`post_id` の投稿が `draft` 以外でも、内容が同じなら何も変えずにその投稿を返して 11 へ） | **反例なし**（G1〜G8） | 3,033 |
 
 `Publish.tla` が持たないもの: `updated_at`（下書きへの呼び直しは進める）と応答の `reused`（呼び直しで `true` になりうる）。冪等なのは DB の投稿の状態と内容で、応答と `updated_at` は含まない。ほかに `limited` と `public` の区別、`title` / `prompt`、上限、静的検査、`removed` と `restricted`、`unpublish_game` 自身の KV の失敗、同時の呼び出し（mc#A.6 の 12 の直列化）、同一内容の投稿が複数あるときの `updated_at` の順（どれに戻ってもよいものとして検査）。
+
+## 公開の条件と作者の記録（2026-12-02、#254）
+
+#254 は「作者が試遊ページで遊んだ記録が無ければ公開できない」を足した。`Publish.tla` に、作者の記録（`rec` = `posts.author_score` が非 NULL）、開いたままの試遊ページ（`tab`。`play-token` が伝えた `game_hash` と、配信が実際に返した内容の 2 つを持つ）、`PUT /posts/{id}/author-play` を足した。`recOf` は検査用の変数で、その記録を作ったときに作者が実際に遊んだ内容。作者の点の値・速度・0 点の規則と、#254 より前に公開された投稿（記録なし）は持たない。
+
+ほかのモデルは変えていない。#254 は `Run.tla` に手番の種類を足さず（上の F7）、`Lifecycle.tla` / `Moderation.tla` には公開の遷移に条件を足すだけ（振る舞いが減るだけなので、安全性の性質はそのまま成り立つ）。`Run.cfg` と、変更前の `Publish.cfg` は 2026-12-02 に走らせ直して、表と同じ状態数（153,724 / 3,033）で反例なし。
+
+| ID | 性質 | 種類 |
+| --- | --- | --- |
+| G9 | 公開された投稿には作者の記録がある（mc#A.12 の C8、dm I18） | 不変条件 |
+| G10 | `not_played` で断った呼び出しは何も書かない | アクション性質 |
+| G11 | 公開された投稿の記録は、公開された内容を遊んだもの（作者が遊んだのは、遊ぶ側に届くのと同じ内容） | 不変条件 |
+
+G7 / G8（冪等）は `rec` も含めて検査する。
+
+| cfg | 設計 | 結果 | 状態数（distinct） |
+| --- | --- | --- | --- |
+| `Publish.cfg` | 採用（PR #255）。置き換えで記録を消す、`stale` の検査、配信は試遊トークンが名指しした内容だけを返す（`PinServed`。se#A.5） | G1〜G11 は**反例なし** | 10,163 |
+| `Publish_asis.cfg` | #97 より前の文言（上の表と同じ） | **G1 / G2 違反**（6 手。記録を作る 2 手が増えただけで、同じ反例） | — |
+| `Publish_noclear.cfg` | 置き換えで記録を消さない | **G11 違反**（5 手）。h1 を遊ぶ → `post_id` + h2 + `publish: true` で、遊んでいない h2 が公開される | — |
+| `Publish_nostale.cfg` | `stale` の検査なし | **G11 違反**（6 手）。試遊ページを開く（h1）→ AI が h2 に置き換え → 開いたままのページで「もう一回」→ h1 の結果が h2 の記録になる → 公開 | — |
+| `Publish_lag.cfg` | 試遊トークンが内容を名指ししない（PR #255 の最初の版） | **G11 違反**（7 手）。h2 への置き換えで KV の書き込みが失敗（配信はまだ h1）→ 試遊ページを開く。`play-token` は DB の h2 を伝え、配信は h1 を返す → 呼び直しで KV が h2 になる → 遊んだ結果（中身は h1）が `game_hash = h2` で届き、受理される → 公開 | — |
+
+**`Publish_lag.cfg` が指した穴（2026-12-02 にオーナーが「直す」、同じ PR で文書を直した）**: `stale` の検査は「ページが知らされたハッシュ」と DB を比べるが、ページが実際に読み込むのは配信（KV）が返した内容で、この 2 つは KV の書き込みが失敗している間ずれる。モデルは失敗で表しているが、実際は失敗が無くても、KV の反映（最大 60 秒）と `Cache-Control`（60 秒）の間は同じことが起きる。直し方: 試遊トークンに内容のハッシュを入れ、Worker は KV のハッシュと違えば下書きを配信しない（se#A.5、B.5）。モデルでは `OpenTab` の「配信が返す内容 = `play-token` が伝えた内容」。`stale` の検査（開いたままのページ）と両方が要る。
 
 ## 境界と限界
 

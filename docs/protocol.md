@@ -33,7 +33,7 @@ Guest → Host:
 
 | type | ペイロード | 送るとき |
 | --- | --- | --- |
-| `ready` | `sdk, title, verb, input, duration, target` | SDK の初期化が終わった直後に 1 回。値は `game-contract.md` A.3 のメタ宣言 |
+| `ready` | `sdk, title, verb, input, duration` | SDK の初期化が終わった直後に 1 回。値は `game-contract.md` A.3 のメタ宣言。`target` は `gf:target` の廃止（#254、`game-contract.md` B.14）で外した |
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
 | `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は終了時のフレーム番号（`time_limit` 以下） |
 | `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない |
@@ -69,7 +69,7 @@ sequenceDiagram
     participant Game as ゲームのコード
     participant Host
 
-    SDK->>Host: ready{sdk, title, verb, input, duration, target}
+    SDK->>Host: ready{sdk, title, verb, input, duration}
     Host->>SDK: init{session_id, seed, mode, time_limit, speed}
     SDK->>Game: onInit({seed, mode})
     Host->>SDK: start

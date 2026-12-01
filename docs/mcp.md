@@ -44,7 +44,7 @@
 | `title` | string? | 省略時は `<title>`。前後の空白を除いて 1〜40 文字（書記素クラスタ数。`gf:verb` と同じ数え方）。省略して `<title>` が 40 文字を超えるなら `invalid`（切り詰めない。B.8） |
 | `prompt` | string? | 作者が AI に頼んだ文。1000 文字まで（書記素クラスタ数）。省略時は空 |
 | `post_id` | string? | 対象の投稿。自分の `draft` なら内容を置き換える。公開後の投稿は、`html` がその投稿と同じなら何も変えずにその投稿を返し、違えば error（A.7） |
-| `publish` | boolean? | `true` でそのまま公開する。既定 `false` |
+| `publish` | boolean? | `true` で公開する。対象の下書きに、今の内容での作者の点の記録（`scoring.md` A.12）が無ければ `not_played`（A.6 の 8）。既定 `false` |
 
 | 出力 | 型 | 意味 |
 | --- | --- | --- |
@@ -66,6 +66,7 @@
 | `calibration` | `uncalibrated` / `calibrated` / `review` / `invalid` |
 | `plays`, `likes` | `post_stats.n` と、`likes` を `post_id` で数えた件数 |
 | `calibration_remaining` | 校正までの残りプレイ数（`uncalibrated` のとき）。分布が校正に要る件数に届くまでの残りで、5 − `n`（0 未満にはしない）。0 でも、検査に当たる分布（全部同じ点など。`scoring.md` A.7）の間は `uncalibrated` のまま |
+| `author_score` | 作者の点（`scoring.md` A.12）。無ければ `null`。`draft` で `null` の間は公開できない |
 | `restricted_reason` | `restricted` のときだけ。通報カテゴリの集計（`moderation.md` A.4）。`{category: count}`。`resolution = dismissed` の通報は数えない（B.9） |
 | `published_at`, `updated_at` | ISO 8601 |
 
@@ -96,12 +97,12 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 > GameFeed にミクロゲームを投稿する。先にリソース `gf://guide` を読み、その規約（1 ファイルの HTML、`gf:*` メタ、`GF` SDK、使えない API）に沿って HTML を書くこと。絵は、規約の「絵と画風カード」の表に題材に合う画風があれば、そのカード `gf://style/<id>` を読んでから描く。カードは参考で、合う画風が無ければ自分で作る。
 > 初回は下書きになり、`post_id` と試遊 URL が返る。作者に試遊 URL を開いて遊んでもらい、「診断をコピー」で貼られた文に従って直す。直したら同じ `post_id` を渡して再投稿する（内容が置き換わる）。
 > `rejected` で返ったら `errors[].fix` のとおりに直して再投稿する。`warnings` は通るが、作者に伝える。
-> 作者が公開を望んだときだけ `publish: true` を付ける。公開後は内容を変えられない。直すなら新しい下書きにする。
+> 公開できるのは、作者が試遊 URL で、速度を変えずに最後まで遊んだ後だけ。その前に `publish: true` を付けると `not_played` で断られ、何も保存されない。最初の投稿では付けない。作者が遊び終えて公開を望んだら、同じ `html` と `post_id` に `publish: true` を付けて呼ぶ。HTML を直したら、作者に遊び直してもらう。公開後は内容を変えられない。直すなら新しい下書きにする。
 > 投稿は GameFeed 上でのリミックス（改変と再投稿、元作者の表示つき）を許諾したものとして扱う。作者に伝えておくこと。
 
 `list_my_games`:
 
-> 自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残りを返す。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。
+> 自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残り、作者の点（`author_score`。下書きで `null` なら、まだ公開できない）を返す。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。
 
 `unpublish_game`:
 
@@ -141,8 +142,8 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 4. `post_id` がなければ、上限を見る: 自分の `draft` が 10 件 → `limit`（`reason: drafts`）。当日の新規下書きが `PUBLISH_LIMIT_NEW` / `PUBLISH_LIMIT`（`moderation.md` A.5）→ `limit`（`reason: rate`）。置き換えは数えない。「当日」は JST の 0 時で区切り、`posts.created_at` が当日の自分の行を状態を問わず数える（B.8）
 5. 静的検査（`game-contract.md` A.11）。拒否が 1 つでもあれば `rejected`（`errors[]` に `code`, `message`, `fix`, `line?`）。何も書かない
 6. `games` に `ON CONFLICT (hash) DO NOTHING` で入れる（`meta` は検査結果、`stored_at` は NULL）
-7. `post_id` あり: `posts.game_hash`, `title`, `prompt`, `updated_at` を更新。なし: `posts` を `draft` で挿入（`tree_id` は新規。`parent_id` は NULL。リミックスは Phase 2）
-8. `publish: true` なら公開: `trust_score` で `limited` / `public` を決め（`moderation.md` A.2）、`published_at` を入れる。サムネは公開後のジョブが作る（A.9）
+7. `post_id` あり: `posts.game_hash`, `title`, `prompt`, `updated_at` を更新。`game_hash` が変わるなら `author_score` と `author_played_at` を NULL にする（`scoring.md` A.12）。なし: `posts` を `draft` で挿入（`tree_id` は新規。`parent_id` は NULL。リミックスは Phase 2）
+8. `publish: true` なら公開: 7 の後の `author_score` が NULL なら `not_played` で、トランザクションごと取り消す（何も書かない。下書きの作成も置き換えも残らない。B.10）。非 NULL なら `trust_score` で `limited` / `public` を決め（`moderation.md` A.2）、`published_at` を入れる。サムネは公開後のジョブが作る（A.9）
 9. `warnings` を組み立てる
 10. コミット
 11. `games.stored_at` が NULL なら HTML を R2 に置き（A.8）、成功したら `stored_at` を入れる。失敗したら `storage_failed`（12 を書かない）
@@ -159,7 +160,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 | 対象の決め方 | 対象の状態 | `html` | 結果 |
 | --- | --- | --- | --- |
 | 対象なし | — | — | 新規。A.6 の 4 へ |
-| `post_id` | `draft` | 問わない | 置き換え。A.6 の 4 へ（上限は見ない）。`publish: true` なら公開する |
+| `post_id` | `draft` | 問わない | 置き換え。A.6 の 4 へ（上限は見ない）。`publish: true` なら公開する（作者の点の記録が要る。`html` が今の内容と違えば記録は消えるので `not_played`。A.6 の 8） |
 | 同一内容で見つけた | `draft` | 同じ | 返す。新しい行を作らず、その下書きの `title` / `prompt` を更新する。省略された項目も既定値（`<title>` / 空）で上書きする。`publish: true` が付いていても公開しない（`status: draft` のまま返る。公開するには `post_id` を付けて呼ぶ）。上限と当日の件数は消費しない |
 | どちらでも | `limited` / `public` / `unpublished`（`restricted` を含む） | 同じ | 返す。何も変えない（`title` / `prompt` も。公開後は不変）。`status` と `title` はその投稿のもの。`publish: true` が付いていても何もしない（`unpublished` を再公開しない） |
 | `post_id` | `limited` / `public` / `unpublished`（`restricted` を含む） | 違う | `invalid_state`（公開後は内容を変えられない） |
@@ -190,7 +191,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 
 | URL | 誰が | 内容 |
 | --- | --- | --- |
-| `<app-origin>/draft/<post_id>` | 作者（ログイン要） | 試遊ページ。Host が `GET /api/posts/{id}/play-token` で試遊トークンを取り、`<games-origin>/p/<post_id>/?t=…` を iframe に入れる（`security.md` A.5）。デバッグ表示・「診断をコピー」・「公開」ボタン（`product.md` 9） |
+| `<app-origin>/draft/<post_id>` | 作者（ログイン要） | 試遊ページ。Host が `GET /api/posts/{id}/play-token` で試遊トークンを取り、`<games-origin>/p/<post_id>/?t=…` を iframe に入れる（`security.md` A.5）。デバッグ表示・「診断をコピー」・「公開」ボタン（`product.md` 9）。公開後（`limited` / `public`）の自分の投稿でも開け、そのときはトークンなしで読み込む（`run.md` A.12） |
 | `<app-origin>/g/<post_id>` | 誰でも | ゲームページ（`run.md` A.14）。`limited` / `public` 以外は `not_found` |
 | `<app-origin>/me` | 作者 | 「作る」ページ。自分の投稿一覧（`list_my_games` と同じ内容）、接続プロンプト、再公開・非公開・下書きの削除 |
 
@@ -209,6 +210,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 | `rejected` | 422 | 静的検査の拒否。`errors[]` に `code`, `message`, `fix`, `line?` | `fix` のとおり直して同じ `post_id` で再投稿 |
 | `not_found` | 404 | `post_id` が自分の投稿でない（存在を漏らさない） | 作者に確認 |
 | `invalid_state` | 409 | `post_id` の投稿が公開後で `html` が違う、`post_id` の投稿が `removed`、`removed` の内容の再投稿、`unpublish_game` に `removed` | 新しい下書きとして出す |
+| `not_played` | 409 | `publish: true` で、対象に今の内容での作者の点の記録が無い（新規、内容の置き換え、まだ遊んでいない下書き） | `publish` を付けずに投稿し、作者に試遊 URL で速度を変えずに最後まで遊んでもらう。その後、同じ `html` と `post_id` に `publish: true` を付けて呼ぶ |
 | `limit` | 429 | `reason: drafts`（10 件）/ `rate`（当日の件数） | 作者に伝える。`drafts` なら不要な下書きを「作る」ページで消してもらう |
 | `post_restricted` | 403 | `users.status = post_restricted` | 作者に伝える（運営に連絡） |
 | `storage_failed` | 503 | R2 または KV への書き込み失敗（`publish_game`）、KV への書き込み失敗（`unpublish_game`） | 同じ入力でもう一度呼ぶ |
@@ -237,6 +239,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 | C5 | 初回のツール呼び出しで `users` 行ができ、`handle` が一意 | R-mc.A5-1 |
 | C6 | 他人の `post_id` は `not_found` で、存在しない ID と同じ応答 | R-mc.A10-1 |
 | C7 | DB にあって R2 にないゲーム（`stored_at` NULL）は配信されない（KV を書かない） | A.6 の 11〜12、R-mc.A6-1 |
+| C8 | `publish: true` は、対象の今の内容に作者の点の記録が無ければ、何も書かずに `not_played`。`draft` から出た投稿の `author_score` は非 NULL | A.6 の 7〜8、R-mc.A6-2 |
 
 ---
 
@@ -291,6 +294,14 @@ Vercel の関数は呼び出しごとに別のインスタンスで動きうる�
 `gf://guide` をビルド時に取り込む案（esbuild のローダで `.md` を束ねる）は、Vercel のビルド・vitest・tsx の 3 つで同じ設定が要り、どれかで外れると本文が空のまま動く。生成物をコミットして CI で文書との一致を見れば、どの実行環境でも同じ本文になり、ずれは PR で見つかる。代わりに、`game-contract.md` の A 部を直す PR は `gen:guide` の実行が要る。
 
 画風カードを `gf://guide` に含めず、1 枚ずつ別のリソースにする理由は `game-contract.md` B.13。ツール（`get_style` など）にしないのは、読むだけの物はリソースで足り、ツールを増やすとクライアントの許可の確認が 1 つ増えるため。リソースを読めないクライアントが出てきたら見直す。
+
+## B.10 公開に作者の 1 プレイを求める理由（#254）
+
+作者の点（`scoring.md` A.12）が、校正前のミスの線になる。無いまま公開すると線が引けない。加えて、人が 1 回最後まで遊べた事実が、固まらないこと・操作できることの証明になる。公開直後のジョブ（A.9）は入力なしの実行で、操作できるかは見ていない。ジョブは残し、公開後の保険とサムネイルに使う。
+
+AI が MCP だけで投稿を完結できなくなるのは意図した変更（オーナー、2026-12-01）。遊んで確かめていないゲームが流れ込まない。
+
+却下した案: 記録が無くても公開を通し、警告だけ返す（線が引けない投稿が残る）。`publish: true` で記録が無いとき、下書きの作成・置き換えだけ行って公開しない（応答が成功なので、AI が「公開した」と作者に伝えてしまう）。作者のプレイを公開の条件にしない（#254 より前の決定。`product.md` 8）。
 
 ---
 

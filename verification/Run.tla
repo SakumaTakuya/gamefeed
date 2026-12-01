@@ -41,7 +41,8 @@ VARIABLES
   frame,     \* turn -> iframe state ("NONE" = not issued yet)
   cur,       \* displayed turn (slot N); 0 before the first start
   issued,    \* number of turns the server has issued
-  isNew,     \* turn -> BOOLEAN (new-game slot: miss_below = null)
+  isNew,     \* turn -> BOOLEAN: miss_below = null. Since #254 a new-game slot has a
+             \* threshold too, so in endless this is always FALSE (a subset of the model)
   lives,     \* Host's remaining lives
   missTurns, \* turns on which the Host counted a miss
   skipped,   \* turns that became skip

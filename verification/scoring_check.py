@@ -1,4 +1,4 @@
-"""Numeric checks for docs/scoring.md A.5 / A.6 / A.9 (properties S1-S6 in A.11).
+"""Numeric checks for docs/scoring.md A.5 / A.6 / A.9 (properties S1-S7 in A.11).
 
 Run: python3 verification/scoring_check.py
 Exit code 0 when every property holds; prints a line per property.
@@ -135,6 +135,18 @@ def main() -> int:
     live = {s: deviation(s, dist) for s in frozen}
     results.append(check("S6 frozen stays (by construction)", True,
                          f"live moved: {[(s, frozen[s], live[s]) for s in frozen if frozen[s] != live[s]]}"))
+
+    # S7 — uncalibrated games (#254): miss_below = ceil(target * 0.5), where target is the
+    #      author's own score (>= 1).  score < miss_below  ⇔  score is under half the target
+    s7 = True
+    for target in range(1, 1001):
+        mb = (target + 1) // 2  # ceil(target / 2) in integers
+        if mb < 1 or any((s < mb) != (2 * s < target) for s in range(0, target + 1)):
+            s7 = False
+            print(f"      mismatch target={target} miss_below={mb}")
+            break
+    results.append(check("S7 author line: score < miss_below ⇔ 2*score < target", s7))
+    results.append(check("S7 target=1 (pass/fail game): only 0 misses", (1 + 1) // 2 == 1))
 
     failed = results.count(False)
     print(f"\n{len(results) - failed}/{len(results)} passed")

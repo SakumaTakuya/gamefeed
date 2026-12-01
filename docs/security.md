@@ -105,17 +105,17 @@ Referrer-Policy: no-referrer
 | KV のキー | `serve:<post_id>` → `{hash, status}`。`status` は `draft` / `ok` / `no` の 3 値。`hash` は R2 の `games/{hash}.html` |
 | 書く側 | API。`publish_game`（下書きの作成・置き換え・公開）、`unpublish_game`、再公開、運営の操作（`restrict` / `restore` / `remove` / `restrict_tree` / `restore_tree` / `ban_user`）、自動制限、`draft` の削除。DB のトランザクションが確定した後に書き、失敗したらリトライする。ツリー制限は子孫全員分を書く |
 | 対応 | 投稿状態 `limited` / `public` → `ok`。`draft` → `draft`。`restricted` / `unpublished` / `removed` と、`draft` の削除 → `no`（キーは残す） |
-| Worker | `ok` なら配信。`draft` なら試遊トークンが有効なときだけ配信。`no` と未知のキーは 404。404 の文言は 3 つで同じ（存在を漏らさない） |
+| Worker | `ok` なら配信。`draft` なら試遊トークンが有効で、トークンが名指しした内容（`game_hash`）が KV の `hash` と同じときだけ配信（下）。`no` と未知のキーは 404。404 の文言は 3 つで同じ（存在を漏らさない） |
 | 遅延 | KV は結果整合（最大 60 秒、暫定）。制限・非公開が配信に効くまで最大 60 秒 + `Cache-Control` の 60 秒を受け入れる（A.7）。日次で DB と KV を突き合わせ、ずれていれば書き直す |
 
 下書きの試遊:
 
 | 項目 | 規則 |
 | --- | --- |
-| 発行 | Host（ログイン済みの作者）が `GET /api/posts/{id}/play-token` を呼ぶ。作者本人で投稿が `draft` のときだけ返す。他は `not_found` |
-| 形 | `base64url(post_id + "." + exp) + "." + base64url(HMAC-SHA256(secret, post_id + "." + exp))`。`exp` は発行から `PLAY_TOKEN_TTL = 10 分`（暫定） |
-| 検証 | Worker が `GAMES_SIGNING_SECRET`（API と共有する秘密）で検証し、`post_id` が URL と一致し `exp` が未来なら配信する。トークンは `?t=` に載せる。`referrerpolicy=no-referrer` なので Guest 内からも外に漏れない |
-| 使い回し | 期限内なら何度でも使える（試遊で何度もリロードする）。期限が切れたら Host が取り直す |
+| 発行 | Host（ログイン済みの作者）が `GET /api/posts/{id}/play-token` を呼ぶ。作者本人で投稿が `draft` のときだけ返す。他は `not_found`。応答は `{token, exp, game_hash}`。`game_hash` は発行時の `posts.game_hash` で、試遊の結果に添えて送る（`scoring.md` A.12。#254） |
+| 形 | `base64url(post_id + "." + exp + "." + game_hash) + "." + base64url(HMAC-SHA256(secret, post_id + "." + exp + "." + game_hash))`。`exp` は発行から `PLAY_TOKEN_TTL = 10 分`（暫定）。`game_hash` は発行時の `posts.game_hash`（#254。B.5） |
+| 検証 | Worker が `GAMES_SIGNING_SECRET`（API と共有する秘密）で検証し、`post_id` が URL と一致し、`exp` が未来で、`game_hash` が KV の `hash` と同じなら配信する。どれかが外れたら 404（文言は同じ）。内容を置き換えた直後は、KV に新しい内容が届くまで（最大 60 秒）新しいトークンでは配信されず、古いトークンでは届いた後に配信されなくなる。古い内容が新しいトークンで配信されることはない。トークンは `?t=` に載せる。`referrerpolicy=no-referrer` なので Guest 内からも外に漏れない |
+| 使い回し | 期限内で内容が同じ間は何度でも使える（試遊で何度もリロードする）。期限が切れるか、読み込めなければ Host が取り直す |
 
 公開後の投稿はトークンなしで配信する。`?t=` が付いていても無視する。
 
@@ -149,7 +149,7 @@ Referrer-Policy: no-referrer
 | 不適切な画像・文字 | 公開時の静止サムネとプレビュー動画を運営がキューで目視（`moderation.md` A.4）、通報 | canvas に描くものは投稿時に検出できない |
 | クリックジャッキング | Host は `X-Frame-Options: DENY` と `frame-ancestors 'none'`（A.6） | なし |
 | 制限した投稿が配信され続ける | KV の遅延 60 秒 + キャッシュ 60 秒（A.5）。`POST /runs` は作成時に DB を見て山札に入れない（`moderation.md` A.3） | 直リンクと、制限前に始まったランで最大 2 分。制限前に読んだゲームは手番が終わるまで。受け入れる（#151 で、進行中のランに出なくなるまでが「次の発行」から「配信が止まるまで」に延びた） |
-| 試遊トークンの漏洩 | 10 分で失効、`post_id` に紐づく、`draft` 以外には効かない | 10 分以内に作者が URL を貼れば他人が下書きを遊べる。作者の意思なので問題ない |
+| 試遊トークンの漏洩 | 10 分で失効、`post_id` と内容に紐づく、`draft` 以外には効かない | 10 分以内に作者が URL を貼れば他人が下書きを遊べる。作者の意思なので問題ない |
 | MCP 経由の大量投稿 | OAuth のトークンに紐づくユーザーの `trust_score` で 5 / 30 件/日（`moderation.md` A.5）。下書きは 10 件まで（I11） | 複数アカウント。Google アカウントの作成コストに頼る |
 | MCP トークンの窃取 | 作る側のアカウントで `publish_game` / `unpublish_game` / `list_my_games` ができるだけ。削除・運営の操作はツールにない（`mcp.md`） | 他人の名前でスパムを投稿される。`moderation.md` の処分で止める |
 
@@ -187,7 +187,7 @@ Referrer-Policy: no-referrer
 | X6 | Host の iframe は A.3 の属性だけ（`allow` なし） | R-5.2-1, R-5.2-2 |
 | X7 | Guest から Host の DOM・Cookie・他 iframe・外部に触れない | R-5.4-1〜4 |
 | X11 | Guest が自分の iframe を遷移させたら Host が即 `destroy` し、手番は error で終わる | R-5.4-9, PT-5.4-16 |
-| X8 | `limited` / `public` 以外の投稿は配信されない。`draft` は有効な試遊トークンでだけ | R-se.A5-1, R-se.A5-2 |
+| X8 | `limited` / `public` 以外の投稿は配信されない。`draft` は有効な試遊トークンで、トークンが名指しした内容だけ | R-se.A5-1, R-se.A5-2 |
 | X9 | 状態遷移のたびに KV が書かれ、日次の突き合わせでずれが直る | R-se.A5-3 |
 | X10 | `manifest.json` にないライブラリは配信も投稿もされない | R-se.A9-1 |
 
@@ -214,6 +214,10 @@ iframe の `sandbox` 属性だけでは、ゲーム URL をトップレベルで
 ## B.5 下書きの試遊に署名付きトークンを使う理由
 
 配信オリジンは Cookie を持たないので、「作者だけ」を Cookie で判定できない。選択肢は (a) 下書きをアプリのオリジンから配信する、(b) 推測できない URL（`draft` 用の乱数パス）、(c) 短命の署名付きトークン。(a) は「アプリのオリジンでゲームを実行しない」（A.2）を破る。(b) は URL がそのまま永続の鍵になり、公開後に同じパスが残ると漏洩が永続する。(c) は 10 分で失効し、`post_id` に縛られ、Worker は共有秘密だけで検証できる（API に問い合わせない）。`referrerpolicy=no-referrer` と不透明オリジンにより、`Referer` と `postMessage` からはトークンが出ない。iframe 自身の遷移（A.3）で持ち出す経路は残るが、トークンが開くのは作者自身の下書きで、その下書きを動かせるのも作者だけなので、漏洩は「作者が自分の下書きの URL を 10 分だけ人に渡した」のと同じ。
+
+トークンに内容のハッシュを入れるのは #254 から。作者が試遊ページで遊んだ結果が、その内容の「作者の点」になり、公開の条件になった（`scoring.md` A.12）。API は結果に添えられた `game_hash` を今の内容と比べる（`stale`）が、ページが実際に読み込むのは配信が返した内容で、置き換えの直後は古い内容のことがある（KV の反映が最大 60 秒、`Cache-Control` が 60 秒、KV の書き込みの失敗）。トークンが内容を名指しし、Worker が KV の内容と比べれば、ページが読み込んだ内容と、ページが API に伝えるハッシュは必ず同じになる。URL がトークンごとに変わるので、ブラウザのキャッシュが古い内容を返すこともない。`verification/Publish_lag.cfg` が、これが無いときの反例（遊んでいない版が公開される。7 手）。
+
+却下した案: API 側の `stale` の検査だけにする（上の反例）。Worker が差し込む SDK に内容のハッシュを持たせ、`ready` で Host に伝える（Guest のコードが書き換えられる値を、公開の条件に使うことになる）。受け入れる（起きるのは置き換えから 2 分ほどの間だけだが、AI に直させてすぐ試す、という作る側のいつもの動きがちょうどその間に入る）。
 
 ## B.6 `allow` を付けない理由
 

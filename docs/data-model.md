@@ -92,10 +92,10 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `size` | int | ≤ 131072 |
 | `r2_key` | text | `games/{hash}.html` |
 | `stored_at` | timestamptz null | R2 への書き込みが成功した時刻。NULL の間は配信しない（`mcp.md` A.6） |
-| `meta` | jsonb | 静的検査の結果。`{title, verb, input, duration_frames, target, deterministic, warnings[]}`（`game-contract.md` A.3, A.11） |
+| `meta` | jsonb | 静的検査の結果。`{title, verb, input, duration_frames, target?, deterministic, warnings[]}`（`game-contract.md` A.3, A.11）。`target` は `gf:target` の廃止（#254）より前に検査した内容にだけある。廃止後の内容には入れない |
 | `created_at` | timestamptz | |
 
-内容から決まるもの（動詞・入力・長さ・目標点）はすべて `meta` に入り、投稿の属性（お題・サムネ・校正）は `posts` にある（B.1）。
+内容から決まるもの（動詞・入力・長さ）はすべて `meta` に入り、投稿の属性（お題・サムネ・校正・作者の点）は `posts` にある（B.1）。
 
 ### posts（投稿）
 
@@ -113,6 +113,8 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `indiv_restricted` | bool | default false |
 | `calibration` | `calibration` | default `uncalibrated` |
 | `calibration_flags` | jsonb | `{binary, endurance, target_off}`（`scoring.md` A.7 の「印」） |
+| `author_score` | int null | 作者の点（`scoring.md` A.12）。1 以上（CHECK）。`game_hash` が変わると NULL に戻る。`draft` から出るには非 NULL（I18）。NULL のまま公開されているのは #254 より前の投稿で、目標点は `games.meta.target` を使う（`scoring.md` A.1） |
+| `author_played_at` | timestamptz null | 作者の点を最後に置き換えた時刻。`author_score` と同時に NULL / 非 NULL（CHECK） |
 | `thumb_key` | text null | `thumbs/{post_id}.webp`。公開直後のジョブが実行チェックを通した後に作る（`mcp.md` A.9、`scoring.md` A.10）。できるまで NULL で、新作枠に入らない（`post_eligibility`）。目印 `manual` は「実行チェックは済み、画像はまだ」（手動の #185、または R2 の鍵が無い間のジョブ） |
 | `preview_key` | text null | `previews/{post_id}.mp4`。作者以外の最初の結果の後 |
 | `published_at` | timestamptz null | `draft` から出た時刻（I4） |
@@ -138,7 +140,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `seed` | bigint | 32 bit 符号なし |
 | `speed` | numeric(4,3) | 1.000 / 1.125 / 1.250 / 1.375 / 1.500 のどれか（CHECK） |
 | `time_limit` | int | 内容の `meta.duration_frames` |
-| `miss_below` | int null | 計画に凍結した値（`scoring.md` A.6）。校正前・新作枠・デイリー・試遊は NULL |
+| `miss_below` | int null | 計画に凍結した値（`scoring.md` A.6）。デイリーと試遊は NULL。エンドレスは未校正の手番でも値を持つ（目標点の半分。#254） |
 | `is_new` | bool | 新作枠の手番 |
 | `author` | bool | 投稿者本人のセッション（`actors.user_id = posts.user_id`）。記録として持つだけで、集計の条件には使わない（`scoring.md` B.5） |
 | `state` | `session_state` | ランの手番は常に `submitted`（結果の種類は `via` で表す。`skipped` は使わない） |
@@ -238,12 +240,13 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | I9 | `post_assets` の上限（Phase 2） | トランザクションで集計 | `game-contract.md` A.6 |
 | I10 | `game_hash`, `title`, `prompt` は `base_status = draft` の間だけ更新できる | トリガー | `product.md` 9 |
 | I11 | 1 ユーザーの `draft` は 10 件以下。`updated_at` から 30 日触られていない `draft` は削除される（行を消す。試遊セッションはカスケードで消え、R2 の `replays/` は日次ジョブで掃除） | 挿入時に件数を数える。日次ジョブ | `product.md` 9、`moderation.md` B.6 |
-| I12 | `theme_posts` は `status = open` のお題でちょうど 10 行、`position` は 0〜9 で重複なし。`sessions.speed` は 5 値のどれか。`miss_below` が非 NULL なら `run_id` が非 NULL かつそのランが `endless` かつ `is_new = false` | CHECK と、記録に足すときの検査 | `run.md` A.3, A.8 |
+| I12 | `theme_posts` は `status = open` のお題でちょうど 10 行、`position` は 0〜9 で重複なし。`sessions.speed` は 5 値のどれか。`miss_below` が非 NULL なら `run_id` が非 NULL かつそのランが `endless`（#254 から `is_new` は問わない。新作枠の手番も値を持つ） | CHECK と、記録に足すときの検査 | `run.md` A.3, A.8 |
 | I13 | `(run_id, turn)` は一意。`ended_at` が非 NULL のランは `settled` / `reached` / `avg_deviation` / `symbols` が変わらず、手番も足されない。`deck` / `new_indexes` / `game_hashes` / `miss_below` / `seed` は挿入後に変わらない | unique、トリガー | `run.md` A.3、`scoring.md` A.9 |
 | I14 | `likes` / `reports` は 1 投稿につき 1 主体 1 回。主体が匿名なら通報の `weight = 0` | unique、受理時の検査（`actors.user_id` を見る） | `moderation.md`、`product.md` 3 |
 | I17 | `actors.device_id` は一意。1 ユーザーに複数の `actors` があってよいが、1 つの `actors` は 1 ユーザーにしか結びつかない（`user_id` は一度埋まったら変えない） | unique、トリガー | B.3 |
 | I15 | `post_stats` は `scoring.md` A.4 の条件を満たす結果だけを含む: ランの手番、`speed = 1.0`、verdict が `provisional` / `accepted`、`frames ≥ 0.9 × time_limit`、1 主体 5 件。verdict の変更と窓からの押し出しで外す | `post_stats` 更新の条件（受理と verdict 変更の両トランザクション）、日次の再計算との突き合わせ | `scoring.md` A.3, A.4 |
 | I16 | 同じ `actor_id`・お題・日付で `recorded = true` のランは 1 本 | 部分一意索引 | `run.md` A.2 |
+| I18 | `base_status` が `draft` から `limited` / `public` に変わるとき、`author_score` は非 NULL。`posts.game_hash` が変わる更新は `author_score` と `author_played_at` を NULL にする。`author_score` は 1 以上 | 公開の操作の検査、トリガー、CHECK | `product.md` 5.3、9。`scoring.md` A.12 |
 
 ## A.6 Redis と R2
 
@@ -266,6 +269,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | --- | --- |
 | `games` | `theme_id`, `verb`, `input`, `duration_frames`, `thumb_key` を削除し `meta jsonb` に。`stored_at` を追加。`duration_frames` の CHECK は `meta` の検査として API 側に |
 | `posts` | `controls`, `showcase_key`, `deterministic` を削除（`deterministic` は `meta` へ）。`calibration`, `calibration_flags`, `thumb_key`, `preview_key`, `published_at`, `updated_at` を追加。`base_status` を `draft / limited / public / unpublished / removed` に（`pending`, `expired` を廃止）。I4 の CHECK を `published_at` に |
+| `posts`（#254） | `author_score`, `author_played_at` を追加。I18。公開済みの行は NULL のまま（書き換えない）。公開時の `games.meta` の検査から `target` を外す |
 | `sessions` | `user_id` を `actor_id` に。`post_id` を `ON DELETE CASCADE` に。`game_hash`, `device_kind`, `run_id`, `turn`, `speed`, `time_limit`, `miss_below`, `is_new`, `author`, `via`, `deviation` を追加。`checkpoint`, `opened_at`（→ `issued_at`）を削除。`state` に `skipped` |
 | `runs` | `seed`, `game_ids`, `results`, `cleared`, `total` を削除。`user_id` を `actor_id` に。`mode`, `date`, `deck`, `new_indexes`（#123 で `new_index` から変更）, `from_run`, `lives`, `reached`, `avg_deviation`, `symbols`, `ended`, `recorded` を追加。ビュー `run_results` は廃止 |
 | `reports` | `reporter_id` を `actor_id`（fk actors）に。匿名は受理時に `weight = 0`。`comment`（text null）を足す（#201） |
@@ -280,7 +284,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 
 ## B.1 内容から決まるものを `games.meta` に、投稿の属性を `posts` に分ける理由
 
-`games` はハッシュで重複排除される不変の内容で、同じ HTML を別の投稿に出すと 1 行を共有する。旧設計が `games.theme_id` と `thumb_key` を持っていたのは、同じ内容を 2 つのお題に出した瞬間に壊れる（#43 のレビュー）。動詞・入力・長さ・目標点は HTML から静的検査で読むので内容側、サムネ・校正・公開状態は投稿側。
+`games` はハッシュで重複排除される不変の内容で、同じ HTML を別の投稿に出すと 1 行を共有する。旧設計が `games.theme_id` と `thumb_key` を持っていたのは、同じ内容を 2 つのお題に出した瞬間に壊れる（#43 のレビュー）。動詞・入力・長さは HTML から静的検査で読むので内容側、サムネ・校正・公開状態は投稿側。目標点は #254 から、宣言（内容側の `meta.target`）ではなく作者のプレイで決まるので投稿側（`posts.author_score`）。同じ内容を別の投稿に出したら、投稿ごとに遊び直す。
 
 ## B.2 手番を `sessions` に持ち、`runs` に配列で持たない理由
 

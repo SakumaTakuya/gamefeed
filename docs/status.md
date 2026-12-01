@@ -3,6 +3,11 @@
 新しいセッションはまずこのファイルを読む。更新は PR をマージするたび、または週次レビューで行う。
 
 ## 現在地（2026-11-28）
+- **作者のプレイ記録を最初の基準にする（#254 → `spec:` の PR、オーナーのマージ待ち。2026-12-01）**。オーナーが本番を開くと、全部のゲームが校正中でミスが起きず 50 問続いた。決定: 公開の条件は作者が試遊ページで等速で最後まで遊んだ記録、校正前のミスは「作者の点の半分未満」、`gf:target` は廃止、「校正中」は遊ぶ側に見せない。文書は直した（product#4.1・5.3・7・8・9、sc#A.6・A.12（新規）・B.13、run#A.7・A.10・A.12、mc#A.6・A.10、dm の `posts.author_score`、hd#A.6）。**実装は古いまま**（未校正は `miss_below: null`、`gf:target` を要求、試遊の結果はサーバに送っていない、公開の条件なし）
+  - **`game-contract.md` の A 部はまだ直していない**（`gf://guide` として AI に配られるので、静的検査を直す PR で一緒に直す。gc#B.14）
+  - 実装の順（Issue はマージ後に切る）: (1) `posts.author_score` のマイグレーション、`PUT /posts/{id}/author-play`、試遊ページからの送信、公開の条件（`not_played`）、静的検査と A 部と SDK から `gf:target` を外す (2) 未校正の `miss_below`（目標点の半分） (3) 表示（「校正中」を外す、未校正は ○ / ✕、成績表）
+  - **TLC が見つけた穴を直した（2026-12-02、オーナー「直す」）**: `stale` の検査は DB のハッシュと比べるが、試遊ページが読み込むのは配信（KV）の内容で、置き換えの直後は古いことがある。試遊トークンに内容のハッシュを入れ、Worker は KV の `hash` と違えば下書きを配信しない（se#A.5、B.5）。`verification/Publish.cfg` は G1〜G11 で反例なし、無い場合の `Publish_lag.cfg` は反例。**実装では試遊トークンの形が変わる**（API と Worker を同じ PR で。R-se.A5-2 は red）
+  - 未決（オーナー）: サムネイルを作者の記録の再生から作るか、成績表での見せ方、線が切り替わる前後の見え方。PR 本文の「決めてほしい点」も
 - **公開直後のジョブを作っている（#248 → `spec:` の PR #249 → 実装 #250）**。オーナーの決定（2026-11-28）: 実行場所は GitHub Actions、起動は 10 分ごとの定期実行、範囲は実行チェックと静止サムネまで。#249 はオーナーがマージ済み（2026-11-30）。実装は PR #251。オーナーは Variables の `APP_ORIGIN` と R2 の鍵（Secrets）を設定済み（AI のトークンでは一覧を読めないので、ジョブの実行結果で確かめる）
   - できたもの: ハーネスのページ `/harness/<post_id>`（`apps/web/src/harness/`。`useSinglePlayer` と `GameFrame` をそのまま使い、INITED になったら自分で `start`。結果は `<main data-harness>` に JSON）、結果の反映（`apps/api/src/post-publish.ts` の `judge` / `pendingPosts` / `applyCheck`）、ブラウザで開く部分（`apps/api/scripts/harness-browser.ts`。Playwright 1.63.0）、ジョブ（`scripts/post-publish.ts`。`count` で件数だけ）、ワークフロー `post-publish.yml`（対象が 0 件ならブラウザを入れない）、R2 の `putThumb`
   - **本番で動いた（2026-11-30）**。#251 のマージ後に `post-publish` を手動で実行し、公開中の 10 本がすべて `ok → thumb`（オーナーが実行結果のページで確認。R2 への保存まで通った）。**AI のトークンでは Actions のログも Secrets / Variables の一覧も読めない**（ログの置き場に接続できない）。結果はジョブの成否と各ステップの成否、オーナーが読む Summary で確かめる
