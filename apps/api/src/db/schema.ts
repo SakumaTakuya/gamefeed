@@ -232,10 +232,11 @@ export const sessions = pgTable(
     check("sessions_time_limit_positive", sql`${t.timeLimit} >= 1`),
     // I12: speed は 5 値のどれか（run#A.8）
     check("sessions_speed_values", sql`${t.speed} IN (1.000, 1.125, 1.250, 1.375, 1.500)`),
-    // I12: miss_below が非 NULL なら run_id が非 NULL かつ is_new = false（endless かはトリガー sessions_miss_below_endless）
+    // I12: miss_below が非 NULL なら run_id が非 NULL（endless かはトリガー sessions_miss_below_endless）。
+    // 新作扱いの手番も値を持つ（未校正は目標点の半分。sc#A.6、#254）
     check(
       "sessions_miss_below_requires_run",
-      sql`${t.missBelow} IS NULL OR (${t.runId} IS NOT NULL AND ${t.isNew} = false)`,
+      sql`${t.missBelow} IS NULL OR ${t.runId} IS NOT NULL`,
     ),
     check("sessions_turn_iff_run", sql`(${t.turn} IS NOT NULL) = (${t.runId} IS NOT NULL)`),
     check("sessions_turn_nonnegative", sql`${t.turn} IS NULL OR ${t.turn} >= 0`),

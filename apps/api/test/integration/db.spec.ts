@@ -498,7 +498,7 @@ dbSuite("data-model.md データモデル", () => {
       });
     });
 
-    it("miss_below が非 NULL なら run_id が非 NULL、is_new = false、ランは endless", async () => {
+    it("miss_below が非 NULL なら run_id が非 NULL、ランは endless。新作扱いの手番も値を持てる（I12、#254）", async () => {
       await rolledBack(async (tx) => {
         await seedAll(tx);
         await seedRun(tx, "r-e");
@@ -519,14 +519,10 @@ dbSuite("data-model.md データモデル", () => {
           (t) => t.insert(s.sessions).values(session({ id: "s-1", missBelow: 40 })),
           /sessions_miss_below_requires_run/,
         );
-        await rejects(
-          tx,
-          (t) =>
-            tx
-              .insert(s.sessions)
-              .values(session({ id: "s-2", runId: "r-e", turn: 1, isNew: true, missBelow: 40 })),
-          /sessions_miss_below_requires_run/,
-        );
+        // 未校正のゲーム（新作枠と、空きを埋めた手番）の閾値は目標点の半分（sc#A.6）
+        await tx
+          .insert(s.sessions)
+          .values(session({ id: "s-2", runId: "r-e", turn: 1, isNew: true, missBelow: 40 }));
         await rejects(
           tx,
           (t) =>
