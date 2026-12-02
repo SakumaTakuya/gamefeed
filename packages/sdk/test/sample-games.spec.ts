@@ -304,7 +304,7 @@ describe("サンプルゲーム（#217、R-gc.A1-1）", () => {
         expect(r.frames, `seed ${seed}`).toBeGreaterThanOrEqual(1);
         expect(r.frames, `seed ${seed}`).toBeLessThanOrEqual(meta.duration);
         expect(Number.isInteger(r.score) && r.score >= 0, `seed ${seed}: ${r.score}`).toBe(true);
-        expect(r.score, `seed ${seed}`).toBeLessThan(meta.target);
+        expect(r.score, `seed ${seed}`).toBeLessThan(meta.target ?? Number.NaN);
       }
     }, 30_000);
 
@@ -313,7 +313,7 @@ describe("サンプルゲーム（#217、R-gc.A1-1）", () => {
       for (let seed = 0; seed < 30; seed++) {
         const r = play(html, { seed, bot: botOf(name), draw: seed < DRAWN_SEEDS });
         expect(r.errors, `seed ${seed}`).toEqual([]);
-        expect(r.score, `seed ${seed}`).toBeGreaterThanOrEqual(meta.target);
+        expect(r.score, `seed ${seed}`).toBeGreaterThanOrEqual(meta.target ?? Number.NaN);
         expect(r.frames, `seed ${seed}`).toBeLessThanOrEqual(meta.duration);
       }
     }, 30_000);

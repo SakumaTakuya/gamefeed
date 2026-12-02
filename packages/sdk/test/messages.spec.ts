@@ -209,9 +209,12 @@ describe("R-6.1-5 ready のメタ制約は静的検査と同じ定数を使う�
 
   // gf:target は廃止（#254、pr#A.3）。SDK は送らなくなる。配信のキャッシュに古い SDK が残る間は
   // target が付いて届くので、あってもなくても、どんな値でも受け取って捨てる
-  it.each([[1], [12], [0], [-1], [1.5], ["12"], [null]])("target=%j が付いた ready も受理する", (target) => {
-    expect(parseGuestMessage({ ...ready, target }).ok).toBe(true);
-  });
+  it.each([[1], [12], [0], [-1], [1.5], ["12"], [null]])(
+    "target=%j が付いた ready も受理する",
+    (target) => {
+      expect(parseGuestMessage({ ...ready, target }).ok).toBe(true);
+    },
+  );
 
   it("target の無い ready を受理する", () => {
     const { target: _t, ...noTarget } = ready;

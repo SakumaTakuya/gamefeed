@@ -27,7 +27,7 @@ export function diagnose(d: Diagnosis): string {
 
   lines.push(
     meta
-      ? `ゲーム: ${meta.title}（動詞: ${meta.verb} / 入力: ${meta.input} / 長さ: ${meta.duration} フレーム / target: ${meta.target}）`
+      ? `ゲーム: ${meta.title}（動詞: ${meta.verb} / 入力: ${meta.input} / 長さ: ${meta.duration} フレーム）`
       : "ゲーム: （ready が届いていません。SDK が動く前に例外が出ている可能性があります）",
   );
   lines.push(`速度: ${d.speed} 倍`);
@@ -36,9 +36,7 @@ export function diagnose(d: Diagnosis): string {
   if (result && meta) {
     // 点とフレームを持つのは end が届いた結果だけ（pr#A.7）
     if (result.via === "guest") {
-      lines.push(
-        `点: ${result.score}（target ${meta.target} ${result.score >= meta.target ? "以上" : "未満"}）`,
-      );
+      lines.push(`点: ${result.score}`);
       lines.push(`フレーム: ${result.frames} / ${meta.duration}`);
     }
     lines.push(`入力: ${d.inputs} 回`);

@@ -106,7 +106,9 @@ const ready = v.strictObject({
   verb,
   input: v.picklist(ACCEPTED_INPUTS as readonly InputKind[]),
   duration,
-  target: v.pipe(v.number(), v.integer(), v.minValue(TARGET_MIN)),
+  // gf:target は廃止（#254、pr#A.3）。SDK は送らなくなるが、配信のキャッシュに古い SDK が残る間は付いて届く。
+  // あってもなくても、どんな値でも受け取り、Host は使わない
+  target: v.optional(v.unknown()),
 });
 
 const log = v.strictObject({
@@ -199,7 +201,6 @@ export function toSessionEvent(m: Message): SessionEvent {
           verb: m.verb,
           input: m.input,
           duration: m.duration,
-          target: m.target,
         },
       };
     case "init":
