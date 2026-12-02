@@ -113,6 +113,20 @@
       "when": 1796170177121,
       "tag": "0015_relax_miss_below_check",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796186956974,
+      "tag": "0016_author_score",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796186958022,
+      "tag": "0017_author_score_reset",
+      "breakpoints": true
     }
   ]
 }

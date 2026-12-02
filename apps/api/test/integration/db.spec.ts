@@ -1025,6 +1025,86 @@ dbSuite("data-model.md データモデル", () => {
     });
   });
 
+  describe("R-dm.A5-18 I18: 作者の点（author_score / author_played_at。公開の検査は #257）", () => {
+    const row = async (tx: Db) =>
+      (
+        await tx.execute<{ author_score: number | null; author_played_at: Date | null }>(
+          sql`select author_score, author_played_at from posts where id = 'p-1'`,
+        )
+      )[0];
+
+    it("既定は NULL。1 以上の点と時刻を一緒に入れられる", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        expect(await row(tx)).toEqual({ author_score: null, author_played_at: null });
+        await tx.execute(
+          sql`update posts set author_score = 12, author_played_at = now() where id = 'p-1'`,
+        );
+        expect(await row(tx)).toMatchObject({ author_score: 12 });
+        await tx.execute(
+          sql`update posts set author_score = 1, author_played_at = now() where id = 'p-1'`,
+        );
+      });
+    });
+
+    it("0 以下の点は拒否。点と時刻の片方だけ NULL も拒否", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        for (const set of [
+          "author_score = 0, author_played_at = now()",
+          "author_score = -1, author_played_at = now()",
+        ]) {
+          await rejects(
+            tx,
+            (t) => t.execute(sql.raw(`update posts set ${set} where id = 'p-1'`)),
+            /posts_author_score_positive/,
+          );
+        }
+        for (const set of ["author_score = 5", "author_played_at = now()"]) {
+          await rejects(
+            tx,
+            (t) => t.execute(sql.raw(`update posts set ${set} where id = 'p-1'`)),
+            /posts_author_score_with_played_at/,
+          );
+        }
+      });
+    });
+
+    it("game_hash が変わる更新は 2 列を NULL に戻す。同じ UPDATE で点を入れても戻す。内容が同じなら残す", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        await seedGame(tx, "h-2");
+        const play = sql`update posts set author_score = 12, author_played_at = now() where id = 'p-1'`;
+        await tx.execute(play);
+        // 同じ内容の再送（title と updated_at だけ変わる）では消えない
+        await tx.execute(
+          sql`update posts set game_hash = game_hash, title = 't2', updated_at = now() where id = 'p-1'`,
+        );
+        expect(await row(tx)).toMatchObject({ author_score: 12 });
+        // 置き換え
+        await tx.execute(sql`update posts set game_hash = 'h-2' where id = 'p-1'`);
+        expect(await row(tx)).toEqual({ author_score: null, author_played_at: null });
+        // 置き換えと同じ UPDATE で点を入れても、新しい内容の記録にはならない
+        await tx.execute(play);
+        await tx.execute(
+          sql`update posts set game_hash = 'h-1', author_score = 99, author_played_at = now() where id = 'p-1'`,
+        );
+        expect(await row(tx)).toEqual({ author_score: null, author_played_at: null });
+      });
+    });
+
+    it("公開後も作者の点は置き換えられる（内容は変わらない。sc#A.12）", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        await publish(tx, "p-1");
+        await tx.execute(
+          sql`update posts set author_score = 7, author_played_at = now() where id = 'p-1'`,
+        );
+        expect(await row(tx)).toMatchObject({ author_score: 7 });
+      });
+    });
+  });
+
   describe("R-dm.A5-17 I17: actors.user_id は一度埋まったら変えられない（トリガー）", () => {
     it("NULL → 値は通り、値 → 別の値、値 → NULL は拒否", async () => {
       await rolledBack(async (tx) => {
