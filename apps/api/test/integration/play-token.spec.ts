@@ -135,7 +135,10 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
 
   it("R-se.A5-2: 内容を置き換えたら、トークンは新しい内容を名指しする（#254）", async () => {
     const id = await post(false);
-    const before = (await (await get(id, me.cookie)).json()) as { token: string; game_hash: string };
+    const before = (await (await get(id, me.cookie)).json()) as {
+      token: string;
+      game_hash: string;
+    };
     const r = await publishGame(deps, me.id, { html: gameHtml({ salt: "b" }), post_id: id });
     expect(r.ok).toBe(true);
     const after = (await (await get(id, me.cookie)).json()) as { token: string; game_hash: string };
