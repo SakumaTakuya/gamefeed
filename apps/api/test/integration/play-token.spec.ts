@@ -24,14 +24,20 @@ const BASE = "https://app.example.test";
 const SECRET = "games-signing-secret-for-tests-0123456789";
 const NOW = new Date("2026-11-13T03:00:00Z");
 const NOW_SEC = Math.floor(NOW.getTime() / 1000);
-/** post_id 01M782MV00TMYMTHTGG5C6KS3T、exp 4102444800（2100-01-01）、秘密 "test-signing-secret"。apps/games/test/integration/serve.spec.ts と同じ値 */
+/** post_id 01M782MV00TMYMTHTGG5C6KS3T、exp 4102444800（2100-01-01）、game_hash "a" × 64、秘密 "test-signing-secret"。apps/games/test/integration/serve.spec.ts と同じ値 */
 const FIXED_TOKEN =
-  "MDFNNzgyTVYwMFRNWU1USFRHRzVDNktTM1QuNDEwMjQ0NDgwMA.vIJI1mUrXnptV_vUHRHtfluI0pWzZhgVA8j8-aPSAEg";
+  "MDFNNzgyTVYwMFRNWU1USFRHRzVDNktTM1QuNDEwMjQ0NDgwMC5hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh.LdbUUeLY5qkmz4_l04JqM8QFA1d36Haeg9SQ_s-n-Ps";
 
 describe("試遊トークンの形（se#A.5）", () => {
-  it("base64url(post_id.exp) + . + base64url(HMAC-SHA256(secret, post_id.exp))。Worker のテストと同じ固定値", () => {
-    const token = signPlayToken("test-signing-secret", "01M782MV00TMYMTHTGG5C6KS3T", 4102444800);
-    const payload = "01M782MV00TMYMTHTGG5C6KS3T.4102444800";
+  it("base64url(post_id.exp.game_hash) + . + base64url(HMAC-SHA256(secret, 同じ文字列))。Worker のテストと同じ固定値", () => {
+    const hash = "a".repeat(64);
+    const token = signPlayToken(
+      "test-signing-secret",
+      "01M782MV00TMYMTHTGG5C6KS3T",
+      4102444800,
+      hash,
+    );
+    const payload = `01M782MV00TMYMTHTGG5C6KS3T.4102444800.${hash}`;
     const expected = `${Buffer.from(payload).toString("base64url")}.${createHmac("sha256", "test-signing-secret").update(payload).digest("base64url")}`;
     expect(token).toBe(expected);
     expect(token).toBe(FIXED_TOKEN);
@@ -117,7 +123,28 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const exp = NOW_SEC + 600;
-    expect(await res.json()).toEqual({ token: signPlayToken(SECRET, id, exp), exp });
+    const [row] = await db.select().from(s.posts).where(eq(s.posts.id, id));
+    const hash = row?.gameHash ?? "";
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await res.json()).toEqual({
+      token: signPlayToken(SECRET, id, exp, hash),
+      exp,
+      game_hash: hash,
+    });
+  });
+
+  it("R-se.A5-2: 内容を置き換えたら、トークンは新しい内容を名指しする（#254）", async () => {
+    const id = await post(false);
+    const before = (await (await get(id, me.cookie)).json()) as {
+      token: string;
+      game_hash: string;
+    };
+    const r = await publishGame(deps, me.id, { html: gameHtml({ salt: "b" }), post_id: id });
+    expect(r.ok).toBe(true);
+    const after = (await (await get(id, me.cookie)).json()) as { token: string; game_hash: string };
+    expect(after.game_hash).not.toBe(before.game_hash);
+    expect(after.token).toBe(signPlayToken(SECRET, id, NOW_SEC + 600, after.game_hash));
+    expect(after.token).not.toBe(before.token);
   });
 
   it("R-se.A5-2: 他人の draft は not_found", async () => {

@@ -73,7 +73,9 @@ export default {
     if (serve.status === "draft") {
       const token = url.searchParams.get("t") ?? "";
       const now = Math.floor(Date.now() / 1000);
-      if (!(await verifyPlayToken(env.GAMES_SIGNING_SECRET ?? "", token, postId, now))) {
+      if (
+        !(await verifyPlayToken(env.GAMES_SIGNING_SECRET ?? "", token, postId, now, serve.hash))
+      ) {
         return notFound(csp, head);
       }
     }

@@ -67,8 +67,13 @@ export async function startWorker(): Promise<Harness> {
 const b64url = (data: string | Buffer): string => Buffer.from(data).toString("base64url");
 
 /** se#A.5 の形をテスト側で独立に組み立てる（Worker の実装を使わない）。exp は Unix 秒。 */
-export function playToken(postId: string, exp: number, secret: string = SECRET): string {
-  const payload = `${postId}.${exp}`;
+export function playToken(
+  postId: string,
+  exp: number,
+  secret: string = SECRET,
+  gameHash: string = HASH_A,
+): string {
+  const payload = `${postId}.${exp}.${gameHash}`;
   return `${b64url(payload)}.${b64url(createHmac("sha256", secret).update(payload).digest())}`;
 }
 
