@@ -21,16 +21,16 @@ const result = (over: { score?: number; frames?: number } = {}): SessionResult =
 const base = { postId: ID, meta: META, speed: 1 as const, inputs: 0, problem: null };
 
 describe("diagnose", () => {
-  it("普通に終わって target に届いた場合は、気づきなし", () => {
+  it("普通に終わった場合は、気づきなし。目標点（gf:target）は出さない（#254 で廃止）", () => {
     const text = diagnose({ ...base, result: result({ score: 14 }), inputs: 20 });
     expect(text).toBe(
       [
         "GameFeed 試遊の診断",
         `post_id: ${ID}`,
-        "ゲーム: まるタップ（動詞: タップ！ / 入力: tap / 長さ: 300 フレーム / target: 12）",
+        "ゲーム: まるタップ（動詞: タップ！ / 入力: tap / 長さ: 300 フレーム）",
         "速度: 1 倍",
         "終わり方: 正常（end が届いた）",
-        "点: 14（target 12 以上）",
+        "点: 14",
         "フレーム: 300 / 300",
         "入力: 20 回",
         "気づき: なし",
@@ -40,7 +40,8 @@ describe("diagnose", () => {
 
   it("点が 0・入力が 0 のときは、それぞれ気づきに出す", () => {
     const text = diagnose({ ...base, result: result({ score: 0 }) });
-    expect(text).toContain("点: 0（target 12 未満）");
+    expect(text).toContain("点: 0\n");
+    expect(text).not.toContain("target");
     expect(text).toContain(
       "- 点が 0 のままでした。GF.score への加算が呼ばれているか確かめてください。",
     );

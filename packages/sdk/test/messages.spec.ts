@@ -207,20 +207,26 @@ describe("R-6.1-5 ready のメタ制約は静的検査と同じ定数を使う�
     expect(ACCEPTED_INPUTS).toContain("stick");
   });
 
-  it.each([
-    [1, true],
-    [12, true],
-    [0, false],
-    [-1, false],
-    [1.5, false],
-    ["12", false],
-  ])("target=%j → 受理=%s", (target, ok) => {
-    expect(parseGuestMessage({ ...ready, target }).ok).toBe(ok);
+  // gf:target は廃止（#254、pr#A.3）。SDK は送らなくなる。配信のキャッシュに古い SDK が残る間は
+  // target が付いて届くので、あってもなくても、どんな値でも受け取って捨てる
+  it.each([[1], [12], [0], [-1], [1.5], ["12"], [null]])("target=%j が付いた ready も受理する", (target) => {
+    expect(parseGuestMessage({ ...ready, target }).ok).toBe(true);
   });
 
-  it("target の欠落は拒否する", () => {
+  it("target の無い ready を受理する", () => {
     const { target: _t, ...noTarget } = ready;
-    expectReject(parseGuestMessage(noTarget));
+    expectOk(parseGuestMessage(noTarget));
+  });
+
+  it("ready の meta に target は入らない（Host は使わない）", () => {
+    const withTarget = toSessionEvent(expectOk(parseGuestMessage(ready)));
+    const { target: _t, ...noTarget } = ready;
+    const without = toSessionEvent(expectOk(parseGuestMessage(noTarget)));
+    expect(withTarget).toEqual(without);
+    expect(withTarget).toEqual({
+      type: "ready",
+      meta: { title: "押せ！", verb: "押せ！", input: "tap", duration: 300 },
+    });
   });
 
   it("title は空白のみを拒否する", () => {
@@ -361,7 +367,7 @@ describe("R-6.1-5 Guest メッセージは domain の SessionEvent に 1 対 1 �
     const readyEv = step(expectOk(parseGuestMessage(ready)));
     expect(readyEv).toEqual({
       type: "ready",
-      meta: { title: "押せ！", verb: "押せ！", input: "tap", duration: 300, target: 12 },
+      meta: { title: "押せ！", verb: "押せ！", input: "tap", duration: 300 },
     });
     const initEv = step(expectOk(parseHostMessage({ ...init, speed: 1.25 })));
     expect(initEv).toEqual({
