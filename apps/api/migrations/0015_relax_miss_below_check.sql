@@ -1,0 +1,2 @@
+ALTER TABLE "sessions" DROP CONSTRAINT "sessions_miss_below_requires_run";--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_miss_below_requires_run" CHECK ("sessions"."miss_below" IS NULL OR "sessions"."run_id" IS NOT NULL);
