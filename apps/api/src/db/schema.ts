@@ -282,6 +282,25 @@ const nullableIntArray = customType<{ data: (number | null)[]; driverData: unkno
   },
 });
 
+/** nullableIntArray と同じ。要素は倍精度（目標点は安全な整数まであり、int に収まらない） */
+const nullableFloatArray = customType<{ data: (number | null)[]; driverData: unknown }>({
+  dataType: () => "double precision[]",
+  toDriver: (value) => `{${value.map((v) => (v === null ? "NULL" : String(v))).join(",")}}`,
+  fromDriver: (value) => {
+    const items: unknown[] = Array.isArray(value)
+      ? value
+      : String(value)
+          .slice(1, -1)
+          .split(",")
+          .filter((x) => x !== "");
+    return items.map((x) => {
+      if (x === null || x === "NULL") return null;
+      const n = Number(x);
+      return Number.isNaN(n) ? null : n;
+    });
+  },
+});
+
 export const runs = pgTable(
   "runs",
   {
@@ -292,15 +311,21 @@ export const runs = pgTable(
     actorId: text("actor_id")
       .notNull()
       .references(() => actors.id),
-    // 計画（run#A.3）: deck / new_indexes / game_hashes / miss_below / seed。挿入後は変えられない（I13。トリガー runs_plan_immutable）
+    // 計画（run#A.3）: deck / new_indexes / game_hashes / miss_below / targets / seed。挿入後は変えられない（I13。トリガー runs_plan_immutable）
     /** 山札の post_id（エンドレスは 1〜12、デイリーは 1〜10。作成時点で出せる投稿だけ）。記録は sessions(run_id, turn) */
     deck: text("deck").array().notNull(),
     /** 山札の中で新作扱い（is_new）にする位置。通常 1 個、校正済みが足りない間は複数、未校正がなければ空（run#A.2、#123） */
     newIndexes: integer("new_indexes").array().notNull(),
     /** 山札の位置ごとの内容（作成時の posts.game_hash）。time_limit はこの内容の meta.duration_frames */
     gameHashes: text("game_hashes").array().notNull(),
-    /** 山札の位置ごとの閾値（sc#A.6）。校正前・新作扱い・デイリー・分布 20 件未満の位置は NULL */
+    /** 山札の位置ごとの閾値（sc#A.6）。デイリーは NULL。エンドレスは、目標点の無い内容を除いて値を持つ */
     missBelow: nullableIntArray("miss_below").notNull(),
+    /**
+     * 山札の位置ごとの目標点（作成時点。sc#A.1）。未校正の手番の比（sc#A.2）の分母。
+     * 作者の点は公開後も置き換わるので、作成時の値をここに凍結する。
+     * 列が NULL なのは #269 より前に作ったランで、分母は内容の games.meta.target。要素の NULL は目標点の無い内容
+     */
+    targets: nullableFloatArray("targets"),
     /** ランの seed。32 bit 符号なし。手番の seed はこれと手番番号から求める（run#A.3） */
     seed: bigint("seed", { mode: "number" }).notNull(),
     /** 記録の長さ。次に足す手番の番号（I7） */
@@ -332,6 +357,12 @@ export const runs = pgTable(
     ),
     // NULL の要素は比較が UNKNOWN になるので通る（閾値なし）。値があるなら 0 以上
     check("runs_miss_below_nonnegative", sql`0 <= ALL(${t.missBelow})`),
+    check(
+      "runs_targets_length",
+      sql`${t.targets} IS NULL OR cardinality(${t.targets}) = cardinality(${t.deck})`,
+    ),
+    // NULL の要素は比較が UNKNOWN になるので通る（目標点なし）。値があるなら 1 以上
+    check("runs_targets_positive", sql`1 <= ALL(${t.targets})`),
     check("runs_seed_u32", sql`${t.seed} BETWEEN 0 AND 4294967295`),
     check("runs_settled_nonnegative", sql`${t.settled} >= 0`),
     check(

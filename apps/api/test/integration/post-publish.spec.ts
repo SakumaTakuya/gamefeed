@@ -106,13 +106,11 @@ dbSuite("R-mc.A9-1 公開直後のジョブ（対象の拾い方と結果の反�
       depth: 0,
       calibration: o.calibration ?? "uncalibrated",
       thumbKey: o.thumbKey ?? null,
+      // 公開済みの行をそのまま入れる（下書きから UPDATE で出すと、作者の点が要る: I18）
+      baseStatus: o.status ?? "limited",
+      publishedAt: (o.status ?? "limited") === "draft" ? null : new Date(),
     });
-    const status = o.status ?? "limited";
-    if (status !== "draft") {
-      await h.db.execute(
-        sql`update posts set base_status = ${status}::base_status, published_at = now() where id = ${id}`,
-      );
-    }
+
     return id;
   }
   const rowOf = async (id: string) => {

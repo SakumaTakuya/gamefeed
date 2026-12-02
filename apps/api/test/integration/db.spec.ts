@@ -109,8 +109,11 @@ dbSuite("data-model.md データモデル", () => {
   }
   /** draft の投稿を limited / public にする（published_at を入れる。I4） */
   async function publish(tx: Db, id: string, status: "limited" | "public" = "public") {
+    // 作者が遊んだ下書きを公開する（I18: 作者の点が無いと draft から出られない）
     await tx.execute(
-      sql`update posts set base_status = ${status}::base_status, published_at = now() where id = ${id}`,
+      sql`update posts set base_status = ${status}::base_status, published_at = now(),
+            author_score = coalesce(author_score, 12), author_played_at = coalesce(author_played_at, now())
+          where id = ${id}`,
     );
   }
   async function seedRun(tx: Db, id = "r-1", extra: Partial<typeof s.runs.$inferInsert> = {}) {
@@ -679,6 +682,10 @@ dbSuite("data-model.md データモデル", () => {
     it("published_at なしで公開はできない", async () => {
       await rolledBack(async (tx) => {
         await seedAll(tx);
+        // 作者の点はある（I18 のトリガーが先に拒否しないように）
+        await tx.execute(
+          sql`update posts set author_score = 12, author_played_at = now() where id = 'p-1'`,
+        );
         for (const st of ["limited", "public"]) {
           await rejects(
             tx,
@@ -875,6 +882,7 @@ dbSuite("data-model.md データモデル", () => {
           deck: ["p-1"],
           newIndexes: [0],
           missBelow: [12],
+          targets: [23],
           seed: 4294967295,
         });
         for (const col of [
@@ -883,6 +891,9 @@ dbSuite("data-model.md データモデル", () => {
           "game_hashes = '{h-x}'",
           "miss_below = '{13}'",
           "miss_below = '{NULL}'",
+          "targets = '{24}'",
+          "targets = '{NULL}'",
+          "targets = NULL",
           "seed = 1",
         ]) {
           await rejects(
@@ -892,7 +903,7 @@ dbSuite("data-model.md データモデル", () => {
           );
         }
         await tx.execute(
-          sql`update runs set deck = '{p-1}', new_indexes = '{0}', miss_below = '{12}', seed = 4294967295, settled = 1 where id = 'r-1'`,
+          sql`update runs set deck = '{p-1}', new_indexes = '{0}', miss_below = '{12}', targets = '{23}', seed = 4294967295, settled = 1 where id = 'r-1'`,
         );
         const [row] = await tx.select().from(s.runs);
         expect(row).toMatchObject({ deck: ["p-1"], missBelow: [12], seed: 4294967295, settled: 1 });
@@ -925,6 +936,36 @@ dbSuite("data-model.md データモデル", () => {
           tx,
           (t) => seedRun(t, "r-x", { deck: ["p-1", "p-1"], newIndexes: [], missBelow: [null, -1] }),
           /runs_miss_below_nonnegative/,
+        );
+        // 目標点（#269）: 無くてよい（前に作ったラン）。あるなら山札と同じ長さで、要素は NULL か 1 以上
+        await seedRun(tx, "r-t0", { deck: ["p-1", "p-1"], newIndexes: [], missBelow: [1, 1] });
+        await seedRun(tx, "r-t1", {
+          deck: ["p-1", "p-1"],
+          newIndexes: [],
+          missBelow: [1, 1],
+          targets: [null, 5_000_000_000],
+        });
+        await rejects(
+          tx,
+          (t) =>
+            seedRun(t, "r-x", {
+              deck: ["p-1", "p-1"],
+              newIndexes: [],
+              missBelow: [1, 1],
+              targets: [12],
+            }),
+          /runs_targets_length/,
+        );
+        await rejects(
+          tx,
+          (t) =>
+            seedRun(t, "r-x", {
+              deck: ["p-1", "p-1"],
+              newIndexes: [],
+              missBelow: [1, 1],
+              targets: [12, 0],
+            }),
+          /runs_targets_positive/,
         );
         for (const seed of [-1, 4294967296]) {
           await rejects(tx, (t) => seedRun(t, "r-x", { seed }), /runs_seed_u32/);
@@ -1090,6 +1131,48 @@ dbSuite("data-model.md データモデル", () => {
           sql`update posts set game_hash = 'h-1', author_score = 99, author_played_at = now() where id = 'p-1'`,
         );
         expect(await row(tx)).toEqual({ author_score: null, author_played_at: null });
+      });
+    });
+
+    it("draft から limited / public に出る更新は、作者の点が無ければ拒否。あれば通る（同じ UPDATE で入れても通る）", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        for (const status of ["limited", "public"]) {
+          await rejects(
+            tx,
+            (t) =>
+              t.execute(
+                sql.raw(
+                  `update posts set base_status = '${status}', published_at = now() where id = 'p-1'`,
+                ),
+              ),
+            /作者の点.*I18/,
+          );
+        }
+        await tx.execute(
+          sql`update posts set author_score = 3, author_played_at = now() where id = 'p-1'`,
+        );
+        await tx.execute(
+          sql`update posts set base_status = 'limited', published_at = now() where id = 'p-1'`,
+        );
+        // 同じ UPDATE で点を入れる（テストの下ごしらえの形）
+        await seedPost(tx, "p-2");
+        await tx.execute(
+          sql`update posts set base_status = 'public', published_at = now(), author_score = 1, author_played_at = now() where id = 'p-2'`,
+        );
+      });
+    });
+
+    it("作者の点が無いまま公開されている行（#254 より前）は、そのまま動かせる。draft から出ない遷移は見ない", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        // #254 より前に公開された行: 公開済みで author_score が NULL
+        await seedPost(tx, "p-old", { baseStatus: "limited", publishedAt: new Date() });
+        await tx.execute(sql`update posts set base_status = 'public' where id = 'p-old'`);
+        await tx.execute(sql`update posts set base_status = 'unpublished' where id = 'p-old'`);
+        await tx.execute(sql`update posts set base_status = 'public' where id = 'p-old'`);
+        // draft のままの更新（題名など）は通る
+        await tx.execute(sql`update posts set title = 't2' where id = 'p-1'`);
       });
     });
 

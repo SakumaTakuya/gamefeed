@@ -69,6 +69,8 @@ dbSuite("PUT /api/posts/{id}/author-play（sc#A.12）", () => {
     status: "draft" | "limited" | "public" | "unpublished" = "draft",
     id = POST,
   ): Promise<void> {
+    // 公開済みの行はそのまま入れる（#254 より前に公開された投稿の形: 作者の点が無い。I18）
+    const first = status === "unpublished" ? "public" : status;
     await h.db.insert(s.posts).values({
       id,
       userId: me.id,
@@ -77,12 +79,9 @@ dbSuite("PUT /api/posts/{id}/author-play（sc#A.12）", () => {
       prompt: "",
       treeId: id,
       depth: 0,
+      baseStatus: first,
+      publishedAt: first === "draft" ? null : new Date(h.nowMs),
     });
-    if (status === "draft") return;
-    const first = status === "unpublished" ? "public" : status;
-    await h.db.execute(
-      sql`update posts set base_status = ${first}::base_status, published_at = now() where id = ${id}`,
-    );
     if (status === "unpublished") {
       await h.db.execute(sql`update posts set base_status = 'unpublished' where id = ${id}`);
     }
