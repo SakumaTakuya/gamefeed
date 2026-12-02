@@ -605,6 +605,10 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       const at = (id: string) => body.deck.find((d) => d.post_id === id)?.miss_below;
       // 宣言 12 → 6、作者の点 21 → 11、作者の点 1 → 1
       expect([at("legacy"), at("played"), at("pf")]).toEqual([6, 11, 1]);
+      // 計画には目標点そのものを凍結する（比の分母。sc#A.2、#269）
+      const [row] = await db.select().from(s.runs).where(eq(s.runs.id, body.run_id));
+      const target = (id: string) => row?.targets?.[row.deck.indexOf(id)];
+      expect([target("legacy"), target("played"), target("pf")]).toEqual([12, 21, 1]);
     });
 
     it("R-sc.A6-1 目標点が int の範囲を超えていてもランを作れる。miss_below は点数の上限（2^31 − 1）で頭打ち", async () => {
