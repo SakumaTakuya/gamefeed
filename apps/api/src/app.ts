@@ -10,6 +10,7 @@ import {
   MCP_PATH,
   SIGN_IN_PAGE,
 } from "./auth.ts";
+import { recordAuthorPlay } from "./author-play.ts";
 import { type ApiConfig, configFromEnv, KV_VARS } from "./config.ts";
 import { createDb } from "./db/client.ts";
 import { finishRun } from "./finish.ts";
@@ -81,6 +82,13 @@ const TURN_ERROR_STATUS = {
   invalid_request: 400,
   out_of_order: 409,
   run_closed: 409,
+  invalid_result: 422,
+} as const;
+
+const AUTHOR_PLAY_ERROR_STATUS = {
+  not_found: 404,
+  stale: 409,
+  invalid_request: 400,
   invalid_result: 422,
 } as const;
 
@@ -197,6 +205,35 @@ export function createApp(input: AppInput): Hono {
     if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
     if (outcome === "invalid") return c.json({ error: "invalid" }, 400);
     return c.json({ reported: true });
+  });
+
+  // 作者の点（sc#A.12）。試遊ページの遊んだ結果を保存し、等速で 1 点以上なら作者の点を置き換える
+  app.put("/api/posts/:id/author-play", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const deviceId = parseDeviceId(c.req.header(DEVICE_ID_HEADER));
+    if (!deviceId) return c.json({ error: "invalid_device" }, 400);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const deps = {
+      db: publish.db,
+      now: publish.now,
+      ...(input.replays ? { replays: input.replays } : {}),
+    };
+    const actor = await ensureActor(deps, deviceId, session.user.id);
+    const result = await recordAuthorPlay(deps, {
+      userId: session.user.id,
+      postId: c.req.param("id"),
+      actor,
+      deviceKind: deviceKindOf(c.req.header("user-agent")),
+      body,
+    });
+    if (result.ok) return c.json(result.value);
+    const status = AUTHOR_PLAY_ERROR_STATUS[result.error];
+    if (result.error === "invalid_result") {
+      return c.json({ error: result.error, reason: result.reason }, status);
+    }
+    return c.json({ error: result.error }, status);
   });
 
   // 下書きの試遊トークン（se#A.5）。作者本人の draft 以外は理由を区別せず not_found

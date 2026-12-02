@@ -131,8 +131,8 @@ interface PlanRow extends Record<string, unknown> {
   calibration: string;
   time_limit: number;
   /**
-   * 宣言されていた目標点（`games.meta.target`）。`gf:target` の廃止（#258）の後の内容には無い。
-   * 静的検査は安全な整数までを通すので、int ではなく float8 で読む（2^31 以上で落ちないように）
+   * 目標点（sc#A.1）: 作者の点（`posts.author_score`）。無い投稿（#254 より前の公開）は、宣言されていた
+   * `games.meta.target`。静的検査は安全な整数までの target を通すので、int ではなく float8 で読む
    */
   target: number | null;
   scores: number[] | null;
@@ -147,8 +147,7 @@ interface PlanRow extends Record<string, unknown> {
  * `from_run` は元のランの新作扱いを写すので、その後に校正済みになったゲームが新作扱いで入る。その手番は
  * 偏差値を出さず比を出す（`turns.ts`）ので、ミスも同じ基準（作者の点）で決める（sc#B.13）。
  *
- * 目標点は、いまは宣言されていた `games.meta.target`。作者の点（`posts.author_score`）の列は #256 で足し、
- * あればそちらを先に使う（sc#A.1）。どちらも無い内容は線を引けないので null（ミスにならない）。
+ * 目標点は作者の点、無ければ宣言されていた target（sc#A.1）。どちらも無い内容は線を引けないので null（ミスにならない）。
  * 公開の条件（#257）が入れば、公開された投稿には必ずどちらかがある。
  */
 function planMissBelow(mode: RunMode, isNew: boolean, post: PlanRow): number | null {
@@ -176,7 +175,7 @@ async function planFor(
   const rows = await db.execute<PlanRow>(sql`
     select p.id, p.game_hash, p.calibration,
            (g.meta->>'duration_frames')::int as time_limit,
-           (g.meta->>'target')::float8 as target, st.scores
+           coalesce(p.author_score::float8, (g.meta->>'target')::float8) as target, st.scores
     from posts p
     join games g on g.hash = p.game_hash
     left join post_stats st on st.post_id = p.id
