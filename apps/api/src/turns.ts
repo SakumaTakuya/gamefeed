@@ -111,7 +111,7 @@ interface Replay {
 interface GameRow extends Record<string, unknown> {
   user_id: string;
   time_limit: number;
-  target: number;
+  target: number | null;
 }
 
 /** 昇順の配列から value を 1 つ外す。無ければそのまま */
@@ -198,13 +198,15 @@ async function settleInTx(
   const seed = turnSeed(run.seed, t);
   const [game] = await tx.execute<GameRow>(sql`
     select p.user_id, (g.meta->>'duration_frames')::int as time_limit,
-           -- 比の分母は内容の meta.target（不変）。作者の点は後から置き換わるので、ここで読むと
-           -- 記録にある手番の応答が変わってしまう。目標点を計画に凍結するまではこのまま（#269）
+           -- 計画に目標点が無いラン（#269 より前に作ったラン）の、比の分母
            (g.meta->>'target')::float8 as target
     from posts p, games g
     where p.id = ${postId} and g.hash = ${gameHash}`);
   if (!game) throw new Error(`settleTurn: 計画の投稿か内容が無い: ${postId} / ${gameHash}`);
   const timeLimit = game.time_limit;
+  // 比の分母（sc#A.2）: 計画に凍結した目標点。作者の点が後から置き換わっても変わらない（#269）。
+  // 計画に無いラン（#269 より前）は内容の meta.target
+  const target = run.targets ? (run.targets[at.index] ?? null) : game.target;
 
   // 本文の形（sc#A.2）。4 つの形のどれでもなければ 400
   const body = readTurnResult(input.body);
@@ -358,7 +360,7 @@ async function settleInTx(
     miss_below: missBelow,
     deviation: dev === null ? null : dev.toFixed(1),
     is_new: isNew,
-    target: game.target,
+    target,
   };
   const next = [...log, added];
   // 記録だけから閉じるラン（3 回目のミス、3 本目の読み込みの skip、次の手番が無い）は、ここで閉じて凍結する
@@ -373,7 +375,7 @@ async function settleInTx(
     deviation: dev,
     miss: outcome === "miss",
     calibration,
-    ratio: played && dev === null ? ratioOf(played.score, game.target) : null,
+    ratio: played && dev === null ? ratioOf(played.score, target) : null,
   };
   return {
     result: { ok: true, value },

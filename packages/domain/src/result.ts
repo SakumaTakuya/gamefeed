@@ -13,7 +13,11 @@ export const DISTRIBUTION_WINDOW = 5;
 /** 0 張り付きで invalid にする 0 の割合（sc#A.7、暫定） */
 export const ZERO_STUCK_RATIO = 0.8;
 
-/** 校正中に偏差値の代わりに出す値（sc#A.2）。target は gf:target（1 以上） */
-export function ratioOf(score: number, target: number): number {
+/**
+ * 校正前に偏差値の代わりに出す値（sc#A.2）。target は目標点（1 以上。ランの計画に凍結した値）。
+ * 目標点の無い内容（null）と、1 未満の値では比を出さない（null）
+ */
+export function ratioOf(score: number, target: number | null): number | null {
+  if (target === null || !(target >= 1)) return null;
   return Math.min(1, score / target);
 }

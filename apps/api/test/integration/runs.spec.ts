@@ -6,7 +6,7 @@
  */
 import { authorMissBelow, ENDLESS_DECK_SIZE, ENDLESS_LIVES, missBelow } from "@gamefeed/domain";
 import { testUtils } from "better-auth/plugins";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DEVICE_ID_HEADER, parseDeviceId } from "../../src/actors.ts";
 import { createApp } from "../../src/app.ts";

@@ -171,7 +171,7 @@ async function planFor(
   db: Db,
   mode: RunMode,
   built: Deck,
-): Promise<{ gameHashes: string[]; turns: PlannedTurn[] }> {
+): Promise<{ gameHashes: string[]; targets: (number | null)[]; turns: PlannedTurn[] }> {
   const rows = await db.execute<PlanRow>(sql`
     select p.id, p.game_hash, p.calibration,
            (g.meta->>'duration_frames')::int as time_limit,
@@ -183,11 +183,17 @@ async function planFor(
   const byId = new Map(rows.map((r) => [r.id, r]));
   const isNew = new Set(built.newIndexes);
   const gameHashes: string[] = [];
+  // 位置ごとの目標点（sc#A.1）。未校正の手番の比の分母として計画に凍結する（sc#A.2、#269）。
+  // 作者の点は公開後も置き換わるので、ここで読んだ値を使い続ける
+  const targets: (number | null)[] = [];
   const turns = built.deck.map((postId, i): PlannedTurn => {
     const post = byId.get(postId);
     // 山札に入るのは公開済みの投稿で、行が消えるのは draft だけ（mo#B.6）
     if (!post) throw new Error(`山札の投稿が無い: ${postId}`);
     gameHashes.push(post.game_hash);
+    targets.push(
+      post.target !== null && Number.isFinite(post.target) && post.target >= 1 ? post.target : null,
+    );
     return {
       post_id: postId,
       is_new: isNew.has(i),
@@ -195,7 +201,7 @@ async function planFor(
       time_limit: post.time_limit,
     };
   });
-  return { gameHashes, turns };
+  return { gameHashes, targets, turns };
 }
 
 /** エンドレスのランを作る。計画はこの時点で凍結し、以後変わらない（run#A.3、I13） */
@@ -226,6 +232,7 @@ export async function createRun(
     newIndexes: built.newIndexes,
     gameHashes: plan.gameHashes,
     missBelow: plan.turns.map((t) => t.miss_below),
+    targets: plan.targets,
     seed,
     fromRun: input.fromRun ?? null,
     lives: ENDLESS_LIVES,
