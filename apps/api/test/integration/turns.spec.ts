@@ -549,17 +549,24 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       });
     });
 
-    it("R-sc.A2-1 未校正の比は目標点との比。作者の点があればそれ、無ければ宣言されていた target（sc#A.1）", async () => {
+    it("R-run.A3-3 作者の点が後から置き換わっても、記録にある手番の応答と成績表は変わらない", async () => {
       await h.seedPost({ calibration: "uncalibrated" });
       await h.db.execute(
         sql`update posts set author_score = 24, author_played_at = now() where id = 'post-1'`,
       );
       const run = await h.createRun();
+      // ミスの線は計画に凍結した作者の点の半分
       expect(run.deck[0]?.miss_below).toBe(12);
-      const r = await h.settle(run.run_id, 0, guest({ score: 6 }));
-      expect(r).toMatchObject({ miss: true, deviation: null, ratio: 6 / 24 });
+      const body = guest({ score: 6 });
+      const first = await h.settle(run.run_id, 0, body);
+      expect(first).toMatchObject({ miss: true, deviation: null });
       const report = await h.finish(run.run_id);
-      expect(report.turns[0]).toMatchObject({ kind: "miss", ratio: 6 / 24 });
+
+      // 作者が遊び直して点が変わる
+      await h.db.execute(sql`update posts set author_score = 3 where id = 'post-1'`);
+      const again = await h.put(run.run_id, 0, body);
+      expect(await again.json()).toEqual(first);
+      expect(await h.finish(run.run_id)).toEqual(report);
     });
 
     it("R-sc.A4-1 試遊ページの結果（run_id が NULL の行）は、分布の窓を進めない（sc#A.12）", async () => {

@@ -198,7 +198,9 @@ async function settleInTx(
   const seed = turnSeed(run.seed, t);
   const [game] = await tx.execute<GameRow>(sql`
     select p.user_id, (g.meta->>'duration_frames')::int as time_limit,
-           coalesce(p.author_score::float8, (g.meta->>'target')::float8) as target
+           -- 比の分母は内容の meta.target（不変）。作者の点は後から置き換わるので、ここで読むと
+           -- 記録にある手番の応答が変わってしまう。目標点を計画に凍結するまではこのまま（#269）
+           (g.meta->>'target')::float8 as target
     from posts p, games g
     where p.id = ${postId} and g.hash = ${gameHash}`);
   if (!game) throw new Error(`settleTurn: 計画の投稿か内容が無い: ${postId} / ${gameHash}`);
