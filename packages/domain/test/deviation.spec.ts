@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTHOR_MISS_RATIO,
+  authorMissBelow,
   CALIBRATION_MIN_PLAYS,
   deviation,
   inverseNormal,
@@ -117,5 +119,37 @@ describe("missBelow（R-sc.A6-1、sc#A.6）", () => {
     const mb = missBelow(dist);
     expect(deviation(mb, dist)).toBeGreaterThanOrEqual(MISS_DEVIATION);
     if (mb > 0) expect(deviation(mb - 1, dist)).toBeLessThan(MISS_DEVIATION);
+  });
+});
+
+describe("authorMissBelow（R-sc.A6-1、sc#A.6 の未校正、S7）", () => {
+  it("割合は 0.5（暫定）", () => {
+    expect(AUTHOR_MISS_RATIO).toBe(0.5);
+  });
+
+  it("目標点の半分を切り上げる: 1 / 2 / 3 / 10 / 11 → 1 / 1 / 2 / 5 / 6", () => {
+    expect([1, 2, 3, 10, 11].map(authorMissBelow)).toEqual([1, 1, 2, 5, 6]);
+  });
+
+  it("S7: 目標点 1〜1000 の全点数で score < miss_below ⇔ 2 × score < 目標点。値は 1 以上", () => {
+    for (let target = 1; target <= 1000; target++) {
+      const mb = authorMissBelow(target);
+      expect(mb).toBeGreaterThanOrEqual(1);
+      for (let score = 0; score <= target; score++) {
+        if (score < mb !== 2 * score < target) {
+          throw new Error(`target=${target} score=${score} miss_below=${mb}`);
+        }
+      }
+    }
+  });
+
+  it("成功・失敗型（目標点 1）は 0 点だけがミス", () => {
+    expect(authorMissBelow(1)).toBe(1);
+  });
+
+  it("目標点が 1 以上の整数でなければ RangeError", () => {
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => authorMissBelow(bad)).toThrow(RangeError);
+    }
   });
 });

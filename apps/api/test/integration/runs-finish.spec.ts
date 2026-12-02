@@ -4,7 +4,7 @@
  * Postgres と Better Auth は本物。時計はテストが進める。記録は `PUT /runs/{id}/turns/{t}` で本当に作る。
  * 誰が呼べるか、応答の形など文書に無い点は #161 の D の案。
  */
-import { deviation, missBelow } from "@gamefeed/domain";
+import { authorMissBelow, deviation, missBelow } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import {
   DIST,
@@ -104,7 +104,8 @@ dbSuite("POST /api/runs/{id}/finish（run#A.3、sc#A.9）", () => {
     it("R-sc.A9-1 校正中・新作扱いの手番は比を返し、平均偏差値に入らない", async () => {
       await h.seedPost({ calibration: "uncalibrated" });
       const run = await h.createRun();
-      expect(run.deck[0]).toMatchObject({ is_new: true, miss_below: null });
+      // 未校正の閾値は目標点の半分（sc#A.6）。ちょうど半分はミスにならない
+      expect(run.deck[0]).toMatchObject({ is_new: true, miss_below: authorMissBelow(TARGET) });
       await h.settle(run.run_id, 0, guest({ score: 6 }));
       const report = await h.finish(run.run_id);
       expect(report).toMatchObject({ reached: 1, avg_deviation: null, ended: "abandoned" });

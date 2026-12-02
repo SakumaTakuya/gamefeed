@@ -8,7 +8,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { deviation, ENDLESS_TURN_LIMIT, missBelow, turnSeed } from "@gamefeed/domain";
+import {
+  authorMissBelow,
+  deviation,
+  ENDLESS_LIVES,
+  ENDLESS_TURN_LIMIT,
+  missBelow,
+  turnSeed,
+} from "@gamefeed/domain";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as s from "../../src/db/schema.ts";
@@ -23,6 +30,7 @@ import {
   type Plan,
   type Req,
   START,
+  TARGET,
   useRunHarness,
 } from "../helpers/run-harness.ts";
 
@@ -512,6 +520,29 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       });
       expect(over?.ratio).toBe(1);
       expect(await h.stats()).toEqual({ scores: [6, 30], failures: 0 });
+    });
+
+    it("R-sc.A6-1 R-run.A7-1 未校正のゲーム（新作扱いの手番）も、目標点の半分未満はミス。3 回でランが閉じる（#254）", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      const run = await h.createRun();
+      const half = authorMissBelow(TARGET);
+      expect(run.deck[0]).toMatchObject({ is_new: true, miss_below: half });
+      // ちょうど半分は成立、1 点下はミス。どちらも偏差値は出ず、比を返す
+      const ok = await h.settle(run.run_id, 0, guest({ score: half }));
+      expect(ok).toMatchObject({ miss: false, deviation: null, calibration: "uncalibrated" });
+      const missed1 = await h.settle(run.run_id, 1, guest({ score: half - 1 }));
+      expect(missed1).toMatchObject({ miss: true, deviation: null, ratio: (half - 1) / TARGET });
+      const [, second] = await h.turnRows(run.run_id);
+      expect(second).toMatchObject({ isNew: true, missBelow: half, score: half - 1 });
+      // 同じゲームの手番は、周回が変わっても同じ値（速くなっても線は変えない）
+      for (let t = 2; t < 1 + ENDLESS_LIVES; t++) {
+        await h.settle(run.run_id, t, guest({ score: 0 }));
+      }
+      expect(await h.runRow(run.run_id)).toMatchObject({ ended: "lives", settled: 1 + ENDLESS_LIVES });
+      await expectError(await h.put(run.run_id, 1 + ENDLESS_LIVES, guest({ score: 9 })), 409, {
+        error: "run_closed",
+        settled: 1 + ENDLESS_LIVES,
+      });
     });
 
     it("R-run.A7-1 サーバは計画に凍結した miss_below で判定する。作成の後に分布が動いても変わらない", async () => {
