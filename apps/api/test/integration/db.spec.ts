@@ -1231,7 +1231,7 @@ dbSuite("data-model.md データモデル", () => {
     });
   });
 
-  describe("R-12.4-3 limited / public にする投稿の games.meta は verb / input / duration_frames / target を持つ（トリガー）", () => {
+  describe("R-12.4-3 limited / public にする投稿の games.meta は verb / input / duration_frames を持つ（トリガー）。target は要らない（#254）", () => {
     it("meta が欠けたゲームの投稿は公開できない", async () => {
       await rolledBack(async (tx) => {
         await seedAll(tx);
@@ -1239,6 +1239,27 @@ dbSuite("data-model.md データモデル", () => {
         await seedPost(tx, "p-2", { gameHash: "h-partial" });
         await rejects(tx, (t) => publish(t, "p-2"), /games.meta/);
         await rejects(tx, (t) => publish(t, "p-2", "limited"), /games.meta/);
+      });
+    });
+
+    it("target の無い meta（gf:target の廃止の後の内容）は公開できる。ほかの 3 つは 1 つでも欠けると公開できない", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        await seedGame(tx, "h-new", {
+          title: "x",
+          verb: "押せ！",
+          input: "tap",
+          duration_frames: 300,
+        });
+        await seedPost(tx, "p-new", { gameHash: "h-new" });
+        await publish(tx, "p-new");
+        const full = { verb: "押せ！", input: "tap", duration_frames: 300 };
+        for (const missing of ["verb", "input", "duration_frames"] as const) {
+          const { [missing]: _dropped, ...rest } = full;
+          await seedGame(tx, `h-no-${missing}`, { title: "x", ...rest });
+          await seedPost(tx, `p-no-${missing}`, { gameHash: `h-no-${missing}` });
+          await rejects(tx, (t) => publish(t, `p-no-${missing}`), /games.meta/);
+        }
       });
     });
 

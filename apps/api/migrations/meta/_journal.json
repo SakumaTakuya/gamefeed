@@ -141,6 +141,13 @@
       "when": 1796218067833,
       "tag": "0019_publish_guard_and_plan_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796224193275,
+      "tag": "0020_meta_target_optional",
+      "breakpoints": true
     }
   ]
 }

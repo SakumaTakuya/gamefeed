@@ -257,5 +257,5 @@ I2・I3（ユーザー側）・I6〜I9 はアプリのトランザクション�
 | --- | --- | --- | --- | --- | --- |
 | R-12.4-1 | 廃止。`games` の `verb` / `input` / `duration_frames` / `theme_id` は `meta jsonb` と `posts` に移る（dm#A.7）。`duration_frames` の範囲は静的検査（R-6.3-1） | — | — | — | n/a（追従で削除） |
 | R-12.4-2 | 廃止。`runs.results[]` / `cleared` / `total` は `sessions(run_id, turn)` と凍結値に置き換える（dm#A.3, B.2） | — | — | — | n/a（追従で削除） |
-| R-12.4-3 | `limited` / `public` にする投稿の `games.meta` は `verb` / `input` / `duration_frames` を持つ（トリガーまたは公開 API の検査）。`target` は要求しない（#254） | integration | 欠けた `meta` のゲームを `public` にすると拒否。`target` の無い `meta` は通る | 同上 | red（#254。実装は `target` を含む 4 キーを要求している。前は green: #59） |
+| R-12.4-3 | `limited` / `public` にする投稿の `games.meta` は `verb` / `input` / `duration_frames` を持つ（トリガーまたは公開 API の検査）。`target` は要求しない（#254） | integration | 欠けた `meta` のゲームを `public` にすると拒否。`target` の無い `meta` は通る | 同上 | green（#59。`target` を外したのは #258） |
 | R-12.4-4 | 廃止。ビュー `run_results` は持たない。お題の統計は `sessions` と `runs` の凍結値から出す | — | — | — | n/a（追従で削除） |
