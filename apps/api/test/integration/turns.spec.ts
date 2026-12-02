@@ -549,24 +549,58 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       });
     });
 
-    it("R-run.A3-3 作者の点が後から置き換わっても、記録にある手番の応答と成績表は変わらない", async () => {
+    it("R-sc.A2-2 比の分母は、ランの作成時に計画へ凍結した目標点。作者の点が後から置き換わっても、記録にある手番の応答と成績表は変わらない", async () => {
       await h.seedPost({ calibration: "uncalibrated" });
       await h.db.execute(
         sql`update posts set author_score = 24, author_played_at = now() where id = 'post-1'`,
       );
       const run = await h.createRun();
-      // ミスの線は計画に凍結した作者の点の半分
+      expect((await h.runRow(run.run_id))?.targets).toEqual([24]);
+      // ミスの線も比も、計画に凍結した作者の点（24）から
       expect(run.deck[0]?.miss_below).toBe(12);
       const body = guest({ score: 6 });
       const first = await h.settle(run.run_id, 0, body);
-      expect(first).toMatchObject({ miss: true, deviation: null });
+      expect(first).toMatchObject({ miss: true, deviation: null, ratio: 6 / 24 });
       const report = await h.finish(run.run_id);
+      expect(report.turns[0]).toMatchObject({ kind: "miss", ratio: 6 / 24 });
 
       // 作者が遊び直して点が変わる
       await h.db.execute(sql`update posts set author_score = 3 where id = 'post-1'`);
       const again = await h.put(run.run_id, 0, body);
       expect(await again.json()).toEqual(first);
       expect(await h.finish(run.run_id)).toEqual(report);
+      // 新しく作るランは、新しい作者の点
+      const next = await h.createRun({ device: device(2) });
+      expect((await h.runRow(next.run_id))?.targets).toEqual([3]);
+    });
+
+    it("R-sc.A2-2 宣言の無い内容（gf:target の廃止の後）でも、作者の点があれば比が出る", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      await h.db.execute(sql`update games set meta = meta - 'target'`);
+      await h.db.execute(
+        sql`update posts set author_score = 20, author_played_at = now() where id = 'post-1'`,
+      );
+      const run = await h.createRun();
+      expect(run.deck[0]?.miss_below).toBe(10);
+      const r = await h.settle(run.run_id, 0, guest({ score: 15 }));
+      expect(r).toMatchObject({ miss: false, deviation: null, ratio: 15 / 20 });
+      expect((await h.finish(run.run_id)).turns[0]).toMatchObject({ ratio: 15 / 20 });
+    });
+
+    it("R-sc.A2-2 targets の無いラン（#269 より前に作ったラン）は、内容の meta.target との比", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      await h.db.execute(
+        sql`update posts set author_score = 24, author_played_at = now() where id = 'post-1'`,
+      );
+      const run = await h.createRun();
+      // 同じ計画で、targets だけ無いランを置く（計画は挿入後に変えられないので、写して入れる）
+      await h.db.execute(sql`
+        insert into runs (id, mode, actor_id, deck, new_indexes, game_hashes, miss_below, seed, lives, started_at)
+        select 'run-old', mode, actor_id, deck, new_indexes, game_hashes, miss_below, seed, lives, started_at
+        from runs where id = ${run.run_id}`);
+      const r = await h.settle("run-old", 0, guest({ score: 6 }));
+      expect(r).toMatchObject({ ratio: 6 / TARGET });
+      expect((await h.finish("run-old")).turns[0]).toMatchObject({ ratio: 6 / TARGET });
     });
 
     it("R-sc.A4-1 試遊ページの結果（run_id が NULL の行）は、分布の窓を進めない（sc#A.12）", async () => {

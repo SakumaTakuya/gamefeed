@@ -23,7 +23,7 @@ import { runs } from "./db/schema.ts";
 
 export type RunRow = typeof runs.$inferSelect;
 
-/** 記録の 1 手番（`sessions` の 1 行と、その内容の `meta.target`） */
+/** 記録の 1 手番（`sessions` の 1 行と、その手番の目標点） */
 export interface LogRow extends Record<string, unknown> {
   id: string;
   turn: number;
@@ -36,7 +36,8 @@ export interface LogRow extends Record<string, unknown> {
   miss_below: number | null;
   deviation: string | null;
   is_new: boolean;
-  target: number;
+  /** 比の分母（sc#A.2）。計画に凍結した目標点。計画に無いラン（#269 より前）は内容の `meta.target`。無ければ null */
+  target: number | null;
 }
 
 /** 記録の手番の扱い（run#A.6、A.7）。受理のときと同じ式・同じ凍結値なので、同じ値になる */
@@ -58,8 +59,9 @@ const logged = (row: LogRow): LoggedTurn => ({
 export async function readLog(tx: Db, runId: string): Promise<LogRow[]> {
   const rows = await tx.execute<LogRow>(sql`
     select s.id, s.turn, s.post_id, s.via, s.score, s.frames, s.speed, s.miss_below, s.deviation, s.is_new,
-           (g.meta->>'target')::float8 as target
-    from sessions s join games g on g.hash = s.game_hash
+           -- 同じ投稿は山札に 1 度しか出ないので、位置は post_id で引ける
+           coalesce(r.targets[array_position(r.deck, s.post_id)], (g.meta->>'target')::float8) as target
+    from sessions s join games g on g.hash = s.game_hash join runs r on r.id = s.run_id
     where s.run_id = ${runId}
     order by s.turn`);
   return [...rows];
