@@ -58,7 +58,7 @@ Host が送る結果は必ず受理される。Host は Guest の `end` と `log
 { "deviation": 57.3, "miss": false, "calibration": "calibrated", "ratio": null }
 ```
 
-`deviation` は校正済みのときだけ。校正前は `ratio = min(1, score / 目標点)`（A.1）。`miss` は計画に凍結した `miss_below` で判定した値で、Host の判定（`run.md` A.7）と一致する。
+`deviation` は校正済みのときだけ。校正前は `ratio = min(1, score / 目標点)`（A.1）。目標点は、ランの作成時に計画へ凍結した値（`run.md` A.3、`runs.targets`）。作者の点が後から置き換わっても、記録にある手番の比は変わらない（#269）。`miss` は計画に凍結した `miss_below` で判定した値で、Host の判定（`run.md` A.7）と一致する。
 
 試遊ページからの結果は、この操作ではなく A.12 の操作で送られる。保存はするが分布に入れない（A.4）。
 
