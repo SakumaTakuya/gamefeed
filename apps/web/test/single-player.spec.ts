@@ -83,7 +83,8 @@ describe("createSinglePlayer（iframe 1 枚で 1 本だけ遊ぶ）", () => {
 
     load();
     expect(player.state.kind).toBe("INITED");
-    expect(player.meta).toEqual(META);
+    // ready に載った target は Host に届かない（pr#A.3、#254）
+    expect(player.meta).toEqual({ ...META, target: undefined });
     expect(sent).toEqual([
       { type: "init", session_id: "s-1", seed: 1001, mode: "play", time_limit: 180, speed: 1 },
     ]);
@@ -247,7 +248,8 @@ describe("createSinglePlayer（iframe 1 枚で 1 本だけ遊ぶ）", () => {
     // 破棄した後に届いたものは捨てる。メタは診断のために残す
     player.receive({ type: "end", score: 1, frames: 1 });
     expect(player.state.kind).toBe("DESTROYED");
-    expect(player.meta).toEqual(META);
+    // ready に載った target は Host に届かない（pr#A.3、#254）
+    expect(player.meta).toEqual({ ...META, target: undefined });
   });
 
   it("スキーマ違反のメッセージは破棄し、理由を problem に持つ（pr#A.2）", () => {

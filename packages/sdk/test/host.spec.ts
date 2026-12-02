@@ -83,7 +83,9 @@ describe("1 セッションの流れ（pr#A.4, A.5）", () => {
     });
     expect(host.state.kind).toBe("LOADING");
     guest.ready(META);
-    expect(host.state).toEqual({ kind: "READY", meta: META });
+    // Guest が ready に載せた target は Host に届かない（受け取って捨てる。pr#A.3、#254）
+    const { target: _target, ...meta } = META;
+    expect(host.state).toEqual({ kind: "READY", meta });
 
     expect(host.init()).toBe(true);
     expect(toGuest).toEqual([
