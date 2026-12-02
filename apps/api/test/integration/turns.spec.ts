@@ -10,13 +10,14 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import {
   authorMissBelow,
+  DISTRIBUTION_WINDOW,
   deviation,
   ENDLESS_LIVES,
   ENDLESS_TURN_LIMIT,
   missBelow,
   turnSeed,
 } from "@gamefeed/domain";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as s from "../../src/db/schema.ts";
 import {
@@ -546,6 +547,52 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
         error: "run_closed",
         settled: 1 + ENDLESS_LIVES,
       });
+    });
+
+    it("R-sc.A2-1 未校正の比は目標点との比。作者の点があればそれ、無ければ宣言されていた target（sc#A.1）", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      await h.db.execute(
+        sql`update posts set author_score = 24, author_played_at = now() where id = 'post-1'`,
+      );
+      const run = await h.createRun();
+      expect(run.deck[0]?.miss_below).toBe(12);
+      const r = await h.settle(run.run_id, 0, guest({ score: 6 }));
+      expect(r).toMatchObject({ miss: true, deviation: null, ratio: 6 / 24 });
+      const report = await h.finish(run.run_id);
+      expect(report.turns[0]).toMatchObject({ kind: "miss", ratio: 6 / 24 });
+    });
+
+    it("R-sc.A4-1 試遊ページの結果（run_id が NULL の行）は、分布の窓を進めない（sc#A.12）", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      // ほかの人の 5 点が分布にある
+      await h.playAll([guest({ score: 5 })]);
+      expect(await h.stats()).toEqual({ scores: [5], failures: 0 });
+      // 端末 A の主体に、同じゲームの試遊の結果が窓の幅ぶんある（どれも 5 点）
+      const first = await h.createRun();
+      const [actor] = await h.db.select().from(s.actors).where(eq(s.actors.deviceId, DEVICE_A));
+      for (let i = 0; i < DISTRIBUTION_WINDOW; i++) {
+        await h.db.insert(s.sessions).values({
+          id: `trial-${i}`,
+          postId: "post-1",
+          gameHash: "h-1",
+          actorId: actor?.id ?? "",
+          deviceKind: "other",
+          mode: "play",
+          seed: 1,
+          speed: "1.000",
+          timeLimit: DURATION_FRAMES,
+          author: true,
+          state: "submitted",
+          via: "guest",
+          score: 5,
+          frames: DURATION_FRAMES,
+          issuedAt: new Date(h.nowMs + i),
+          submittedAt: new Date(h.nowMs + i),
+        });
+      }
+      // A がランで 9 点。窓から押し出すものは無く、ほかの人の 5 点は残る
+      await h.settle(first.run_id, 0, guest({ score: 9 }));
+      expect(await h.stats()).toEqual({ scores: [5, 9], failures: 0 });
     });
 
     it("R-sc.A2-1 目標点が int の範囲を超える内容でも、結果を足せて成績表を返せる", async () => {
