@@ -538,7 +538,10 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       for (let t = 2; t < 1 + ENDLESS_LIVES; t++) {
         await h.settle(run.run_id, t, guest({ score: 0 }));
       }
-      expect(await h.runRow(run.run_id)).toMatchObject({ ended: "lives", settled: 1 + ENDLESS_LIVES });
+      expect(await h.runRow(run.run_id)).toMatchObject({
+        ended: "lives",
+        settled: 1 + ENDLESS_LIVES,
+      });
       await expectError(await h.put(run.run_id, 1 + ENDLESS_LIVES, guest({ score: 9 })), 409, {
         error: "run_closed",
         settled: 1 + ENDLESS_LIVES,
@@ -721,11 +724,12 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       expect(await calibrationOf()).toBe("uncalibrated");
 
       const [fifth] = await h.playAll([guest({ score: 5 })], 200);
-      // この手番は計画で新作扱いなので、校正済みになった結果でも偏差値ではなく比を出す
+      // この手番は計画で新作扱いなので、校正済みになった結果でも偏差値ではなく比を出す。
+      // ミスは計画の線（目標点 12 の半分）で決まり、5 点はミス（#254）
       expect(fifth).toEqual({
         settled: 1,
         deviation: null,
-        miss: false,
+        miss: true,
         calibration: "calibrated",
         ratio: expect.any(Number),
       });

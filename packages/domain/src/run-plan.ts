@@ -79,7 +79,7 @@ export function turnSeed(runSeed: number, turn: number): number {
 
 /**
  * 手番の結果から扱いを決める（run#A.6、A.7）。Host とサーバが同じ式を使う。
- * missBelow は計画に凍結した閾値。null（新作枠、校正中、デイリー）ならミスにならない
+ * missBelow は計画に凍結した閾値。null（デイリー）ならミスにならない。エンドレスの計画では null にならない（sc#A.6）
  */
 export function outcomeOf(
   r: { via: "guest"; score: number } | { via: Exclude<TurnVia, "guest"> },

@@ -376,8 +376,8 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       expect(body.seed).toBeGreaterThanOrEqual(0);
       expect(body.seed).toBeLessThanOrEqual(0xffffffff);
       expect(body.deck.map((d) => d.time_limit)).toEqual(body.deck.map(() => 300));
-      // 分布が無いので、どの位置も閾値を持たない（sc#A.6）
-      expect(body.deck.map((d) => d.miss_below)).toEqual(body.deck.map(() => null));
+      // 分布が無いので、どの位置も目標点（12）の半分（sc#A.6、#254）
+      expect(body.deck.map((d) => d.miss_below)).toEqual(body.deck.map(() => 6));
       // ラン作成では記録に何も入らない（手番は結果を足したときに入る。run#A.3）
       expect(await db.select().from(s.sessions)).toEqual([]);
     });
@@ -564,8 +564,10 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       for (const d of body.deck) {
         if (d.post_id === "c0")
           expect(d).toMatchObject({ is_new: false, miss_below: missBelow(d0) });
-        else expect(d).toMatchObject({ is_new: true, miss_below: authorMissBelow(12) });
+        else expect(d.miss_below).toBe(authorMissBelow(12));
       }
+      // c1 は校正済みだが分布が無い（正規枠）。u0〜u2 は埋めた位置
+      expect(body.deck.every((d) => d.miss_below !== null)).toBe(true);
       expect(body.deck.filter((d) => d.is_new)).toHaveLength(3);
     });
 
@@ -650,10 +652,12 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       );
       expect(pick(original, "c0")?.miss_below).toBe(missBelow(before));
       expect(pick(copy, "c0")?.miss_below).toBe(missBelow(after));
-      expect(pick(original, "c1")?.miss_below).toBeNull();
+      expect(pick(original, "c1")?.miss_below).toBe(authorMissBelow(12));
       expect(pick(copy, "c1")?.miss_below).toBe(missBelow(c1));
-      // 写した is_new の位置は、今は校正済みでも新作扱いのまま（閾値を持たない）
-      expect(pick(copy, "u0")).toMatchObject({ is_new: true, miss_below: null });
+      // 写した is_new の位置は、今は校正済みでも新作扱いのまま。偏差値を出さない手番なので、
+      // ミスも分布ではなく目標点の半分で決める（sc#A.6、B.13）
+      expect(pick(original, "u0")).toMatchObject({ is_new: true, miss_below: authorMissBelow(12) });
+      expect(pick(copy, "u0")).toMatchObject({ is_new: true, miss_below: authorMissBelow(12) });
       expect(copy.seed).not.toBe(original.seed);
 
       const rows = await runRows();

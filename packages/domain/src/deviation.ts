@@ -10,6 +10,11 @@ export const CALIBRATION_MIN_PLAYS = 5;
 export const INVALID_MIN_PLAYS = 20;
 /** エンドレスでミスになる偏差値の閾値（run#A.2。暫定） */
 export const MISS_DEVIATION = 40;
+/**
+ * 未校正のゲームでミスになる線の、目標点に対する割合（sc#A.6、product#5.3。暫定）。
+ * 目標点そのものでなく半分に置くのは、運の振れ・作者のやり直し・速度・操作の違いを吸収するため（sc#B.13）
+ */
+export const AUTHOR_MISS_RATIO = 0.5;
 /** 偏差値の下限と上限（sc#A.5 の 4） */
 export const DEVIATION_MIN = 20;
 export const DEVIATION_MAX = 80;
@@ -111,4 +116,17 @@ export function missBelow(dist: readonly number[]): number {
     else lo = mid + 1;
   }
   return candidates[lo] as number;
+}
+
+/**
+ * 未校正のゲームの miss_below（sc#A.6、S7）。目標点（作者の点。無ければ宣言されていた target）に
+ * AUTHOR_MISS_RATIO を掛けて切り上げる。点数は整数なので、score < 戻り値 は「点数が目標点の半分未満」と同じ。
+ * 目標点は 1 以上なので戻り値も 1 以上で、0 点は必ずミスになる。
+ * 参照実装は verification/scoring_check.py の S7。
+ */
+export function authorMissBelow(target: number): number {
+  if (!Number.isInteger(target) || target < 1) {
+    throw new RangeError(`目標点は 1 以上の整数: ${target}`);
+  }
+  return Math.ceil(target * AUTHOR_MISS_RATIO);
 }
