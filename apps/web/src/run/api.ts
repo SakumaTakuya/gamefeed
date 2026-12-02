@@ -7,7 +7,7 @@ import { DEVICE_ID_HEADER } from "./device-id.ts";
 export interface PlanEntry {
   post_id: string;
   is_new: boolean;
-  /** この点数未満ならミス。null（新作枠、校正中）はミスにならない */
+  /** この点数未満ならミス。未校正のゲームは目標点の半分（sc#A.6）。null（デイリー）はミスにならない */
   miss_below: number | null;
   /** 論理フレーム数。`init.time_limit` に入れる */
   time_limit: number;
@@ -33,7 +33,7 @@ export type TurnReply =
   | {
       kind: "settled";
       settled: number;
-      /** 受理時の偏差値。校正中・新作扱い・skip は null */
+      /** 受理時の偏差値。未校正・新作扱い・skip は null */
       deviation: number | null;
       miss: boolean;
       /** 偏差値を出さない遊んだ結果の `min(1, score / target)` */

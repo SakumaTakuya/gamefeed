@@ -109,7 +109,9 @@ describe("R-hd.A6-1 採点（hd#A.6）", () => {
 
   it("ミスは ✕ と「ミス」。応答の偏差値が何であっても", () => {
     for (const deviation of [null, 31.2, 45]) {
-      const html = renderToStaticMarkup(<Grading flash={flash({ miss: true, replied: deviation !== null, deviation })} />);
+      const html = renderToStaticMarkup(
+        <Grading flash={flash({ miss: true, replied: deviation !== null, deviation })} />,
+      );
       expect(mark(html)).toBe("batsu");
       expect(text(html)).toContain("ミス");
     }
@@ -119,10 +121,12 @@ describe("R-hd.A6-1 採点（hd#A.6）", () => {
     const waiting = renderToStaticMarkup(<Grading flash={flash({})} />);
     expect(mark(waiting)).toBeNull();
     expect(text(waiting)).toBe("12 点");
-    expect(mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 60 })} />))).toBe(
-      "hanamaru",
-    );
-    expect(mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 59.9 })} />))).toBe("maru");
+    expect(
+      mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 60 })} />)),
+    ).toBe("hanamaru");
+    expect(
+      mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 59.9 })} />)),
+    ).toBe("maru");
     const low = renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 39.5 })} />);
     expect(mark(low)).toBe("sankaku");
     expect(text(low)).toBe("12 点 偏差値 39.5");
@@ -150,14 +154,19 @@ describe("R-hd.A6-1 採点（hd#A.6）", () => {
 
   it("印は一筆（✕ だけ 2 画）。線の長さを 1 に揃えて、描く動きを CSS に任せる", () => {
     const strokes = (deviation: number | null, miss = false) =>
-      count(renderToStaticMarkup(<Grading flash={flash({ deviation, miss })} />), "<path ");
+      count(
+        renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation, miss })} />),
+        "<path ",
+      );
     expect(strokes(70)).toBe(1);
     expect(strokes(55)).toBe(1);
     expect(strokes(45)).toBe(1);
     expect(strokes(null, true)).toBe(2);
-    expect(renderToStaticMarkup(<Grading flash={flash({ deviation: 70 })} />)).toContain(
-      'pathLength="1"',
-    );
+    // 未校正の ○ も一筆
+    expect(strokes(null)).toBe(1);
+    expect(
+      renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 70 })} />),
+    ).toContain('pathLength="1"');
   });
 });
 

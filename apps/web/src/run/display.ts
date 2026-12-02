@@ -16,23 +16,20 @@ const INPUT_LABEL: Record<InputKind, string> = {
 };
 export const inputLabel = (kind: InputKind): string => INPUT_LABEL[kind];
 
-const percent = (ratio: number): string => `${Math.round(ratio * 100)}%`;
-
 /** 結果フラッシュ（run#A.5 の 2）。sub は応答が届いたら足される */
 export function flashText(f: FlashView): { main: string; sub: string | null; miss: boolean } {
   if (f.via === "timeout") return { main: "—", sub: "時間切れ（成績に入りません）", miss: false };
   if (f.via === "error") return { main: "—", sub: "エラー（成績に入りません）", miss: false };
   const main = `${f.score ?? 0} 点`;
   if (f.deviation !== null) return { main, sub: `偏差値 ${f.deviation.toFixed(1)}`, miss: f.miss };
-  // 偏差値の代わりに目標との比を出し、「校正中」と添える（run#A.10）
-  if (f.ratio !== null) return { main, sub: `校正中 ${percent(f.ratio)}`, miss: f.miss };
-  return { main, sub: f.isNew ? "校正中" : null, miss: f.miss };
+  // 未校正のゲームは偏差値の行を出さない。「校正中」とも比とも書かず、点と ○ / ✕ だけ（run#A.10、hd#A.6）
+  return { main, sub: null, miss: f.miss };
 }
 
 /** 採点の印（hd#A.6）。遊んだ結果にだけ付く。skip（満了・エラー）は印なし */
 export function flashMark(f: FlashView): Mark | null {
   if (f.via !== "guest") return null;
-  return markOf({ miss: f.miss, deviation: f.deviation });
+  return markOf({ miss: f.miss, replied: f.replied, deviation: f.deviation });
 }
 
 /**
@@ -69,11 +66,10 @@ export interface ReportRow {
   no: number;
   /** ゲームの題名。この端末で `ready` を受けていなければ null */
   title: string | null;
-  /** 偏差値、校正中の比、skip の「—」 */
+  /** 偏差値。未校正の手番と skip は「—」（hd#A.8） */
   value: string;
-  note: string | null;
   miss: boolean;
-  /** 採点の印（hd#A.6・A.8）。校正中と skip は null（「—」） */
+  /** 採点の印（hd#A.6・A.8）。skip は null（「—」）。未校正の手番は ○ か ✕ */
   mark: Mark | null;
   /** 等速より速い手番の倍率 */
   speed: string | null;
@@ -113,20 +109,15 @@ export function reportView(
     notice: opts.unsettled > 0 ? `通信できなかった ${opts.unsettled} 本は記録されていません` : null,
     rows: report.turns.map((t) => {
       const scored = t.kind !== "skip";
-      const ratio = scored && t.deviation === null && t.ratio !== null;
       return {
         no: t.turn + 1,
         title: opts.titles[t.post_id]?.title ?? null,
-        value: !scored
-          ? "—"
-          : t.deviation !== null
-            ? t.deviation.toFixed(1)
-            : t.ratio !== null
-              ? percent(t.ratio)
-              : "—",
-        note: ratio ? "校正中" : null,
+        // 未校正の手番の比（`t.ratio`）は出さない。見せ方は未決（run の未解決、#254）
+        value: scored && t.deviation !== null ? t.deviation.toFixed(1) : "—",
         miss: t.kind === "miss",
-        mark: scored ? markOf({ miss: t.kind === "miss", deviation: t.deviation }) : null,
+        mark: scored
+          ? markOf({ miss: t.kind === "miss", replied: true, deviation: t.deviation })
+          : null,
         speed: t.speed > 1 ? `×${t.speed}` : null,
       };
     }),

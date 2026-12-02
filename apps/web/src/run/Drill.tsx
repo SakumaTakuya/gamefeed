@@ -290,10 +290,7 @@ export function ReportPage(props: { report: ReportView; children?: ReactNode }) 
               {row.title ?? "—"}
               {row.speed && <small>{row.speed}</small>}
             </span>
-            <span className="dr-row-value">
-              {row.note && <small>{row.note}</small>}
-              {row.value}
-            </span>
+            <span className="dr-row-value">{row.value}</span>
             <span className="dr-row-mark">{row.mark ? <MarkSvg mark={row.mark} /> : "—"}</span>
           </li>
         ))}
