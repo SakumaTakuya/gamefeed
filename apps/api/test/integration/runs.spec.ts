@@ -149,7 +149,7 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
     thumb?: boolean;
     restricted?: boolean;
     /** 内容。既定は h-1（300 フレーム）、h-2 は 480 フレーム */
-    hash?: "h-1" | "h-2" | "h-pf";
+    hash?: "h-1" | "h-2" | "h-pf" | "h-big";
   }
   async function seedPost(id: string, o: PostOpts = {}): Promise<string> {
     const status = o.status ?? "public";
@@ -592,6 +592,27 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       const body = await created(await postRuns({ mode: "endless" }));
       const at = (id: string) => body.deck.find((d) => d.post_id === id)?.miss_below;
       expect([at("u12"), at("u30"), at("u1")]).toEqual([6, 15, 1]);
+    });
+
+    it("R-sc.A6-1 目標点が int の範囲を超えていてもランを作れる。miss_below は点数の上限（2^31 − 1）で頭打ち", async () => {
+      // 静的検査は安全な整数までの gf:target を通す。点数の上限は 2^31 − 1（sc#A.2）
+      await db.insert(s.games).values({
+        hash: "h-big",
+        size: 512,
+        r2Key: "games/h-big.html",
+        meta: {
+          title: "数えろ！",
+          verb: "数えろ！",
+          input: "tap",
+          duration_frames: 300,
+          target: 5_000_000_000,
+          deterministic: true,
+          warnings: [],
+        },
+      });
+      await seedPost("big", { calibration: "uncalibrated", hash: "h-big" });
+      const body = await created(await postRuns({ mode: "endless" }));
+      expect(body.deck).toMatchObject([{ post_id: "big", is_new: true, miss_below: 2 ** 31 - 1 }]);
     });
 
     it("R-run.A3-2 time_limit と game_hashes は位置ごとの内容から。応答と runs の行が同じ並び", async () => {

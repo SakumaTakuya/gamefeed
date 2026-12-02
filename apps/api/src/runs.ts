@@ -17,6 +17,7 @@ import {
   ENDLESS_LIVES,
   missBelow,
   type RunMode,
+  SCORE_MAX,
 } from "@gamefeed/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
@@ -129,7 +130,10 @@ interface PlanRow extends Record<string, unknown> {
   game_hash: string;
   calibration: string;
   time_limit: number;
-  /** 宣言されていた目標点（`games.meta.target`）。`gf:target` の廃止（#258）の後の内容には無い */
+  /**
+   * 宣言されていた目標点（`games.meta.target`）。`gf:target` の廃止（#258）の後の内容には無い。
+   * 静的検査は安全な整数までを通すので、int ではなく float8 で読む（2^31 以上で落ちないように）
+   */
   target: number | null;
   scores: number[] | null;
 }
@@ -155,7 +159,8 @@ function planMissBelow(mode: RunMode, isNew: boolean, post: PlanRow): number | n
     return missBelow([...scores].sort((a, b) => a - b));
   }
   if (post.target === null || !Number.isInteger(post.target) || post.target < 1) return null;
-  return authorMissBelow(post.target);
+  // 計画の列は int。点数の上限（sc#A.2）を超える線は、上限で頭打ちにする
+  return Math.min(authorMissBelow(post.target), SCORE_MAX);
 }
 
 /**
@@ -171,7 +176,7 @@ async function planFor(
   const rows = await db.execute<PlanRow>(sql`
     select p.id, p.game_hash, p.calibration,
            (g.meta->>'duration_frames')::int as time_limit,
-           (g.meta->>'target')::int as target, st.scores
+           (g.meta->>'target')::float8 as target, st.scores
     from posts p
     join games g on g.hash = p.game_hash
     left join post_stats st on st.post_id = p.id

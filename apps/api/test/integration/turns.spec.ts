@@ -548,6 +548,17 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
       });
     });
 
+    it("R-sc.A2-1 目標点が int の範囲を超える内容でも、結果を足せて成績表を返せる", async () => {
+      await h.seedPost({ calibration: "uncalibrated" });
+      await h.db.execute(sql`update games set meta = jsonb_set(meta, '{target}', '5000000000')`);
+      const run = await h.createRun();
+      expect(run.deck[0]?.miss_below).toBe(2 ** 31 - 1);
+      const r = await h.settle(run.run_id, 0, guest({ score: 10 }));
+      expect(r).toMatchObject({ miss: true, deviation: null, ratio: 10 / 5_000_000_000 });
+      const report = await h.finish(run.run_id);
+      expect(report.turns[0]).toMatchObject({ kind: "miss", ratio: 10 / 5_000_000_000 });
+    });
+
     it("R-run.A7-1 サーバは計画に凍結した miss_below で判定する。作成の後に分布が動いても変わらない", async () => {
       await h.seedPost();
       const below = await h.createRun({ device: device(1) });
