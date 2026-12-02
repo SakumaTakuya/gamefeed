@@ -148,6 +148,14 @@ export const posts = pgTable(
     indivRestricted: boolean("indiv_restricted").notNull().default(false),
     calibration: calibration("calibration").notNull().default("uncalibrated"),
     calibrationFlags: jsonb("calibration_flags").notNull().default({}),
+    /**
+     * 作者の点（sc#A.12）。作者が試遊ページで、等速で遊んで出した点のうち最後の 1 つ。校正前の目標点になる。
+     * game_hash が変わると NULL に戻る（トリガー posts_author_score_reset。I18）。
+     * NULL のまま公開されているのは #254 より前の投稿で、目標点は games.meta.target を使う
+     */
+    authorScore: integer("author_score"),
+    /** 作者の点を最後に置き換えた時刻。author_score と同時に NULL / 非 NULL */
+    authorPlayedAt: timestamp("author_played_at", { withTimezone: true }),
     /** 公開直後のジョブが入れる。できるまで新作枠に入らない（mc#A.9） */
     thumbKey: text("thumb_key"),
     previewKey: text("preview_key"),
@@ -168,6 +176,12 @@ export const posts = pgTable(
       sql`${t.baseStatus} NOT IN ('limited', 'public', 'unpublished') OR ${t.publishedAt} IS NOT NULL`,
     ),
     check("posts_depth_nonnegative", sql`${t.depth} >= 0`),
+    // I18: 作者の点は 1 以上（0 点では線が引けない。sc#A.12）
+    check("posts_author_score_positive", sql`${t.authorScore} IS NULL OR ${t.authorScore} >= 1`),
+    check(
+      "posts_author_score_with_played_at",
+      sql`(${t.authorScore} IS NULL) = (${t.authorPlayedAt} IS NULL)`,
+    ),
   ],
 );
 
