@@ -56,11 +56,10 @@ export interface FlashView {
   via: PlayedEnd["via"];
   score: number | null;
   miss: boolean;
-  /** 新作扱いの手番（偏差値の代わりに比を出し、「校正中」と添える） */
-  isNew: boolean;
-  /** サーバの応答。届いたら表示に足す。進行には使わない */
+  /** サーバの応答が届いたか。届くまで、ミスでない手番の印は描かない（hd#A.6） */
+  replied: boolean;
+  /** 応答の偏差値。届いたら表示に足す。進行には使わない。未校正のゲームは届いても null */
   deviation: number | null;
-  ratio: number | null;
 }
 
 export type ReportState =
@@ -182,9 +181,8 @@ export function createRunController(input: {
       via: last.via,
       score: last.score,
       miss: last.miss,
-      isNew: index === undefined ? false : (plan.deck[index]?.is_new ?? false),
+      replied: reply !== undefined,
       deviation: reply?.deviation ?? null,
-      ratio: reply?.ratio ?? null,
     };
   }
 

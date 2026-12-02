@@ -31,7 +31,7 @@
 3. Elements で iframe が 2 枚（山札が 1 本でも 2 枚。同じゲームの 1 周目と 2 周目）。どちらも `sandbox="allow-scripts"`・`referrerpolicy="no-referrer"`・`credentialless` があり、`visibility: hidden`
 4. 「タップしてスタート」が出る → タップ
 5. 幕間（動詞と入力の種類）が約 1 秒 → ゲームが始まる。ヘッダーに残機（♥♥♥）と「1 本目」
-6. ゲームが終わると結果（点。校正中なら「校正中 NN%」）が約 0.5 秒 → 幕間 → 次のゲーム
+6. ゲームが終わると結果（点と印。未校正のゲームは ○ か ✕ で、偏差値の行は出ない。「校正中」とはどこにも出ない）が約 0.5 秒 → 幕間 → 次のゲーム
 7. Network に `PUT /api/runs/<id>/turns/0` → 200。本文は `{via: "guest", score, frames, inputs}`
 
 期待: 上のとおり進む。iframe は常に 3 枚以下で、見えているのは 1 枚だけ。

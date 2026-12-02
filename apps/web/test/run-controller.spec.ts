@@ -302,9 +302,8 @@ describe("手番の切り替え（run#A.5、A.7）", () => {
       via: "guest",
       score: 5,
       miss: false,
-      isNew: true,
+      replied: true,
       deviation: 50,
-      ratio: null,
     });
     // フラッシュの間は終わった手番の iframe が下に残る
     expect(visible().map((f) => f.iframe)).toEqual([1]);
@@ -341,7 +340,7 @@ describe("手番の切り替え（run#A.5、A.7）", () => {
     await start();
     await advance(2 * TURN_MS + 1000 + 50);
     expect(ctl.view.run).toMatchObject({ lives: 0, phase: "flash" });
-    expect(ctl.view.flash).toMatchObject({ miss: true, score: 3, isNew: false });
+    expect(ctl.view.flash).toMatchObject({ miss: true, score: 3 });
     expect(server.finishes).toBe(0);
 
     await advance(FLASH_MS);

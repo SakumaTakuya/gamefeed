@@ -5,13 +5,20 @@ export type Mark = "batsu" | "sankaku" | "maru" | "hanamaru";
 
 /**
  * 印を決める。Host は偏差値を推測しない。
- * - ミスは、応答の偏差値が何であっても ✕（凍結した `miss_below` が正。run#A.7）
- * - ミスでなければ、応答の偏差値が届いてから 花丸（60 以上）・○（50 以上）・△（それ未満）
- * - 校正中・新作枠・skip・応答がまだ、は印なし（null）
+ * - ミスは、応答が届く前でも、応答の偏差値が何であっても ✕（凍結した `miss_below` が正。run#A.7）
+ * - ミスでなければ、応答が届いてから。偏差値があれば 花丸（60 以上）・○（50 以上）・△（それ未満）
+ * - 応答に偏差値が無い（未校正のゲームの遊んだ結果）は ○。「校正中」とは知らせない（run#A.10、#254）
+ * - 応答がまだ、は印なし（null）。skip は呼ぶ側が印なしにする
  */
-export function markOf(r: { miss: boolean; deviation: number | null }): Mark | null {
+export function markOf(r: {
+  miss: boolean;
+  /** サーバの応答（または `finish` の凍結値）が手元にあるか */
+  replied: boolean;
+  deviation: number | null;
+}): Mark | null {
   if (r.miss) return "batsu";
-  if (r.deviation === null) return null;
+  if (!r.replied) return null;
+  if (r.deviation === null) return "maru";
   if (r.deviation >= 60) return "hanamaru";
   if (r.deviation >= 50) return "maru";
   return "sankaku";

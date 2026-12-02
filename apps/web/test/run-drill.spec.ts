@@ -18,25 +18,28 @@ import {
 } from "../src/run/drill.ts";
 
 describe("R-hd.A6-1 markOf（採点の印。hd#A.6、H1）", () => {
-  const cases: [boolean, number | null, Mark | null][] = [
-    // ミスは、偏差値が何であっても ✕（凍結した miss_below が正）
-    [true, null, "batsu"],
-    [true, 39, "batsu"],
-    [true, 41.2, "batsu"],
-    [true, 65, "batsu"],
-    // ミスでなければ、応答の偏差値が届くまで印なし
-    [false, null, null],
+  const cases: [boolean, boolean, number | null, Mark | null][] = [
+    // ミスは、応答が届く前でも、偏差値が何であっても ✕（凍結した miss_below が正）
+    [true, false, null, "batsu"],
+    [true, true, null, "batsu"],
+    [true, true, 39, "batsu"],
+    [true, true, 41.2, "batsu"],
+    [true, true, 65, "batsu"],
+    // ミスでなければ、応答が届くまで印なし
+    [false, false, null, null],
+    // 応答に偏差値が無い（未校正のゲームの遊んだ結果）は ○（#254）
+    [false, true, null, "maru"],
     // ミスでない手番は、偏差値が 40 未満でも △
-    [false, 39, "sankaku"],
-    [false, 40, "sankaku"],
-    [false, 49.9, "sankaku"],
-    [false, 50, "maru"],
-    [false, 59.9, "maru"],
-    [false, 60, "hanamaru"],
-    [false, 78.4, "hanamaru"],
+    [false, true, 39, "sankaku"],
+    [false, true, 40, "sankaku"],
+    [false, true, 49.9, "sankaku"],
+    [false, true, 50, "maru"],
+    [false, true, 59.9, "maru"],
+    [false, true, 60, "hanamaru"],
+    [false, true, 78.4, "hanamaru"],
   ];
-  it.each(cases)("miss=%s deviation=%s → %s", (miss, deviation, mark) => {
-    expect(markOf({ miss, deviation })).toBe(mark);
+  it.each(cases)("miss=%s replied=%s deviation=%s → %s", (miss, replied, deviation, mark) => {
+    expect(markOf({ miss, replied, deviation })).toBe(mark);
   });
 });
 

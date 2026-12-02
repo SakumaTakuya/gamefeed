@@ -21,9 +21,9 @@ const flash = (over: Partial<FlashView>): FlashView => ({
   via: "guest",
   score: 72,
   miss: false,
-  isNew: false,
+  // 偏差値を渡した見本は、応答が届いた後の絵
+  replied: over.deviation != null,
   deviation: null,
-  ratio: null,
   ...over,
 });
 
@@ -321,8 +321,11 @@ export function HostSamples() {
       <Sample name="採点: 応答がまだ" binding={inRun(5, 0, 3)}>
         <Grading flash={flash({ score: 128 })} />
       </Sample>
-      <Sample name="採点: 校正中" binding={inRun(5, 0, 3)}>
-        <Grading flash={flash({ score: 9, isNew: true, ratio: 0.62 })} />
+      <Sample name="採点: 未校正 ○" binding={inRun(5, 0, 3)}>
+        <Grading flash={flash({ score: 9, replied: true })} />
+      </Sample>
+      <Sample name="採点: 未校正 ✕" binding={inRun(5, 1, 2)}>
+        <Grading flash={flash({ score: 2, miss: true, replied: true })} lives={2} />
       </Sample>
       <Sample name="採点: 時間切れ" binding={inRun(5, 0, 3)}>
         <Grading flash={flash({ via: "timeout", score: null })} />
