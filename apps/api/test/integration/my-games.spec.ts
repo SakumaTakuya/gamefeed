@@ -16,6 +16,7 @@ import {
   type ServeValue,
 } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { publishFlow } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) console.warn("DATABASE_URL が未設定なので my-games の integration テストを skip します");
@@ -79,7 +80,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
     now = new Date(now.getTime() + ms);
   };
   async function pub(input: PublishInput, userId = ME) {
-    const r = await publishGame(deps, userId, input);
+    const r = await publishFlow(deps, userId, input);
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     tick();
     return r.value;
@@ -127,6 +128,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
         plays: 0,
         likes: 0,
         calibration_remaining: 5,
+        author_score: 12,
         published_at: liveAt.toISOString(),
         updated_at: liveAt.toISOString(),
       },
@@ -139,6 +141,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
         plays: 0,
         likes: 0,
         calibration_remaining: 5,
+        author_score: null,
         published_at: null,
         updated_at: draftAt.toISOString(),
       },

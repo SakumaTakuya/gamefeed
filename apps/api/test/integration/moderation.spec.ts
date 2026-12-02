@@ -14,6 +14,7 @@ import * as s from "../../src/db/schema.ts";
 import { unpublishGame } from "../../src/my-games.ts";
 import { type PostStatus, type PublishDeps, publishGame } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { publishFlow } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url)
@@ -101,7 +102,7 @@ dbSuite("POST /api/moderation/posts/{id}/restore（mo#A.7 の restore）", () =>
   });
 
   async function post(publish = true, userId = author.id): Promise<string> {
-    const r = await publishGame(deps, userId, {
+    const r = await publishFlow(deps, userId, {
       html: gameHtml({ salt: String(++salt) }),
       publish,
     });

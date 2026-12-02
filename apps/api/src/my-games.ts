@@ -34,6 +34,8 @@ export interface MyGame {
   calibration_remaining?: number;
   /** `restricted` のときだけ。通報カテゴリごとの件数（`dismissed` を除く） */
   restricted_reason?: Record<string, number>;
+  /** 作者の点（sc#A.12）。無ければ null。`draft` で null の間は公開できない（mc#A.3） */
+  author_score: number | null;
   published_at: string | null;
   updated_at: string;
 }
@@ -52,6 +54,7 @@ export async function listMyGames(
         id: posts.id,
         title: posts.title,
         calibration: posts.calibration,
+        authorScore: posts.authorScore,
         publishedAt: posts.publishedAt,
         updatedAt: posts.updatedAt,
         plays: postStats.n,
@@ -111,6 +114,7 @@ export async function listMyGames(
           ? { calibration_remaining: Math.max(0, CALIBRATION_MIN_PLAYS - plays) }
           : {}),
         ...(st === "restricted" ? { restricted_reason: reasons.get(r.id) ?? {} } : {}),
+        author_score: r.authorScore,
         published_at: r.publishedAt ? r.publishedAt.toISOString() : null,
         updated_at: r.updatedAt.toISOString(),
       };

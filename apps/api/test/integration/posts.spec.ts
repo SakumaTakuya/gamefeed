@@ -15,6 +15,7 @@ import * as s from "../../src/db/schema.ts";
 import { unpublishGame } from "../../src/my-games.ts";
 import { type PostStatus, type PublishDeps, publishGame } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { publishFlow } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) console.warn("DATABASE_URL が未設定なので posts の integration テストを skip します");
@@ -98,7 +99,7 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
 
   async function post(publish: boolean, userId = me.id, title?: string): Promise<string> {
     const html = gameHtml({ salt: String(++salt), ...(title ? { title } : {}) });
-    const r = await publishGame(deps, userId, { html, publish });
+    const r = await publishFlow(deps, userId, { html, publish });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     return r.value.post_id;
   }
