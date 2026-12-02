@@ -4,7 +4,7 @@
  * Postgres と Better Auth は本物（ログインは testUtils）。乱数は seed から決まるものを渡す。
  * `device_id` の受け渡しなど仕様に未記載の点は #141 の案。
  */
-import { ENDLESS_DECK_SIZE, ENDLESS_LIVES, missBelow } from "@gamefeed/domain";
+import { authorMissBelow, ENDLESS_DECK_SIZE, ENDLESS_LIVES, missBelow } from "@gamefeed/domain";
 import { testUtils } from "better-auth/plugins";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -149,7 +149,7 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
     thumb?: boolean;
     restricted?: boolean;
     /** 内容。既定は h-1（300 フレーム）、h-2 は 480 フレーム */
-    hash?: "h-1" | "h-2";
+    hash?: "h-1" | "h-2" | "h-pf" | "h-big";
   }
   async function seedPost(id: string, o: PostOpts = {}): Promise<string> {
     const status = o.status ?? "public";
@@ -376,8 +376,8 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       expect(body.seed).toBeGreaterThanOrEqual(0);
       expect(body.seed).toBeLessThanOrEqual(0xffffffff);
       expect(body.deck.map((d) => d.time_limit)).toEqual(body.deck.map(() => 300));
-      // 分布が無いので、どの位置も閾値を持たない（sc#A.6）
-      expect(body.deck.map((d) => d.miss_below)).toEqual(body.deck.map(() => null));
+      // 分布が無いので、どの位置も目標点（12）の半分（sc#A.6、#254）
+      expect(body.deck.map((d) => d.miss_below)).toEqual(body.deck.map(() => 6));
       // ラン作成では記録に何も入らない（手番は結果を足したときに入る。run#A.3）
       expect(await db.select().from(s.sessions)).toEqual([]);
     });
@@ -523,7 +523,10 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
   // ---- 計画の凍結（run#A.3、sc#A.6、dm#A.5 I13） ------------------------------------------
 
   describe("計画（miss_below・time_limit・game_hashes・seed）", () => {
-    it("R-sc.A6-1 miss_below は校正済み・新作扱いでない・分布 5 件以上の位置だけが持ち、作成時点の分布から求めた値", async () => {
+    it("R-sc.A6-1 miss_below は、校正済みで分布 5 件以上なら作成時点の分布から、それ以外は目標点の半分（#254）", async () => {
+      // 目標点は内容 h-1 の meta.target = 12。半分は 6
+      const half = authorMissBelow(12);
+      expect(half).toBe(6);
       // c0: 5 件（境界）、c1: 60 件、c2: 4 件（足りない）、c3: 分布の行なし、c4: 全部 0（閾値 0）
       await seedPosts("c", 5);
       const d0 = await seedStats("c0", [3, 10, 17, 24, 31]);
@@ -533,7 +536,7 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
         "c4",
         Array.from({ length: 30 }, () => 0),
       );
-      // u0: 未校正（新作扱い）。分布が 5 件以上あっても閾値を持たない
+      // u0: 未校正（新作扱い）。分布が 5 件以上あっても、校正済みになるまでは目標点の半分
       await seedPost("u0", { calibration: "uncalibrated" });
       await seedStats("u0", spread(25));
 
@@ -542,17 +545,17 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       expect(body.deck.map((d) => d.post_id).sort()).toEqual(["c0", "c1", "c2", "c3", "c4", "u0"]);
       expect(at("c0")).toMatchObject({ is_new: false, miss_below: missBelow(d0) });
       expect(at("c1")).toMatchObject({ is_new: false, miss_below: missBelow(d1) });
-      expect(at("c2")).toMatchObject({ is_new: false, miss_below: null });
-      expect(at("c3")).toMatchObject({ is_new: false, miss_below: null });
+      expect(at("c2")).toMatchObject({ is_new: false, miss_below: half });
+      expect(at("c3")).toMatchObject({ is_new: false, miss_below: half });
       expect(at("c4")).toMatchObject({ is_new: false, miss_below: 0 });
-      expect(at("u0")).toMatchObject({ is_new: true, miss_below: null });
+      expect(at("u0")).toMatchObject({ is_new: true, miss_below: half });
       expect(at("c0")?.miss_below).toBeGreaterThan(0);
 
       const [run] = await runRows();
       expect(run?.missBelow).toEqual(body.deck.map((d) => d.miss_below));
     });
 
-    it("R-sc.A6-1 校正済みが足りず未校正で埋めた位置（is_new）も閾値を持たない", async () => {
+    it("R-sc.A6-1 校正済みが足りず未校正で埋めた位置（is_new）は目標点の半分。エンドレスの計画に null は無い", async () => {
       await seedPosts("c", 2);
       const d0 = await seedStats("c0", spread(40));
       await seedPosts("u", 3, { calibration: "uncalibrated" });
@@ -561,9 +564,55 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       for (const d of body.deck) {
         if (d.post_id === "c0")
           expect(d).toMatchObject({ is_new: false, miss_below: missBelow(d0) });
-        else expect(d.miss_below).toBeNull();
+        else expect(d.miss_below).toBe(authorMissBelow(12));
       }
+      // c1 は校正済みだが分布が無い（正規枠）。u0〜u2 は埋めた位置
+      expect(body.deck.every((d) => d.miss_below !== null)).toBe(true);
       expect(body.deck.filter((d) => d.is_new)).toHaveLength(3);
+    });
+
+    it("R-sc.A6-1 目標点は内容ごと: 目標点 30 の内容は 15、成功・失敗型（目標点 1）は 1", async () => {
+      await db.insert(s.games).values({
+        hash: "h-pf",
+        size: 512,
+        r2Key: "games/h-pf.html",
+        meta: {
+          title: "当てろ！",
+          verb: "当てろ！",
+          input: "tap",
+          duration_frames: 300,
+          target: 1,
+          deterministic: true,
+          warnings: [],
+        },
+      });
+      await seedPost("u12", { calibration: "uncalibrated" });
+      await seedPost("u30", { calibration: "uncalibrated", hash: "h-2" });
+      await seedPost("u1", { calibration: "uncalibrated", hash: "h-pf" });
+      const body = await created(await postRuns({ mode: "endless" }));
+      const at = (id: string) => body.deck.find((d) => d.post_id === id)?.miss_below;
+      expect([at("u12"), at("u30"), at("u1")]).toEqual([6, 15, 1]);
+    });
+
+    it("R-sc.A6-1 目標点が int の範囲を超えていてもランを作れる。miss_below は点数の上限（2^31 − 1）で頭打ち", async () => {
+      // 静的検査は安全な整数までの gf:target を通す。点数の上限は 2^31 − 1（sc#A.2）
+      await db.insert(s.games).values({
+        hash: "h-big",
+        size: 512,
+        r2Key: "games/h-big.html",
+        meta: {
+          title: "数えろ！",
+          verb: "数えろ！",
+          input: "tap",
+          duration_frames: 300,
+          target: 5_000_000_000,
+          deterministic: true,
+          warnings: [],
+        },
+      });
+      await seedPost("big", { calibration: "uncalibrated", hash: "h-big" });
+      const body = await created(await postRuns({ mode: "endless" }));
+      expect(body.deck).toMatchObject([{ post_id: "big", is_new: true, miss_below: 2 ** 31 - 1 }]);
     });
 
     it("R-run.A3-2 time_limit と game_hashes は位置ごとの内容から。応答と runs の行が同じ並び", async () => {
@@ -624,10 +673,12 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       );
       expect(pick(original, "c0")?.miss_below).toBe(missBelow(before));
       expect(pick(copy, "c0")?.miss_below).toBe(missBelow(after));
-      expect(pick(original, "c1")?.miss_below).toBeNull();
+      expect(pick(original, "c1")?.miss_below).toBe(authorMissBelow(12));
       expect(pick(copy, "c1")?.miss_below).toBe(missBelow(c1));
-      // 写した is_new の位置は、今は校正済みでも新作扱いのまま（閾値を持たない）
-      expect(pick(copy, "u0")).toMatchObject({ is_new: true, miss_below: null });
+      // 写した is_new の位置は、今は校正済みでも新作扱いのまま。偏差値を出さない手番なので、
+      // ミスも分布ではなく目標点の半分で決める（sc#A.6、B.13）
+      expect(pick(original, "u0")).toMatchObject({ is_new: true, miss_below: authorMissBelow(12) });
+      expect(pick(copy, "u0")).toMatchObject({ is_new: true, miss_below: authorMissBelow(12) });
       expect(copy.seed).not.toBe(original.seed);
 
       const rows = await runRows();

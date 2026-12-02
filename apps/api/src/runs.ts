@@ -8,6 +8,7 @@
  */
 
 import {
+  authorMissBelow,
   buildEndlessDeck,
   CALIBRATION_MIN_PLAYS,
   DECK_RECENT_DAYS,
@@ -16,6 +17,7 @@ import {
   ENDLESS_LIVES,
   missBelow,
   type RunMode,
+  SCORE_MAX,
 } from "@gamefeed/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
@@ -40,7 +42,7 @@ export interface PlannedTurn {
   post_id: string;
   /** 新作扱いの位置 */
   is_new: boolean;
-  /** 何点未満ならミスか（sc#A.6）。閾値を持たない位置は null */
+  /** 何点未満ならミスか（sc#A.6）。エンドレスでは、目標点の無い内容を除いて null にならない */
   miss_below: number | null;
   /** 内容の `meta.duration_frames`。Host は `init.time_limit` にこの値を入れる */
   time_limit: number;
@@ -128,19 +130,37 @@ interface PlanRow extends Record<string, unknown> {
   game_hash: string;
   calibration: string;
   time_limit: number;
+  /**
+   * 宣言されていた目標点（`games.meta.target`）。`gf:target` の廃止（#258）の後の内容には無い。
+   * 静的検査は安全な整数までを通すので、int ではなく float8 で読む（2^31 以上で落ちないように）
+   */
+  target: number | null;
   scores: number[] | null;
 }
 
 /**
- * 作成時点の分布から `miss_below` を求める（sc#A.6）。値を持つのはエンドレスの、新作扱いでない、
- * 校正済みの位置だけ。分布が校正に要る件数に満たなければ偏差値を出せない（sc#A.5）ので null。
+ * 作成時点の `miss_below`（sc#A.6）。エンドレスだけが持つ。
+ * - 新作扱いでない位置の、校正済みで分布が 5 件以上のゲーム: 分布から、偏差値 40 に相当する点
+ * - それ以外（未校正。新作枠と、空きを埋めた手番。分布が 5 件を割った校正済みも）: 目標点の半分
+ *
+ * 新作扱いの位置は、ゲームが校正済みでも目標点の半分にする。新しく組んだ山札では「新作扱い = 未校正」だが、
+ * `from_run` は元のランの新作扱いを写すので、その後に校正済みになったゲームが新作扱いで入る。その手番は
+ * 偏差値を出さず比を出す（`turns.ts`）ので、ミスも同じ基準（作者の点）で決める（sc#B.13）。
+ *
+ * 目標点は、いまは宣言されていた `games.meta.target`。作者の点（`posts.author_score`）の列は #256 で足し、
+ * あればそちらを先に使う（sc#A.1）。どちらも無い内容は線を引けないので null（ミスにならない）。
+ * 公開の条件（#257）が入れば、公開された投稿には必ずどちらかがある。
  */
 function planMissBelow(mode: RunMode, isNew: boolean, post: PlanRow): number | null {
-  if (mode !== "endless" || isNew || post.calibration !== "calibrated") return null;
+  if (mode !== "endless") return null;
   const scores = post.scores ?? [];
-  if (scores.length < CALIBRATION_MIN_PLAYS) return null;
-  // post_stats.scores は昇順（dm#A.3）。並びが崩れていても閾値がずれないよう、ここで並べ直す
-  return missBelow([...scores].sort((a, b) => a - b));
+  if (!isNew && post.calibration === "calibrated" && scores.length >= CALIBRATION_MIN_PLAYS) {
+    // post_stats.scores は昇順（dm#A.3）。並びが崩れていても閾値がずれないよう、ここで並べ直す
+    return missBelow([...scores].sort((a, b) => a - b));
+  }
+  if (post.target === null || !Number.isInteger(post.target) || post.target < 1) return null;
+  // 計画の列は int。点数の上限（sc#A.2）を超える線は、上限で頭打ちにする
+  return Math.min(authorMissBelow(post.target), SCORE_MAX);
 }
 
 /**
@@ -155,7 +175,8 @@ async function planFor(
 ): Promise<{ gameHashes: string[]; turns: PlannedTurn[] }> {
   const rows = await db.execute<PlanRow>(sql`
     select p.id, p.game_hash, p.calibration,
-           (g.meta->>'duration_frames')::int as time_limit, st.scores
+           (g.meta->>'duration_frames')::int as time_limit,
+           (g.meta->>'target')::float8 as target, st.scores
     from posts p
     join games g on g.hash = p.game_hash
     left join post_stats st on st.post_id = p.id

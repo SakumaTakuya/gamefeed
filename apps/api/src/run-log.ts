@@ -58,7 +58,7 @@ const logged = (row: LogRow): LoggedTurn => ({
 export async function readLog(tx: Db, runId: string): Promise<LogRow[]> {
   const rows = await tx.execute<LogRow>(sql`
     select s.id, s.turn, s.post_id, s.via, s.score, s.frames, s.speed, s.miss_below, s.deviation, s.is_new,
-           (g.meta->>'target')::int as target
+           (g.meta->>'target')::float8 as target
     from sessions s join games g on g.hash = s.game_hash
     where s.run_id = ${runId}
     order by s.turn`);

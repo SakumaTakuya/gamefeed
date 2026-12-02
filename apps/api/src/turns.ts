@@ -197,7 +197,7 @@ async function settleInTx(
   const isNew = run.newIndexes.includes(at.index);
   const seed = turnSeed(run.seed, t);
   const [game] = await tx.execute<GameRow>(sql`
-    select p.user_id, (g.meta->>'duration_frames')::int as time_limit, (g.meta->>'target')::int as target
+    select p.user_id, (g.meta->>'duration_frames')::int as time_limit, (g.meta->>'target')::float8 as target
     from posts p, games g
     where p.id = ${postId} and g.hash = ${gameHash}`);
   if (!game) throw new Error(`settleTurn: 計画の投稿か内容が無い: ${postId} / ${gameHash}`);
