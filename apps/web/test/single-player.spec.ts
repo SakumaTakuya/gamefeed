@@ -89,6 +89,19 @@ describe("createSinglePlayer（iframe 1 枚で 1 本だけ遊ぶ）", () => {
     ]);
   });
 
+  it("R-run.A12-1 そのセッションの seed を持つ（作者の点の記録に添える。sc#A.12）。「もう一回」で引き直す", () => {
+    const { player, sent, load, advance } = setup();
+    load();
+    expect(player.sessionSeed).toBe(1001);
+    player.start();
+    advance(3100);
+    expect(player.result?.via).toBe("guest");
+    expect(player.sessionSeed).toBe(1001);
+    player.again();
+    expect(player.sessionSeed).toBe(1002);
+    expect(sent.flatMap((m) => (m.type === "init" ? [m.seed] : []))).toEqual([1001, 1002]);
+  });
+
   it("R-run.A14-1 start で走り、ゲームが終わると結果を持つ。「もう一回」は同じ iframe に init し直す（pr#A.6）", () => {
     const { player, sent, load, advance } = setup({ score: 12 });
     load();
