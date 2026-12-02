@@ -39,13 +39,11 @@ dbSuite("setManualThumb（#185。mc#A.9 のジョブができるまでの代わ�
       depth: 0,
       calibration: o.calibration ?? "uncalibrated",
       thumbKey: o.thumbKey ?? null,
+      // 公開済みの行をそのまま入れる（下書きから UPDATE で出すと、作者の点が要る: I18）
+      baseStatus: o.status ?? "limited",
+      publishedAt: (o.status ?? "limited") === "draft" ? null : new Date(),
     });
-    const status = o.status ?? "limited";
-    if (status !== "draft") {
-      await h.db.execute(
-        sql`update posts set base_status = ${status}::base_status, published_at = now() where id = ${id}`,
-      );
-    }
+
     return id;
   }
   async function thumbOf(id: string): Promise<string | null> {

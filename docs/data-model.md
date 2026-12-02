@@ -168,6 +168,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `new_indexes` | int[] | 山札の中で新作扱い（`is_new`）にする位置。通常 1 個。校正済みが足りない間は複数、未校正がなければ空（`run.md` A.2） |
 | `game_hashes` | text[] | 計画: 山札の位置ごとの内容（作成時の `posts.game_hash`） |
 | `miss_below` | int[] | 計画: 山札の位置ごとの閾値。要素は NULL でよい（`scoring.md` A.6） |
+| `targets` | float8[] null | 計画: 山札の位置ごとの目標点（作成時点。`scoring.md` A.1）。未校正の手番の比（`scoring.md` A.2）の分母。作者の点は公開後も置き換わるので、作成時の値を凍結する。山札と同じ長さで、要素は 1 以上（目標点の無い内容は NULL）。列が NULL なのは #269 より前に作ったランで、分母は内容の `games.meta.target` |
 | `seed` | bigint | 計画: ランの seed。32 bit 符号なし（`run.md` A.3） |
 | `settled` | int | 記録の長さ。次に足す手番の番号。default 0 |
 | `from_run` | text null | fk runs。共有リンクからの再現 |
@@ -241,7 +242,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | I10 | `game_hash`, `title`, `prompt` は `base_status = draft` の間だけ更新できる | トリガー | `product.md` 9 |
 | I11 | 1 ユーザーの `draft` は 10 件以下。`updated_at` から 30 日触られていない `draft` は削除される（行を消す。試遊セッションはカスケードで消え、R2 の `replays/` は日次ジョブで掃除） | 挿入時に件数を数える。日次ジョブ | `product.md` 9、`moderation.md` B.6 |
 | I12 | `theme_posts` は `status = open` のお題でちょうど 10 行、`position` は 0〜9 で重複なし。`sessions.speed` は 5 値のどれか。`miss_below` が非 NULL なら `run_id` が非 NULL かつそのランが `endless`（#254 から `is_new` は問わない。新作枠の手番も値を持つ） | CHECK と、記録に足すときの検査 | `run.md` A.3, A.8 |
-| I13 | `(run_id, turn)` は一意。`ended_at` が非 NULL のランは `settled` / `reached` / `avg_deviation` / `symbols` が変わらず、手番も足されない。`deck` / `new_indexes` / `game_hashes` / `miss_below` / `seed` は挿入後に変わらない | unique、トリガー | `run.md` A.3、`scoring.md` A.9 |
+| I13 | `(run_id, turn)` は一意。`ended_at` が非 NULL のランは `settled` / `reached` / `avg_deviation` / `symbols` が変わらず、手番も足されない。`deck` / `new_indexes` / `game_hashes` / `miss_below` / `targets` / `seed` は挿入後に変わらない | unique、トリガー | `run.md` A.3、`scoring.md` A.9 |
 | I14 | `likes` / `reports` は 1 投稿につき 1 主体 1 回。主体が匿名なら通報の `weight = 0` | unique、受理時の検査（`actors.user_id` を見る） | `moderation.md`、`product.md` 3 |
 | I17 | `actors.device_id` は一意。1 ユーザーに複数の `actors` があってよいが、1 つの `actors` は 1 ユーザーにしか結びつかない（`user_id` は一度埋まったら変えない） | unique、トリガー | B.3 |
 | I15 | `post_stats` は `scoring.md` A.4 の条件を満たす結果だけを含む: ランの手番、`speed = 1.0`、verdict が `provisional` / `accepted`、`frames ≥ 0.9 × time_limit`、1 主体 5 件。verdict の変更と窓からの押し出しで外す | `post_stats` 更新の条件（受理と verdict 変更の両トランザクション）、日次の再計算との突き合わせ | `scoring.md` A.3, A.4 |
@@ -270,6 +271,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `games` | `theme_id`, `verb`, `input`, `duration_frames`, `thumb_key` を削除し `meta jsonb` に。`stored_at` を追加。`duration_frames` の CHECK は `meta` の検査として API 側に |
 | `posts` | `controls`, `showcase_key`, `deterministic` を削除（`deterministic` は `meta` へ）。`calibration`, `calibration_flags`, `thumb_key`, `preview_key`, `published_at`, `updated_at` を追加。`base_status` を `draft / limited / public / unpublished / removed` に（`pending`, `expired` を廃止）。I4 の CHECK を `published_at` に |
 | `posts`（#254） | `author_score`, `author_played_at` を追加。I18。公開済みの行は NULL のまま（書き換えない）。公開時の `games.meta` の検査から `target` を外す |
+| `runs`（#269） | `targets` を追加（計画の目標点）。I13 のトリガーに足す。前からあるランは NULL のまま |
 | `sessions` | `user_id` を `actor_id` に。`post_id` を `ON DELETE CASCADE` に。`game_hash`, `device_kind`, `run_id`, `turn`, `speed`, `time_limit`, `miss_below`, `is_new`, `author`, `via`, `deviation` を追加。`checkpoint`, `opened_at`（→ `issued_at`）を削除。`state` に `skipped` |
 | `runs` | `seed`, `game_ids`, `results`, `cleared`, `total` を削除。`user_id` を `actor_id` に。`mode`, `date`, `deck`, `new_indexes`（#123 で `new_index` から変更）, `from_run`, `lives`, `reached`, `avg_deviation`, `symbols`, `ended`, `recorded` を追加。ビュー `run_results` は廃止 |
 | `reports` | `reporter_id` を `actor_id`（fk actors）に。匿名は受理時に `weight = 0`。`comment`（text null）を足す（#201） |

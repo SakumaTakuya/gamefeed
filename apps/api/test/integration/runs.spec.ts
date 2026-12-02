@@ -153,6 +153,9 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
   }
   async function seedPost(id: string, o: PostOpts = {}): Promise<string> {
     const status = o.status ?? "public";
+    // 公開済みの行をそのまま入れる（#254 より前に公開された投稿の形: 作者の点が無い）。
+    // 下書きから UPDATE で出すと、作者の点が要る（I18）
+    const first = status === "draft" ? "draft" : status === "limited" ? "limited" : "public";
     await db.insert(s.posts).values({
       id,
       userId: "author",
@@ -164,17 +167,11 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       calibration: o.calibration ?? "calibrated",
       thumbKey: (o.thumb ?? true) ? `thumbs/${id}.webp` : null,
       indivRestricted: o.restricted ?? false,
+      baseStatus: first,
+      publishedAt: first === "draft" ? null : NOW,
     });
-    if (status !== "draft") {
-      const first = status === "limited" ? "limited" : "public";
-      await db.execute(
-        sql`update posts set base_status = ${first}::base_status, published_at = now() where id = ${id}`,
-      );
-      if (status !== first) {
-        await db.execute(
-          sql`update posts set base_status = ${status}::base_status where id = ${id}`,
-        );
-      }
+    if (status !== first) {
+      await db.execute(sql`update posts set base_status = ${status}::base_status where id = ${id}`);
     }
     return id;
   }

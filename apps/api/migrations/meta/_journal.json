@@ -127,6 +127,20 @@
       "when": 1796186958022,
       "tag": "0017_author_score_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796218066906,
+      "tag": "0018_run_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796218067833,
+      "tag": "0019_publish_guard_and_plan_targets",
+      "breakpoints": true
     }
   ]
 }

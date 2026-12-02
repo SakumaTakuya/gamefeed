@@ -133,12 +133,13 @@ export function useRunHarness(url: string) {
         prompt: "",
         treeId: id,
         depth: 0,
+        // 公開済みの行をそのまま入れる（#254 より前に公開された投稿の形: 作者の点が無い）。
+        // 下書きから UPDATE で出すと、作者の点が要る（I18）
         calibration,
         thumbKey: `thumbs/${id}.webp`,
+        baseStatus: o.status ?? "public",
+        publishedAt: new Date(h.nowMs),
       });
-      await h.db.execute(
-        sql`update posts set base_status = ${o.status ?? "public"}::base_status, published_at = now() where id = ${id}`,
-      );
       if (calibration === "calibrated") await h.setDist(DIST, id);
       return id;
     },
