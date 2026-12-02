@@ -110,6 +110,17 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     if (r.ok) throw new Error(`publish が通ってしまった: ${JSON.stringify(r.value)}`);
     return r.error;
   }
+  /** 作者が試遊ページで、等速で遊び切ったことにする（sc#A.12 が残す記録だけを直接入れる） */
+  const play = (postId: string, score = 12) =>
+    db.execute(
+      sql`update posts set author_score = ${score}, author_played_at = now() where id = ${postId}`,
+    );
+  /** 下書きにする → 作者が遊ぶ → 同じ html と post_id に publish: true（mc#A.4 の流れ）で公開する */
+  async function live(input: PublishInput, userId = ME) {
+    const d = await ok({ ...input, publish: false }, userId);
+    await play(d.post_id);
+    return ok({ ...input, post_id: d.post_id, publish: true }, userId);
+  }
   const post = async (id: string) => {
     const [row] = await db.select().from(s.posts).where(eq(s.posts.id, id));
     if (!row) throw new Error(`posts に ${id} がない`);
@@ -325,6 +336,71 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     await ok({ html: gameHtml({ salt: "next" }), publish: true });
     expect((await post(d.post_id)).baseStatus).toBe("limited");
     expect(await count("posts")).toBe(2);
+  });
+
+  // ---- 公開の条件（mc#A.6 の 7〜8、A.10 の not_played、C8。#254） ---------------------------
+
+  it("R-mc.A6-2 新規に publish: true を付けると not_played。posts / games / R2 / KV に何も書かない", async () => {
+    const e = await err({ html: gameHtml(), publish: true });
+    expect(e.code).toBe("not_played");
+    expect(e.message).toContain("最後まで遊");
+    expect(await count("posts")).toBe(0);
+    expect(await count("games")).toBe(0);
+    expect(storage.puts).toBe(0);
+    expect(kv.puts).toBe(0);
+  });
+
+  it("R-mc.A6-2 まだ遊んでいない下書きは not_played。下書きはそのまま残る。message に試遊 URL が入る", async () => {
+    const html = gameHtml();
+    const d = await ok({ html });
+    const before = await post(d.post_id);
+    now = new Date(now.getTime() + 60_000);
+    const e = await err({ html, title: "別の題", post_id: d.post_id, publish: true });
+    expect(e.code).toBe("not_played");
+    expect(e.message).toContain(`${APP}/draft/${d.post_id}`);
+    expect(await post(d.post_id)).toEqual(before);
+  });
+
+  it("R-mc.A6-2 作者が遊んだ下書きは、同じ html と post_id + publish: true で公開できる。作者の点は残る", async () => {
+    const html = gameHtml();
+    const d = await ok({ html });
+    await play(d.post_id, 9);
+    const v = await ok({ html, post_id: d.post_id, publish: true });
+    expect(v).toMatchObject({ post_id: d.post_id, status: "limited" });
+    expect(await post(d.post_id)).toMatchObject({ baseStatus: "limited", authorScore: 9 });
+  });
+
+  it("R-mc.A6-2 遊んだ後に内容を直して publish: true を付けると not_played。下書きの内容も作者の点も元のまま", async () => {
+    const html = gameHtml();
+    const d = await ok({ html });
+    await play(d.post_id, 9);
+    const before = await post(d.post_id);
+    const games = await count("games");
+    const e = await err({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id, publish: true });
+    expect(e.code).toBe("not_played");
+    expect(await post(d.post_id)).toEqual(before);
+    expect(await count("games")).toBe(games);
+    expect(kv.values.get(d.post_id)).toEqual({ hash: sha256(html), status: "draft" });
+  });
+
+  it("R-mc.A6-2 置き換え（publish なし）で作者の点は消える。同じ内容の再送では消えない", async () => {
+    const html = gameHtml();
+    const d = await ok({ html });
+    await play(d.post_id);
+    await ok({ html, title: "題だけ変える", post_id: d.post_id });
+    expect((await post(d.post_id)).authorScore).toBe(12);
+    await ok({ html, title: "post_id なしの再送" });
+    expect((await post(d.post_id)).authorScore).toBe(12);
+    await ok({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id });
+    expect(await post(d.post_id)).toMatchObject({ authorScore: null, authorPlayedAt: null });
+    expect((await err({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id, publish: true })).code).toBe(
+      "not_played",
+    );
+  });
+
+  it("R-mc.A6-2 契約に合わない HTML は、publish: true でも rejected が先（直し方を返す）", async () => {
+    const e = await err({ html: "<html></html>", publish: true });
+    expect(e.code).toBe("rejected");
   });
 
   // ---- 同一内容（mc#A.7、C3） ----------------------------------------------------------
