@@ -32,7 +32,6 @@ const meta = (postId: string): GameMeta => ({
   input: "tap",
   // 計画の time_limit と違う値。Host はこれを使わない（run#A.3）
   duration: 180,
-  target: 10,
 });
 
 function planOf(missBelow: (number | null)[] = [null, null, null]): RunPlan {

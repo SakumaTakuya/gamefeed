@@ -21,7 +21,6 @@ export function readMeta(doc: Document): GameMeta {
     verb: metaContent(doc, "gf:verb"),
     input: metaContent(doc, "gf:input") as InputKind,
     duration: Number(metaContent(doc, "gf:duration")),
-    target: Number(metaContent(doc, "gf:target")),
   };
 }
 

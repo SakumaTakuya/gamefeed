@@ -14,7 +14,7 @@ ID は `R-<章>.<節>-<連番>`。章・節は旧 `spec.md` に合わせて振�
 | R-4.1-3 | `<title>` 必須（空白のみは拒否） | unit | 欠落 / 空白のみ / 前後の空白除去 | 同上 | green |
 | R-4.1-4 | `src` / `href` / `url()` / `@import` は `./assets/<name>` と `/lib/<name>@<version>.min.js` のみ。外部 URL・`data:`・相対パス越えは拒否 | unit | 受理 6 例 / 拒否 10 例 | 同上 | green |
 | R-4.1-5 | 入力の直接購読（`DIRECT_INPUT`）、`GF.score` への代入も `GF.end()` もない（`NO_SCORE`）、自前の viewport（`VIEWPORT`）は警告（拒否しない）。gc#A.11 | unit | 各警告の有無 3 例ずつ | 同上 | green（#49） |
-| R-gc.A3-1 | `gf:target` は 1 以上の整数。欠落・0・非数は `META_TARGET` で拒否（#254 で `gf:target` の廃止が決まった。検査を直す PR で、この行を「要求せず、あっても無視する」に替える。gc#B.14） | unit | 欠落 / 0 / 1 / 非数 / 小数 | 同上 | green（#49） |
+| R-gc.A3-1 | `gf:target` は廃止（#254、gc#B.14）。静的検査は要求せず、HTML に残っていても読まない（拒否も警告もしない。結果は無いときと同じ）。`games.meta` に `target` を入れない。SDK は `ready` に載せず、Host は載っていても受け取って捨てる（pr#A.3） | unit + integration | 欠落 / 12 / 0 / 非数 / 小数 / 巨大な値で、結果が欠落のときと同じ。`ready` に `target` が無い。Host は `target` 付きも無しも受理する。新しい内容の `games.meta` に `target` が無く、公開できる | `packages/domain/test/static-check.spec.ts`、`packages/sdk/test/browser.spec.ts`、`packages/sdk/test/messages.spec.ts`、`apps/api/test/integration/publish.spec.ts` | green（#258。前は「1 以上の整数。欠落は `META_TARGET`」: #49） |
 | R-gc.A2-1 | `<form>` / `<iframe>` / `<object>` / `<embed>` は拒否（gc#A.5） | unit | 各要素 1 例 | 同上 | green（#49） |
 
 ## security A.2 オリジンと Cookie（旧 5.1）

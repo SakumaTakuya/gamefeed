@@ -22,11 +22,6 @@ export interface GameMeta {
   input: InputKind;
   /** 論理フレーム数 */
   duration: number;
-  /**
-   * 廃止（#254）。目標点は作者が試遊ページで出した点（sc#A.12）になった。
-   * Guest の SDK がまだ `ready` に載せて送るので型に残している。Host には届かない（受け取って捨てる）。#258 で消す
-   */
-  target?: number;
 }
 
 /** `init.speed` が取りうる値。1.0〜1.5 の 1/8 刻み（protocol#A.8、run#A.8） */

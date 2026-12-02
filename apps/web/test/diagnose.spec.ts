@@ -8,7 +8,6 @@ const META: GameMeta = {
   verb: "タップ！",
   input: "tap",
   duration: 300,
-  target: 12,
 };
 const ID = "01M782MV00TMYMTHTGG5C6KS3T";
 const result = (over: { score?: number; frames?: number } = {}): SessionResult => ({

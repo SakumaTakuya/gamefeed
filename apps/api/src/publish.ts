@@ -367,7 +367,6 @@ export async function publishGame(
           verb: check.meta.verb,
           input: check.meta.input,
           duration_frames: check.meta.duration,
-          target: check.meta.target,
           deterministic: check.deterministic,
           warnings,
         },

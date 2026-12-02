@@ -34,6 +34,16 @@ function metaOf(html: string): GameMeta {
   return r.meta;
 }
 
+/**
+ * サンプルの難しさの目安。サンプルの HTML に残っている `gf:target`（#254 で廃止。検査も SDK も読まない）を、
+ * このテストの基準としてだけ読む:「入力なしでは届かず、上手い入力なら届く点」
+ */
+function benchmarkOf(html: string): number {
+  const m = /<meta\s+name="gf:target"\s+content="(\d+)"/.exec(html);
+  if (!m) throw new Error("サンプルに目安の点（gf:target）が無い");
+  return Number(m[1]);
+}
+
 function play(
   html: string,
   opts: { seed: number; bot?: Bot; draw?: boolean; replay?: InputLogEntry[] },
@@ -296,29 +306,31 @@ describe("サンプルゲーム（#217、R-gc.A1-1）", () => {
       expect(r.ok ? r.warnings : r.errors).toEqual([]);
     });
 
-    it("入力なしでも時間切れまでに終わり、点数は目標に届かない（gc#A.1 の 1・4）", () => {
+    it("入力なしでも時間切れまでに終わり、点数は目安に届かない（gc#A.1 の 1・4）", () => {
       const meta = metaOf(html);
+      const benchmark = benchmarkOf(html);
       for (let seed = 0; seed < 30; seed++) {
         const r = play(html, { seed, draw: seed < DRAWN_SEEDS });
         expect(r.errors, `seed ${seed}`).toEqual([]);
         expect(r.frames, `seed ${seed}`).toBeGreaterThanOrEqual(1);
         expect(r.frames, `seed ${seed}`).toBeLessThanOrEqual(meta.duration);
         expect(Number.isInteger(r.score) && r.score >= 0, `seed ${seed}: ${r.score}`).toBe(true);
-        expect(r.score, `seed ${seed}`).toBeLessThan(meta.target ?? Number.NaN);
+        expect(r.score, `seed ${seed}`).toBeLessThan(benchmark);
       }
     }, 30_000);
 
-    it("上手い入力なら、どの seed でも目標に届く（gc#A.1 の 5、A.10）", () => {
+    it("上手い入力なら、どの seed でも目安に届く（gc#A.10）", () => {
       const meta = metaOf(html);
+      const benchmark = benchmarkOf(html);
       for (let seed = 0; seed < 30; seed++) {
         const r = play(html, { seed, bot: botOf(name), draw: seed < DRAWN_SEEDS });
         expect(r.errors, `seed ${seed}`).toEqual([]);
-        expect(r.score, `seed ${seed}`).toBeGreaterThanOrEqual(meta.target ?? Number.NaN);
+        expect(r.score, `seed ${seed}`).toBeGreaterThanOrEqual(benchmark);
         expect(r.frames, `seed ${seed}`).toBeLessThanOrEqual(meta.duration);
       }
     }, 30_000);
 
-    it("同じ seed と同じ入力で同じ点数になる。replay でも同じ（gc#A.1 の 7、A.9）", () => {
+    it("同じ seed と同じ入力で同じ点数になる。replay でも同じ（gc#A.1 の 6、A.9）", () => {
       for (const seed of [7, 8, 9]) {
         const a = play(html, { seed, bot: botOf(name) });
         const b = play(html, { seed, bot: botOf(name) });

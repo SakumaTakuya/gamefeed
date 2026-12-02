@@ -15,7 +15,6 @@ const META: GameMeta = {
   verb: "タップ！",
   input: "tap",
   duration: 300,
-  target: 12,
 };
 const SID = "s-1";
 

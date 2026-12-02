@@ -64,13 +64,13 @@ describe("staticCheck 典型", () => {
       duration: "999",
       verb: "",
       input: "tilt",
-      target: "0",
       title: null,
       script: "fetch('x')",
       body: "<form></form>",
     });
     const errors = errorsOf(bad);
-    expect(errors.length).toBeGreaterThanOrEqual(7);
+    // 長さ・動詞・入力・題名・通信・フォーム（gf:target の検査は #254 で無くなった）
+    expect(errors.length).toBeGreaterThanOrEqual(6);
     for (const e of errors) {
       expect(e.fix.length).toBeGreaterThan(0);
       expect(e.message.length).toBeGreaterThan(0);
@@ -499,8 +499,7 @@ describe("入力の前提", () => {
 <meta name="gf:input" content="hold" /><meta name=gf:target content=3></head><body><script>GF.end()</script></body></html>`;
     const r = staticCheck(h);
     expect(r.ok).toBe(true);
-    if (r.ok)
-      expect(r.meta).toEqual({ title: "t", verb: "押せ", input: "hold", duration: 300 });
+    if (r.ok) expect(r.meta).toEqual({ title: "t", verb: "押せ", input: "hold", duration: 300 });
   });
 
   it("エラーは code / message / fix を持ち、message は日本語で読める", () => {
