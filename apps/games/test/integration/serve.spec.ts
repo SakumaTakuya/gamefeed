@@ -1,4 +1,5 @@
 // R-se.A5-1 / R-se.A5-2: 配信可否と下書きの試遊トークン（se#A.5）。
+import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   HASH_A,
@@ -8,6 +9,7 @@ import {
   POST_A,
   POST_B,
   playToken,
+  SECRET,
   SERVED_A,
   startWorker,
 } from "./helpers.ts";
@@ -69,9 +71,9 @@ describe("下書きの試遊トークン（se#A.5）", () => {
   });
 
   it("API が発行する形の固定値を受理する（apps/api/test/integration/play-token.spec.ts と同じ値）", async () => {
-    // post_id 01M782MV00TMYMTHTGG5C6KS3T、exp 4102444800（2100-01-01）、秘密は SECRET
+    // post_id 01M782MV00TMYMTHTGG5C6KS3T、exp 4102444800（2100-01-01）、game_hash は "a" × 64、秘密は SECRET
     const fixed =
-      "MDFNNzgyTVYwMFRNWU1USFRHRzVDNktTM1QuNDEwMjQ0NDgwMA.vIJI1mUrXnptV_vUHRHtfluI0pWzZhgVA8j8-aPSAEg";
+      "MDFNNzgyTVYwMFRNWU1USFRHRzVDNktTM1QuNDEwMjQ0NDgwMC5hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh.LdbUUeLY5qkmz4_l04JqM8QFA1d36Haeg9SQ_s-n-Ps";
     await w.putServe(POST_A, { hash: HASH_A, status: "draft" });
     expect((await w.get(`/p/${POST_A}/?t=${fixed}`)).status).toBe(200);
   });
@@ -83,6 +85,28 @@ describe("下書きの試遊トークン（se#A.5）", () => {
 
   it("R-se.A5-2: 期限切れは 404", async () => {
     await expectNotFound(`/p/${DRAFT}/?t=${playToken(DRAFT, nowSec() - 1)}`);
+  });
+
+  it("R-se.A5-2: トークンが名指しした内容が KV の内容と違えば 404（#254）", async () => {
+    const HASH_OLD = "c".repeat(64);
+    const REPLACED = "01M782MV00TMYMTHTGG5C6KS47";
+    await w.putGame(HASH_OLD, HTML_A);
+    // 置き換えの直後: DB（トークン）は新しい内容、KV はまだ古い内容 → 新しいトークンでは配信しない
+    await w.putServe(REPLACED, { hash: HASH_OLD, status: "draft" });
+    const fresh = playToken(REPLACED, nowSec() + 600, SECRET, HASH_A);
+    const stale = playToken(REPLACED, nowSec() + 600, SECRET, HASH_OLD);
+    await expectNotFound(`/p/${REPLACED}/?t=${fresh}`);
+    expect((await w.get(`/p/${REPLACED}/?t=${stale}`)).status).toBe(200);
+    // KV に新しい内容が届いた後: 新しいトークンで配信し、古いトークンでは配信しない
+    await w.putServe(REPLACED, { hash: HASH_A, status: "draft" });
+    expect((await w.get(`/p/${REPLACED}/?t=${fresh}`)).status).toBe(200);
+    await expectNotFound(`/p/${REPLACED}/?t=${stale}`);
+  });
+
+  it("R-se.A5-2: 内容を名指ししないトークン（#254 より前の形）は 404", async () => {
+    const payload = `${DRAFT}.${nowSec() + 600}`;
+    const old = `${Buffer.from(payload).toString("base64url")}.${createHmac("sha256", SECRET).update(payload).digest("base64url")}`;
+    await expectNotFound(`/p/${DRAFT}/?t=${old}`);
   });
 
   it("R-se.A5-2: 別の post_id 向けのトークンは 404", async () => {
@@ -103,7 +127,7 @@ describe("下書きの試遊トークン（se#A.5）", () => {
       "",
       "%%%",
       // exp を伸ばして元の署名を付ける（ペイロードの改ざん）
-      `${Buffer.from(`${DRAFT}.${nowSec() + 99999}`).toString("base64url")}.${sig}`,
+      `${Buffer.from(`${DRAFT}.${nowSec() + 99999}.${HASH_A}`).toString("base64url")}.${sig}`,
       // exp が数字でない
       playToken(DRAFT, Number.NaN),
     ];
