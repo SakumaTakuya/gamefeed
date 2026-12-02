@@ -55,7 +55,6 @@ describe("staticCheck 典型", () => {
       verb: "押せ！",
       input: "tap",
       duration: 300,
-      target: 12,
     });
     expect(r.warnings).toEqual([]);
   });
@@ -165,83 +164,24 @@ describe("R-6.3-3 gf:input", () => {
   });
 });
 
-describe("R-gc.A3-1 gf:target", () => {
-  it.each([
-    ["1", true],
-    ["12", true],
-    ["0", false],
-    ["-1", false],
-    ["abc", false],
-    ["1.5", false],
-    ["", false],
-  ])("R-gc.A3-1 target=%j → ok=%s", (v, ok) => {
-    const r = staticCheck(html({ target: v }));
-    expect(r.ok).toBe(ok);
-    if (!r.ok) {
-      const e = r.errors.find((x) => x.code === "META_TARGET");
-      expect(e?.fix).toContain("gf:target");
-    }
+describe("R-gc.A3-1 gf:target は廃止（#254、gc#B.14）。要求せず、あっても読まない", () => {
+  it("gf:target が無くても通る。meta に target は無い", () => {
+    const r = staticCheck(html({ target: null }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.meta).toEqual({ title: "押せ", verb: "押せ！", input: "tap", duration: 300 });
+    expect(r.warnings).toEqual([]);
   });
 
-  it("R-gc.A3-1 欠落は META_TARGET で拒否し、追加すべき meta タグを示す", () => {
-    const e = errorsOf(html({ target: null })).find((x) => x.code === "META_TARGET");
-    expect(e?.message).toContain("gf:target");
-    expect(e?.fix).toContain('<meta name="gf:target"');
-  });
+  it.each([["12"], ["1"], ["0"], ["-1"], ["abc"], ["1.5"], [""], ["9".repeat(400)]])(
+    "gf:target=%j が残っていても、無いときと同じ結果（拒否も警告もしない）",
+    (v) => {
+      expect(staticCheck(html({ target: v }))).toEqual(staticCheck(html({ target: null })));
+    },
+  );
 
-  it("R-gc.A3-1 Number で表せない桁数は拒否する", () => {
-    expect(codesOf(html({ target: "9".repeat(400) }))).toContain("META_TARGET");
-    expect(codesOf(html({ target: "9007199254740993" }))).toContain("META_TARGET");
-  });
-
-  it('R-gc.A3-1 script 内の文字列に書かれた <meta name="gf:target"> は宣言ではない', () => {
-    const r = staticCheck(
-      html({
-        target: null,
-        script: `const ex = '<meta name="gf:target" content="12">'; GF.score = 1;`,
-      }),
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.map((e) => e.code)).toContain("META_TARGET");
-  });
-
-  it('R-gc.A3-1 <textarea> など raw text 要素の中の <meta name="gf:target"> は宣言ではない', () => {
-    for (const el of ["textarea", "xmp", "noembed", "noframes"]) {
-      const r = staticCheck(
-        html({ target: null, body: `<${el}><meta name="gf:target" content="12"></${el}>` }),
-      );
-      expect(r.ok, el).toBe(false);
-      if (!r.ok)
-        expect(
-          r.errors.map((e) => e.code),
-          el,
-        ).toContain("META_TARGET");
-    }
-  });
-
-  it('R-gc.A3-1 <template> の中の <meta name="gf:target"> は不活性なので宣言ではない', () => {
-    const r = staticCheck(
-      html({ target: null, body: '<template><meta name="gf:target" content="12"></template>' }),
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.map((e) => e.code)).toContain("META_TARGET");
-  });
-
-  it('R-gc.A3-1 <title> の中の <meta name="gf:target"> は宣言ではない', () => {
-    const r = staticCheck(
-      html({
-        title: null,
-        target: null,
-        head: '<title><meta name="gf:target" content="12"></title>',
-      }),
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.map((e) => e.code)).toContain("META_TARGET");
-  });
-
-  it("R-gc.A3-1 受理した target は meta に入る", () => {
-    const r = staticCheck(html({ target: "7" }));
-    expect(r.ok && r.meta.target).toBe(7);
+  it("META_TARGET というエラーは出ない（ほかの理由で拒否されるときも）", () => {
+    expect(codesOf(html({ target: null, duration: "999" }))).toEqual(["META_DURATION"]);
   });
 });
 
@@ -560,7 +500,7 @@ describe("入力の前提", () => {
     const r = staticCheck(h);
     expect(r.ok).toBe(true);
     if (r.ok)
-      expect(r.meta).toEqual({ title: "t", verb: "押せ", input: "hold", duration: 300, target: 3 });
+      expect(r.meta).toEqual({ title: "t", verb: "押せ", input: "hold", duration: 300 });
   });
 
   it("エラーは code / message / fix を持ち、message は日本語で読める", () => {
