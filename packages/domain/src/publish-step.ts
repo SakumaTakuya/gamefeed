@@ -18,7 +18,7 @@ export type PublishTarget =
 export type PublishStep =
   /** 新しい下書きを作る（上限と静的検査を通す） */
   | "create"
-  /** 下書きの内容を置き換える（静的検査を通す。`publish: true` なら公開する） */
+  /** 下書きの内容を置き換える（静的検査を通す。`publish: true` なら公開する。公開には作者の点の記録が要る: mc#A.6 の 8） */
   | "replace"
   /** 同じ内容の下書きに戻る。`title` / `prompt` だけ更新し、公開しない */
   | "refresh"

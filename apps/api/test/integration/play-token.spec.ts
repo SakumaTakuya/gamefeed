@@ -14,6 +14,7 @@ import { unpublishGame } from "../../src/my-games.ts";
 import { PLAY_TOKEN_TTL_SEC, signPlayToken } from "../../src/play-token.ts";
 import { type PublishDeps, publishGame } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { publishFlow } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url)
@@ -105,7 +106,7 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
   }
 
   async function post(publish: boolean, userId = me.id, salt = "a"): Promise<string> {
-    const r = await publishGame(deps, userId, { html: gameHtml({ salt }), publish });
+    const r = await publishFlow(deps, userId, { html: gameHtml({ salt }), publish });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     return r.value.post_id;
   }

@@ -16,6 +16,7 @@ import { createMcpServer } from "../../src/mcp.ts";
 import type { PublishDeps } from "../../src/publish.ts";
 import { STYLE_CARDS } from "../../src/styles.gen.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { markPlayed } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) console.warn("DATABASE_URL が未設定なので MCP ツールの integration テストを skip します");
@@ -62,6 +63,19 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
       now: () => new Date("2026-11-11T03:00:00Z"),
     };
   });
+
+  /** 下書きにする → 作者が遊ぶ → 同じ html と post_id に publish: true（mc#A.4 の流れ）。公開した post_id を返す */
+  async function publishPlayed(client: Client, html: string): Promise<string> {
+    const draft = await client.callTool({ name: "publish_game", arguments: { html } });
+    const id = (draft.structuredContent as { post_id: string }).post_id;
+    await markPlayed(deps, id);
+    const pub = await client.callTool({
+      name: "publish_game",
+      arguments: { html, post_id: id, publish: true },
+    });
+    expect(pub.isError).toBeFalsy();
+    return id;
+  }
 
   async function connect(userId: string | undefined = ME, d: PublishDeps = deps): Promise<Client> {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -143,8 +157,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
   it("R-mc.A3-2 list_my_games は structuredContent.games に一覧を返す。unpublish_game は {post_id, status}", async () => {
     const client = await connect();
     const html = gameHtml();
-    const pub = await client.callTool({ name: "publish_game", arguments: { html, publish: true } });
-    const id = (pub.structuredContent as { post_id: string }).post_id;
+    const id = await publishPlayed(client, html);
 
     const listed = await client.callTool({ name: "list_my_games", arguments: {} });
     expect(listed.isError).toBeFalsy();
@@ -159,6 +172,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
           plays: 0,
           likes: 0,
           calibration_remaining: 5,
+          author_score: 12,
           published_at: "2026-11-11T03:00:00.000Z",
           updated_at: "2026-11-11T03:00:00.000Z",
         },
@@ -174,11 +188,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
 
   it("R-mc.A10-1 unpublish_game: 他人の post_id と存在しない post_id は等しい not_found、removed は invalid_state", async () => {
     const other = await connect(OTHER);
-    const theirs = await other.callTool({
-      name: "publish_game",
-      arguments: { html: gameHtml(), publish: true },
-    });
-    const theirId = (theirs.structuredContent as { post_id: string }).post_id;
+    const theirId = await publishPlayed(other, gameHtml());
     const client = await connect();
     const a = await client.callTool({ name: "unpublish_game", arguments: { post_id: theirId } });
     const b = await client.callTool({
@@ -213,6 +223,18 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
     // content のテキストにも同じ JSON が入る（structuredContent を読まないクライアント向け）
     expect(textJson(draft.content)).toEqual(d);
 
+    // 作者が遊ぶ前は not_played。code と、次の一手を書いた message を返す（mc#A.10）
+    const early = await client.callTool({
+      name: "publish_game",
+      arguments: { html, post_id: d.post_id, publish: true },
+    });
+    expect(early.isError).toBe(true);
+    expect(early.structuredContent).toMatchObject({ code: "not_played" });
+    expect((early.structuredContent as { message: string }).message).toContain(
+      `${APP}/draft/${d.post_id}`,
+    );
+
+    await markPlayed(deps, String(d.post_id));
     const pub = await client.callTool({
       name: "publish_game",
       arguments: { html, post_id: d.post_id, publish: true },
@@ -286,8 +308,9 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
       name: "publish_game",
       arguments: { html: gameHtml({ salt: "0" }), publish: true },
     });
-    // 同一内容の下書きに戻るだけで公開はされない（mc#A.6 の 3）ので、post_id を付けて公開する
+    // 同一内容の下書きに戻るだけで公開はされない（mc#A.6 の 3）ので、作者が遊んでから post_id を付けて公開する
     const id = (pub.structuredContent as { post_id: string }).post_id;
+    await markPlayed(deps, id);
     await client.callTool({
       name: "publish_game",
       arguments: { html: gameHtml({ salt: "0" }), post_id: id, publish: true },

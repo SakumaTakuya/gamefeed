@@ -102,6 +102,8 @@ export type ToolErrorCode =
   | "rejected"
   | "not_found"
   | "invalid_state"
+  /** `publish: true` で、対象に今の内容での作者の点の記録が無い（mc#A.10、#254） */
+  | "not_played"
   | "limit"
   | "post_restricted"
   | "storage_failed"
@@ -224,6 +226,8 @@ export async function publishGame(
       title: string;
     }
     let target: PublishTarget & { post?: Row };
+    /** `post_id` で指した投稿の、今の内容と作者の点。公開の条件（8）で見る */
+    let pointed: { gameHash: string; authorScore: number | null } | undefined;
     if (input.post_id !== undefined) {
       const [p] = await tx
         .select({
@@ -232,11 +236,13 @@ export async function publishGame(
           base: posts.baseStatus,
           title: posts.title,
           gameHash: posts.gameHash,
+          authorScore: posts.authorScore,
         })
         .from(posts)
         .where(eq(posts.id, input.post_id))
         .for("update");
       if (!p || p.userId !== userId) return fail("not_found", NOT_FOUND);
+      pointed = p;
       target = { by: "post_id", base: p.base, sameContent: p.gameHash === hash, post: p };
     } else {
       const same: Row[] = await tx
@@ -328,6 +334,24 @@ export async function publishGame(
     }
     const title = givenTitle ?? check.meta.title;
     if (!titleOk(title)) return fail("invalid", titleTooLong());
+    // 8 の条件（mc#A.6 の 7〜8、C8）: 公開できるのは、7 の後に作者の点の記録が残る呼び出しだけ。
+    // 記録は「作者がその内容を試遊ページで遊んだ」ことなので、新規には無く、内容が変わる置き換えでは
+    // 7 で消える（I18 のトリガー）。残るのは、遊んだ下書きを同じ内容のまま公開するときだけ。
+    // 断るときは何も書かない（下書きの作成も置き換えも残さない。mc#B.10）ので、6 より前で返す
+    if (input.publish === true) {
+      const played =
+        replacing !== undefined && pointed?.gameHash === hash && pointed.authorScore !== null;
+      if (!played) {
+        const where = replacing
+          ? `試遊 URL（${deps.appOrigin}/draft/${replacing.id}）`
+          : "試遊 URL";
+        return fail(
+          "not_played",
+          `まだ公開できません。公開できるのは、作者が${where}を開き、速度を変えずに最後まで遊んだ後だけです（HTML を直したら遊び直しが要ります）。publish を付けずに投稿し、作者が遊び終えたら、同じ html と post_id に publish: true を付けて呼んでください。`,
+        );
+      }
+    }
+
     // 9. warnings（games.meta にも同じ形で残し、同一内容で戻ったときに返せるようにする）
     const warnings = check.warnings.map((w) => ({ code: w.code, message: w.message }));
 

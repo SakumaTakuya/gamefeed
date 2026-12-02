@@ -301,7 +301,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-mc.A10-1 公開済みの post_id への置き換えは invalid_state（内容は変わらない）", async () => {
     const html = gameHtml();
-    const v = await ok({ html, publish: true });
+    const v = await live({ html });
     const e = await err({ html: gameHtml({ salt: "x" }), post_id: v.post_id });
     expect(e.code).toBe("invalid_state");
     expect((await post(v.post_id)).gameHash).toBe(sha256(html));
@@ -310,7 +310,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
   // ---- 公開（mc#A.6 の 8、mo#A.2、C4） ---------------------------------------------------
 
   it("R-mo.A2-1 publish: true は trust_score 30 未満なら limited。published_at が入り、url はゲームページ、KV は ok", async () => {
-    const v = await ok({ html: gameHtml(), publish: true });
+    const v = await live({ html: gameHtml() });
     expect(v).toMatchObject({ status: "limited", url: `${APP}/g/${v.post_id}` });
     const p = await post(v.post_id);
     expect(p.baseStatus).toBe("limited");
@@ -320,20 +320,19 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-mo.A2-1 trust_score 30 以上なら public。29 は limited", async () => {
     await addUser(OTHER, "Other", 30);
-    expect((await ok({ html: gameHtml(), publish: true }, OTHER)).status).toBe("public");
+    expect((await live({ html: gameHtml() }, OTHER)).status).toBe("public");
     await db.update(s.users).set({ trustScore: 29 }).where(eq(s.users.id, OTHER));
-    expect((await ok({ html: gameHtml({ salt: "2" }), publish: true }, OTHER)).status).toBe(
-      "limited",
-    );
+    expect((await live({ html: gameHtml({ salt: "2" }) }, OTHER)).status).toBe("limited");
   });
 
   it("R-mo.A2-1 下書きを post_id + publish: true で公開できる。公開後に trust_score が上がっても limited のまま", async () => {
     const html = gameHtml();
     const d = await ok({ html });
+    await play(d.post_id);
     const v = await ok({ html, post_id: d.post_id, publish: true });
     expect(v).toMatchObject({ post_id: d.post_id, status: "limited" });
     await db.update(s.users).set({ trustScore: 30 }).where(eq(s.users.id, ME));
-    await ok({ html: gameHtml({ salt: "next" }), publish: true });
+    await live({ html: gameHtml({ salt: "next" }) });
     expect((await post(d.post_id)).baseStatus).toBe("limited");
     expect(await count("posts")).toBe(2);
   });
@@ -393,9 +392,9 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     expect((await post(d.post_id)).authorScore).toBe(12);
     await ok({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id });
     expect(await post(d.post_id)).toMatchObject({ authorScore: null, authorPlayedAt: null });
-    expect((await err({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id, publish: true })).code).toBe(
-      "not_played",
-    );
+    expect(
+      (await err({ html: gameHtml({ salt: "fixed" }), post_id: d.post_id, publish: true })).code,
+    ).toBe("not_played");
   });
 
   it("R-mc.A6-2 契約に合わない HTML は、publish: true でも rejected が先（直し方を返す）", async () => {
@@ -439,7 +438,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-mc.A7-1 公開済みと同じ HTML は、その投稿を status そのままで返す。title / prompt は変えず（出力の title も元のまま）、publish: true でも何もしない", async () => {
     const html = gameHtml();
-    const v = await ok({ html, title: "元", prompt: "元の文", publish: true });
+    const v = await live({ html, title: "元", prompt: "元の文" });
     now = new Date(now.getTime() + 1000);
     const again = await ok({ html, title: "別", prompt: "別の文", publish: true });
     expect(again).toEqual(v);
@@ -453,8 +452,8 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
   it("R-mc.A7-1 unpublished / restricted の内容を送ると、その status で返る（KV は no）", async () => {
     const h1 = gameHtml({ salt: "u" });
     const h2 = gameHtml({ salt: "r" });
-    const u = await ok({ html: h1, publish: true });
-    const r = await ok({ html: h2, publish: true });
+    const u = await live({ html: h1 });
+    const r = await live({ html: h2 });
     await db.update(s.posts).set({ baseStatus: "unpublished" }).where(eq(s.posts.id, u.post_id));
     await db.update(s.posts).set({ indivRestricted: true }).where(eq(s.posts.id, r.post_id));
     expect(await ok({ html: h1 })).toEqual({ ...u, status: "unpublished" });
@@ -475,7 +474,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-mc.A7-1 同じ内容の自分の投稿が複数あるときは updated_at が最も新しい投稿を返す。removed が 1 つでもあれば invalid_state", async () => {
     const html = gameHtml();
-    const live = await ok({ html, publish: true });
+    const first = await live({ html });
     now = new Date(now.getTime() + 1000);
     // 別の下書きを、公開済みと同じ内容で置き換える（置き換えは同一内容を確認しない）
     const draft = await ok({ html: gameHtml({ salt: "other" }) });
@@ -486,13 +485,13 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
       status: "draft",
     });
 
-    await db.update(s.posts).set({ baseStatus: "removed" }).where(eq(s.posts.id, live.post_id));
+    await db.update(s.posts).set({ baseStatus: "removed" }).where(eq(s.posts.id, first.post_id));
     expect((await err({ html })).code).toBe("invalid_state");
   });
 
   it("R-mc.A7-1 removed の内容の再投稿は invalid_state（新しい行を作らない）", async () => {
     const html = gameHtml();
-    const v = await ok({ html, publish: true });
+    const v = await live({ html });
     await db.update(s.posts).set({ baseStatus: "removed" }).where(eq(s.posts.id, v.post_id));
     const e = await err({ html });
     expect(e.code).toBe("invalid_state");
@@ -534,8 +533,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-9-4 trust_score 30 以上は新規 30 件/日", async () => {
     await addUser(OTHER, "Other", 30);
-    for (let i = 0; i < 30; i++)
-      await ok({ html: gameHtml({ salt: `p${i}` }), publish: true }, OTHER);
+    for (let i = 0; i < 30; i++) await live({ html: gameHtml({ salt: `p${i}` }) }, OTHER);
     expect(await err({ html: gameHtml({ salt: "p30" }) }, OTHER)).toMatchObject({
       code: "limit",
       reason: "rate",
@@ -550,6 +548,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     // 置き換えは通る
     await ok({ html: gameHtml(), post_id: "SEED00ME0000" });
     // 1 件を公開すれば空く
+    await play("SEED00ME0000");
     await ok({ html: gameHtml(), post_id: "SEED00ME0000", publish: true });
     expect((await ok({ html: gameHtml({ salt: "new" }) })).status).toBe("draft");
   });
@@ -604,12 +603,19 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
   });
 
   it("R-mc.A6-1 公開の呼び出しで R2 が失敗しても、同じ入力の 2 回目で公開済みの投稿に戻り R2 と KV が書かれる", async () => {
+    // 下書きの時点で R2 に置けていない内容を公開する（公開の呼び出しが R2 に置く）
     const html = gameHtml();
     storage.failures = 1;
-    expect((await err({ html, publish: true })).code).toBe("storage_failed");
+    expect((await err({ html })).code).toBe("storage_failed");
+    const [p] = await db.select().from(s.posts);
+    if (!p) throw new Error("下書きが無い");
+    await play(p.id);
+    storage.failures = 1;
+    const input = { html, post_id: p.id, publish: true };
+    expect((await err(input)).code).toBe("storage_failed");
     expect(kv.puts).toBe(0);
-    const v = await ok({ html, publish: true });
-    expect(v).toMatchObject({ status: "limited" });
+    const v = await ok(input);
+    expect(v).toMatchObject({ post_id: p.id, status: "limited" });
     expect(kv.values.get(v.post_id)).toEqual({ hash: sha256(html), status: "ok" });
   });
 
@@ -619,15 +625,18 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     expect(kv.puts).toBe(3);
     expect(kv.values.get(v.post_id)?.status).toBe("draft");
 
-    kv.failures = 3;
     const html = gameHtml({ salt: "2" });
-    const e = await err({ html, publish: true });
+    const d = await ok({ html });
+    await play(d.post_id);
+    kv.failures = 3;
+    const input = { html, post_id: d.post_id, publish: true };
+    const e = await err(input);
     expect(e.code).toBe("storage_failed");
     expect(await count("posts")).toBe(2);
     expect((await game(sha256(html))).storedAt).not.toBeNull();
 
     const puts = storage.puts;
-    const w = await ok({ html, publish: true });
+    const w = await ok(input);
     expect(w).toMatchObject({ status: "limited" });
     expect(kv.values.get(w.post_id)).toEqual({ hash: sha256(html), status: "ok" });
     // R2 は書き直さない（stored_at が入っている）
@@ -640,6 +649,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
   it("R-mc.A6-1 post_id + publish: true で KV が失敗しても、同じ入力の呼び直しは拒まれず、公開済みの投稿に戻って KV を書く（#97）", async () => {
     const html = gameHtml();
     const d = await ok({ html, title: "題" });
+    await play(d.post_id);
     kv.failures = 3;
     const input = { html, title: "題", post_id: d.post_id, publish: true };
     expect((await err(input)).code).toBe("storage_failed");
@@ -657,26 +667,27 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     expect(await count("posts")).toBe(1);
   });
 
-  it("R-mc.A6-1 post_id で内容を置き換えて公開する呼び出しで R2 が失敗しても、同じ入力の呼び直しで R2 と KV が書かれる（#97）", async () => {
+  it("R-mc.A6-1 post_id で内容を置き換える呼び出しで R2 が失敗しても、同じ入力の呼び直しで R2 と KV が書かれる（#97。置き換えと公開を 1 回で行う呼び出しは not_played になった。#254）", async () => {
     const d = await ok({ html: gameHtml({ salt: "a" }) });
     const html = gameHtml({ salt: "b" });
     storage.failures = 1;
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const input = { html, post_id: d.post_id, publish: true };
+    const input = { html, post_id: d.post_id };
     expect((await err(input)).code).toBe("storage_failed");
     logged.mockRestore();
     expect((await game(sha256(html))).storedAt).toBeNull();
 
     const v = await ok(input);
-    expect(v).toMatchObject({ post_id: d.post_id, status: "limited" });
+    expect(v).toMatchObject({ post_id: d.post_id, status: "draft" });
     expect((await game(sha256(html))).storedAt).not.toBeNull();
-    expect(kv.values.get(d.post_id)).toEqual({ hash: sha256(html), status: "ok" });
+    expect(kv.values.get(d.post_id)).toEqual({ hash: sha256(html), status: "draft" });
     expect(await count("posts")).toBe(1);
   });
 
   it("R-mc.A7-1 成功した post_id つきの呼び出しを同じ入力でもう一度呼んでも、同じ出力で DB は変わらない。非公開の後でも再公開しない（C3、G8）", async () => {
     const html = gameHtml();
     const d = await ok({ html, title: "元" });
+    await play(d.post_id);
     const input = { html, title: "元", post_id: d.post_id, publish: true };
     const v1 = await ok(input);
     const before = await post(d.post_id);
@@ -694,7 +705,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("R-mc.A10-1 removed の post_id は、内容が同じでも invalid_state", async () => {
     const html = gameHtml();
-    const v = await ok({ html, publish: true });
+    const v = await live({ html });
     await db.update(s.posts).set({ baseStatus: "removed" }).where(eq(s.posts.id, v.post_id));
     expect((await err({ html, post_id: v.post_id })).code).toBe("invalid_state");
     expect((await err({ html: gameHtml({ salt: "x" }), post_id: v.post_id })).code).toBe(
@@ -704,7 +715,7 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
 
   it("se#A.5 KV に書くのは書く時点で DB に確定している状態（並行する非公開の no を、古い ok で上書きしない）", async () => {
     const html = gameHtml();
-    const v = await ok({ html, publish: true });
+    const v = await live({ html });
     expect(kv.values.get(v.post_id)?.status).toBe("ok");
     // publish_game が「公開済み」と見た後、KV に書く前に unpublish が確定した状況を作る:
     // DB だけ unpublished にしてから syncServe を呼ぶ
@@ -740,12 +751,15 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
     // 配信を止める方向（no）は R2 に無くても書く: 公開したが R2 に置けなかった投稿を非公開にする
     const c = gameHtml({ title: "公開で失敗" });
     storage.failures = 1;
-    expect((await err({ html: c, publish: true })).code).toBe("storage_failed");
+    expect((await err({ html: c })).code).toBe("storage_failed");
     const [p] = await db
       .select()
       .from(s.posts)
       .where(eq(s.posts.gameHash, sha256(c)));
     if (!p) throw new Error("投稿が無い");
+    await play(p.id);
+    storage.failures = 1;
+    expect((await err({ html: c, post_id: p.id, publish: true })).code).toBe("storage_failed");
     expect(kv.values.has(p.id)).toBe(false);
     await db.update(s.posts).set({ baseStatus: "unpublished" }).where(eq(s.posts.id, p.id));
     expect(await syncServe(db, kv, p.id)).toBe(true);

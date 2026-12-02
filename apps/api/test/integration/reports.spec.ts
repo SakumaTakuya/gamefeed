@@ -13,6 +13,7 @@ import * as s from "../../src/db/schema.ts";
 import { unpublishGame } from "../../src/my-games.ts";
 import { type PostStatus, type PublishDeps, publishGame } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
+import { publishFlow } from "../helpers/publish-flow.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) console.warn("DATABASE_URL が未設定なので reports の integration テストを skip します");
@@ -103,7 +104,7 @@ dbSuite("POST /api/posts/{id}/reports（mo#A.4）", () => {
   });
 
   async function post(publish = true, userId = author.id): Promise<string> {
-    const r = await publishGame(deps, userId, {
+    const r = await publishFlow(deps, userId, {
       html: gameHtml({ salt: String(++salt) }),
       publish,
     });
