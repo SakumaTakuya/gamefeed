@@ -19,9 +19,8 @@ const flash = (over: Partial<FlashView>): FlashView => ({
   via: "guest",
   score: 12,
   miss: false,
-  isNew: false,
+  replied: false,
   deviation: null,
-  ratio: null,
   ...over,
 });
 
@@ -110,31 +109,38 @@ describe("R-hd.A6-1 採点（hd#A.6）", () => {
 
   it("ミスは ✕ と「ミス」。応答の偏差値が何であっても", () => {
     for (const deviation of [null, 31.2, 45]) {
-      const html = renderToStaticMarkup(<Grading flash={flash({ miss: true, deviation })} />);
+      const html = renderToStaticMarkup(<Grading flash={flash({ miss: true, replied: deviation !== null, deviation })} />);
       expect(mark(html)).toBe("batsu");
       expect(text(html)).toContain("ミス");
     }
   });
 
-  it("ミスでなければ、応答の偏差値が届くまで印なし。届いたら 花丸・○・△", () => {
+  it("ミスでなければ、応答が届くまで印なし。届いたら 花丸・○・△", () => {
     const waiting = renderToStaticMarkup(<Grading flash={flash({})} />);
     expect(mark(waiting)).toBeNull();
     expect(text(waiting)).toBe("12 点");
-    expect(mark(renderToStaticMarkup(<Grading flash={flash({ deviation: 60 })} />))).toBe(
+    expect(mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 60 })} />))).toBe(
       "hanamaru",
     );
-    expect(mark(renderToStaticMarkup(<Grading flash={flash({ deviation: 59.9 })} />))).toBe("maru");
-    const low = renderToStaticMarkup(<Grading flash={flash({ deviation: 39.5 })} />);
+    expect(mark(renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 59.9 })} />))).toBe("maru");
+    const low = renderToStaticMarkup(<Grading flash={flash({ replied: true, deviation: 39.5 })} />);
     expect(mark(low)).toBe("sankaku");
     expect(text(low)).toBe("12 点 偏差値 39.5");
   });
 
-  it("校正中と skip は印なし。skip は点数の代わりに「—」", () => {
-    const calibrating = renderToStaticMarkup(
-      <Grading flash={flash({ isNew: true, ratio: 0.5 })} />,
+  it("未校正の手番は ○ か ✕。偏差値の行も「校正中」も出さない（#254）", () => {
+    const ok = renderToStaticMarkup(<Grading flash={flash({ replied: true })} />);
+    expect(mark(ok)).toBe("maru");
+    expect(text(ok)).toBe("12 点");
+    const missed = renderToStaticMarkup(
+      <Grading flash={flash({ replied: true, miss: true, score: 3 })} />,
     );
-    expect(mark(calibrating)).toBeNull();
-    expect(text(calibrating)).toBe("12 点 校正中 50%");
+    expect(mark(missed)).toBe("batsu");
+    expect(text(missed)).toBe("3 点 ミス");
+    for (const html of [ok, missed]) expect(html).not.toContain("校正中");
+  });
+
+  it("skip は印なし。点数の代わりに「—」", () => {
     const timeout = renderToStaticMarkup(
       <Grading flash={flash({ via: "timeout", score: null })} />,
     );
@@ -250,7 +256,7 @@ describe("R-hd.A8-1 成績表（hd#A.8、H5）", () => {
       [
         "エンドレス・終了 5 本 総合偏差値 56.2（参考） よくできました",
         "1 まるタップ 64.1",
-        "2 — 校正中 50% —",
+        "2 — —",
         "3 まるタップ ×1.125 44.4",
         "4 — ×1.125 — —",
         "5 まるタップ ×1.125 38.0",
@@ -258,14 +264,16 @@ describe("R-hd.A8-1 成績表（hd#A.8、H5）", () => {
     );
   });
 
-  it("科目欄の印は採点と同じ 4 つ。校正中と skip は「—」", () => {
+  it("科目欄の印は採点と同じ 4 つ。skip は「—」。未校正の手番は偏差値の欄が「—」で、印は ○", () => {
     const html = renderToStaticMarkup(<ReportPage report={view} />);
     expect([...html.matchAll(/data-mark="([a-z]+)"/g)].map((m) => m[1])).toEqual([
       "hanamaru",
+      "maru",
       "sankaku",
       "batsu",
     ]);
-    expect(view.rows.map((r) => r.mark)).toEqual(["hanamaru", null, "sankaku", null, "batsu"]);
+    expect(view.rows.map((r) => r.mark)).toEqual(["hanamaru", "maru", "sankaku", null, "batsu"]);
+    expect(html).not.toContain("校正中");
   });
 
   it("記録に入らなかった手番の知らせと、渡したボタンを出す", () => {

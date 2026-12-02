@@ -21,16 +21,15 @@ const flash = (over: Partial<FlashView>): FlashView => ({
   via: "guest",
   score: 12,
   miss: false,
-  isNew: false,
+  replied: false,
   deviation: null,
-  ratio: null,
   ...over,
 });
 
 describe("flashText（結果フラッシュ。run#A.5 の 2、A.10）", () => {
   it("点を出す。応答の偏差値が届いたら足す", () => {
     expect(flashText(flash({}))).toEqual({ main: "12 点", sub: null, miss: false });
-    expect(flashText(flash({ deviation: 52.34 }))).toEqual({
+    expect(flashText(flash({ replied: true, deviation: 52.34 }))).toEqual({
       main: "12 点",
       sub: "偏差値 52.3",
       miss: false,
@@ -38,29 +37,19 @@ describe("flashText（結果フラッシュ。run#A.5 の 2、A.10）", () => {
   });
 
   it("ミスには印を出す", () => {
-    expect(flashText(flash({ miss: true, deviation: 38 }))).toEqual({
+    expect(flashText(flash({ miss: true, replied: true, deviation: 38 }))).toEqual({
       main: "12 点",
       sub: "偏差値 38.0",
       miss: true,
     });
   });
 
-  it("新作扱いの手番は偏差値の代わりに目標との比を出し、「校正中」と添える", () => {
-    expect(flashText(flash({ isNew: true }))).toEqual({
-      main: "12 点",
-      sub: "校正中",
-      miss: false,
-    });
-    expect(flashText(flash({ isNew: true, ratio: 0.8 }))).toEqual({
-      main: "12 点",
-      sub: "校正中 80%",
-      miss: false,
-    });
-    // 新作扱いでなくても、偏差値が出ない（校正の途中の）ゲームは比
-    expect(flashText(flash({ ratio: 1 }))).toEqual({
-      main: "12 点",
-      sub: "校正中 100%",
-      miss: false,
+  it("R-hd.A6-1 未校正の手番は点だけ。偏差値の行を出さず、「校正中」とも比とも書かない（run#A.10、#254）", () => {
+    expect(flashText(flash({ replied: true }))).toEqual({ main: "12 点", sub: null, miss: false });
+    expect(flashText(flash({ replied: true, miss: true, score: 3 }))).toEqual({
+      main: "3 点",
+      sub: null,
+      miss: true,
     });
   });
 
@@ -92,7 +81,7 @@ describe("reportView（成績表。run#A.11）", () => {
     run_id: "01M782MV00TMYMTHTGG5C6KS3R",
     mode: "endless",
     ended: "lives",
-    reached: 4,
+    reached: 5,
     avg_deviation: 47.25,
     symbols: null,
     turns: [
@@ -116,13 +105,14 @@ describe("reportView（成績表。run#A.11）", () => {
         is_new: true,
         speed: 1.125,
       },
+      { turn: 4, post_id: B, kind: "miss", deviation: null, ratio: 0.25, is_new: true, speed: 1 },
     ],
   };
   const titles = { [A]: { title: "まるタップ", verb: "タップ！" } };
 
-  it("見出しは到達手番数、総合は総合偏差値（参考）。科目欄は手番ごとの偏差値・校正中の比・skip の「—」・ミスの印", () => {
+  it("R-hd.A8-1 見出しは到達手番数、総合は総合偏差値（参考）。科目欄は手番ごとの偏差値と印。未校正は「—」と ○ / ✕、skip は「—」で印なし", () => {
     expect(reportView(report, { unsettled: 0, titles })).toEqual({
-      heading: "4 本",
+      heading: "5 本",
       status: "終了",
       overall: "総合偏差値 47.3（参考）",
       stamp: "がんばりました",
@@ -132,7 +122,6 @@ describe("reportView（成績表。run#A.11）", () => {
           no: 1,
           title: "まるタップ",
           value: "55.5",
-          note: null,
           miss: false,
           mark: "maru",
           speed: null,
@@ -140,17 +129,15 @@ describe("reportView（成績表。run#A.11）", () => {
         {
           no: 2,
           title: null,
-          value: "50%",
-          note: "校正中",
+          value: "—",
           miss: false,
-          mark: null,
+          mark: "maru",
           speed: null,
         },
         {
           no: 3,
           title: "まるタップ",
           value: "39.0",
-          note: null,
           miss: true,
           mark: "batsu",
           speed: "×1.125",
@@ -159,10 +146,17 @@ describe("reportView（成績表。run#A.11）", () => {
           no: 4,
           title: null,
           value: "—",
-          note: null,
           miss: false,
           mark: null,
           speed: "×1.125",
+        },
+        {
+          no: 5,
+          title: null,
+          value: "—",
+          miss: true,
+          mark: "batsu",
+          speed: null,
         },
       ],
     });
@@ -209,11 +203,14 @@ describe("ドリルの絵の文字と印（hd#A.3、A.6、A.8）", () => {
 
   it("採点の印は遊んだ結果にだけ付く。満了とエラー（skip）は印なし", () => {
     expect(flashMark(flash({ miss: true }))).toBe("batsu");
+    // 応答が届くまでは印なし
     expect(flashMark(flash({}))).toBeNull();
-    expect(flashMark(flash({ deviation: 61 }))).toBe("hanamaru");
-    expect(flashMark(flash({ deviation: 55 }))).toBe("maru");
-    expect(flashMark(flash({ deviation: 42 }))).toBe("sankaku");
-    expect(flashMark(flash({ isNew: true, ratio: 0.5 }))).toBeNull();
+    expect(flashMark(flash({ replied: true, deviation: 61 }))).toBe("hanamaru");
+    expect(flashMark(flash({ replied: true, deviation: 55 }))).toBe("maru");
+    expect(flashMark(flash({ replied: true, deviation: 42 }))).toBe("sankaku");
+    // 未校正: 応答に偏差値が無ければ ○、ミスなら ✕
+    expect(flashMark(flash({ replied: true }))).toBe("maru");
+    expect(flashMark(flash({ replied: true, miss: true }))).toBe("batsu");
     expect(flashMark(flash({ via: "timeout", score: null }))).toBeNull();
     expect(flashMark(flash({ via: "error", score: null }))).toBeNull();
   });
