@@ -594,6 +594,22 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       expect([at("u12"), at("u30"), at("u1")]).toEqual([6, 15, 1]);
     });
 
+    it("R-sc.A6-1 目標点は作者の点が先。無い投稿（#254 より前の公開）は宣言されていた target（sc#A.1）", async () => {
+      await seedPost("legacy", { calibration: "uncalibrated" });
+      await seedPost("played", { calibration: "uncalibrated" });
+      await seedPost("pf", { calibration: "uncalibrated" });
+      await db.execute(
+        sql`update posts set author_score = 21, author_played_at = now() where id = 'played'`,
+      );
+      await db.execute(
+        sql`update posts set author_score = 1, author_played_at = now() where id = 'pf'`,
+      );
+      const body = await created(await postRuns({ mode: "endless" }));
+      const at = (id: string) => body.deck.find((d) => d.post_id === id)?.miss_below;
+      // 宣言 12 → 6、作者の点 21 → 11、作者の点 1 → 1
+      expect([at("legacy"), at("played"), at("pf")]).toEqual([6, 11, 1]);
+    });
+
     it("R-sc.A6-1 目標点が int の範囲を超えていてもランを作れる。miss_below は点数の上限（2^31 − 1）で頭打ち", async () => {
       // 静的検査は安全な整数までの gf:target を通す。点数の上限は 2^31 − 1（sc#A.2）
       await db.insert(s.games).values({

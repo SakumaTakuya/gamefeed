@@ -1,13 +1,21 @@
 // 下書きの試遊ページ（mc#A.9、product#9 の 3、protocol#A.11）。
 // 作者がログインして試遊トークンを取り、配信オリジンのゲームを iframe に入れて遊ぶ。
 import { SPEEDS } from "@gamefeed/domain";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GameFrame } from "../game-frame.tsx";
 import { gameUrl } from "../game-url.ts";
 import { HOST_STAGE } from "../host-stage.ts";
+import { deviceId } from "../run/device-id.ts";
 import { signInWithGoogle } from "../sign-in.ts";
 import type { Halt } from "../single/player.ts";
 import { useSinglePlayer } from "../single/use-single-player.ts";
+import {
+  type AuthorPlayState,
+  authorPlayBody,
+  authorScoreText,
+  type PlayedSession,
+  sendAuthorPlay,
+} from "./author-play.ts";
 import { diagnose } from "./diagnose.ts";
 
 type Access =
@@ -15,7 +23,7 @@ type Access =
   | { kind: "signed_out" }
   | { kind: "not_found" }
   | { kind: "failed"; message: string }
-  | { kind: "ok"; src: string };
+  | { kind: "ok"; src: string; gameHash: string };
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
@@ -37,8 +45,10 @@ async function loadAccess(postId: string): Promise<Access> {
       message: `サーバーの応答が ${res.status} ${body.error ?? ""}${detail} でした。`,
     };
   }
-  const { token } = (await res.json()) as { token: string };
-  return { kind: "ok", src: gameUrl(GAMES_ORIGIN, postId, token) };
+  // トークンは内容（game_hash）を名指しする。配信はその内容だけを返す（se#A.5）ので、
+  // iframe が読み込む内容と、作者の点の記録に添える game_hash は同じになる
+  const { token, game_hash } = (await res.json()) as { token: string; game_hash: string };
+  return { kind: "ok", src: gameUrl(GAMES_ORIGIN, postId, token), gameHash: game_hash };
 }
 
 export function DraftPage({ postId }: { postId: string }) {
@@ -54,7 +64,9 @@ export function DraftPage({ postId }: { postId: string }) {
     };
   }, [postId]);
 
-  if (access.kind === "ok") return <Player postId={postId} src={access.src} />;
+  if (access.kind === "ok") {
+    return <Player postId={postId} src={access.src} gameHash={access.gameHash} />;
+  }
   return (
     <main style={styles.page}>
       <h1 style={styles.h1}>下書きの試遊</h1>
@@ -91,15 +103,55 @@ function SignIn() {
 const HALT_TEXT: Record<Halt, string> = {
   navigated: "ゲームが別のページへ移動しようとしたため止めました",
   no_ready:
-    "ゲームから ready が届きませんでした。配信が 404（試遊トークンの期限切れなど）か、ゲームの読み込み中に例外が出ています",
+    "まだ読み込めません。内容を置き換えた直後は、配信に届くまで 1 分ほどかかります。少し待って読み込み直してください。それでも出るなら、試遊トークンの期限切れか、ゲームの読み込み中に例外が出ています",
 };
 
-function Player({ postId, src }: { postId: string; src: string }) {
+let cachedDevice: string | null = null;
+/** この端末の主体（dm#A.1）。保存できない環境では、このページの間だけ同じ値を使う */
+function device(): string {
+  cachedDevice ??= deviceId(window.localStorage, (bytes) => crypto.getRandomValues(bytes));
+  return cachedDevice;
+}
+
+function Player({ postId, src, gameHash }: { postId: string; src: string; gameHash: string }) {
   // iframe 1 枚の扱い（ready → init、2 回目の load で破棄、ready 待ちの時間切れ）はゲームページと同じ部品
   const { player, frameRef } = useSinglePlayer();
   const [copied, setCopied] = useState(false);
+  const [authorPlay, setAuthorPlay] = useState<AuthorPlayState | null>(null);
 
   const { state, meta, result } = player;
+  // 終わったセッション。結果は遊んだときの速度と seed のもの（次に選んだ速度ではない）
+  const played = useMemo<PlayedSession | null>(
+    () =>
+      result && player.sessionSeed !== null
+        ? {
+            gameHash,
+            speed: player.sessionSpeed,
+            seed: player.sessionSeed,
+            result,
+            inputs: player.inputs,
+          }
+        : null,
+    [result, gameHash, player],
+  );
+
+  // 遊んだ結果が出るたびに、速度によらず送る（sc#A.12）。満了と error は送らない
+  useEffect(() => {
+    const body = played && authorPlayBody(played);
+    if (!body) {
+      setAuthorPlay(null);
+      return;
+    }
+    let cancelled = false;
+    setAuthorPlay({ kind: "sending" });
+    sendAuthorPlay((url, init) => fetch(url, init), postId, device(), body).then(
+      (reply) => !cancelled && setAuthorPlay(reply),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [played, postId]);
+  const authorText = played && authorPlay ? authorScoreText(authorPlay, played) : null;
   const problem = player.halted ? HALT_TEXT[player.halted] : player.problem;
   const dead = state.kind === "DESTROYED";
 
@@ -152,16 +204,29 @@ function Player({ postId, src }: { postId: string; src: string }) {
                       ? "時間切れ"
                       : "エラー"}
                 </p>
-                <p>
-                  {result.via === "guest"
-                    ? `目標 ${meta.target} 点${result.score >= meta.target ? "を達成" : "に届かず"}`
-                    : result.via === "timeout"
+                {result.via !== "guest" && (
+                  <p>
+                    {result.via === "timeout"
                       ? "ゲームから終了の合図が届きませんでした"
                       : (problem ?? "ゲームの中で例外が出ました")}
-                </p>
-                <button type="button" style={styles.button} onClick={player.again}>
-                  もう一回
-                </button>
+                  </p>
+                )}
+                {/* 作者の点（sc#A.12）。等速で 1 点以上の結果が記録になり、公開の条件になる（product#9） */}
+                {authorText && (
+                  <p style={authorPlay?.kind === "failed" ? styles.error : undefined}>
+                    {authorText.main}
+                    {authorText.hint && <small style={styles.hint}>{authorText.hint}</small>}
+                  </p>
+                )}
+                {authorPlay?.kind === "stale" ? (
+                  <button type="button" style={styles.button} onClick={() => location.reload()}>
+                    読み込み直す
+                  </button>
+                ) : (
+                  <button type="button" style={styles.button} onClick={player.again}>
+                    もう一回
+                  </button>
+                )}
                 {/* 速度（run#A.12）。選ぶとその速度で init し直し、スタートの幕に戻る */}
                 <div style={styles.speeds}>
                   {SPEEDS.map((s) => (
@@ -284,5 +349,6 @@ const styles = {
     cursor: "pointer",
   },
   verb: { fontSize: "2.5rem", fontWeight: 700, margin: 0 },
+  hint: { display: "block", fontSize: "0.85rem", opacity: 0.8, marginTop: "0.3rem" },
   title: { fontSize: "1rem", opacity: 0.8 },
 } satisfies Record<string, React.CSSProperties>;

@@ -29,6 +29,8 @@ export interface SinglePlayer {
   readonly speed: Speed;
   /** 今の（直近の）セッションを `init` したときの速度。`result` はこの速度で遊んだもの */
   readonly sessionSpeed: Speed;
+  /** 今の（直近の）セッションの seed。まだ `init` していなければ null。試遊の結果に添える（sc#A.12） */
+  readonly sessionSeed: number | null;
   /** iframe の `load` イベント */
   frameLoaded(): void;
   /** Guest から届いた生のメッセージ。送り元の照合は呼び出し側で済ませる（pr#A.1） */
@@ -53,13 +55,19 @@ export function createSinglePlayer(opts: {
   const { env, onChange } = opts;
   let speed: Speed = opts.speed ?? 1;
   let sessionSpeed: Speed = speed;
+  let sessionSeed: number | null = null;
   const host = createHost(env, onChange);
   let meta: GameMeta | null = null;
   let halted: Halt | null = null;
   let loads = 0;
 
   function init(): void {
-    if (host.init({ speed })) sessionSpeed = speed;
+    // seed は Host が引く（pr#A.3）。結果に添えて送れるよう、ここで引いて覚える
+    const seed = env.newSeed();
+    if (host.init({ speed, seed })) {
+      sessionSpeed = speed;
+      sessionSeed = seed;
+    }
   }
 
   function halt(reason: Halt): void {
@@ -92,6 +100,9 @@ export function createSinglePlayer(opts: {
     },
     get sessionSpeed() {
       return sessionSpeed;
+    },
+    get sessionSeed() {
+      return sessionSeed;
     },
 
     frameLoaded() {
