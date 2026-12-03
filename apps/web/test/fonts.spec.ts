@@ -23,7 +23,9 @@ describe("R-hd.A2-2 書体をアプリのオリジンから配る（hd#A.2）", 
   it("ラン画面と見本ページは、書体の CSS を最初の描画の CSS に入れず、後から読み込む", () => {
     for (const file of ["../src/run/RunPage.tsx", "../src/dev/HostSamples.tsx"]) {
       const src = here(file);
-      expect(src).toContain("loadFonts()");
+      // 画面を出すときに読み込む。モジュールの読み込み時には始めない（ほかのページで取りに行かない。#280 の Codex P2）
+      expect(src).toContain("useEffect(loadFonts, [])");
+      expect(src).not.toMatch(/^loadFonts\(\);/m);
       expect(src).not.toContain('import "../fonts.css"');
     }
     expect(here("../src/fonts.ts")).toContain('import("./fonts.css")');

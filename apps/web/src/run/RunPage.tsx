@@ -14,9 +14,6 @@ import { lostLife, reportView } from "./display.ts";
 import { type Paper, paperOf } from "./drill.ts";
 import { Pages } from "./Pages.tsx";
 
-// 書体は後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る
-loadFonts();
-
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
 type Loaded =
@@ -53,6 +50,9 @@ async function loadPlan(fromRun: string | null): Promise<Loaded> {
 
 /** `/` と `/r/<run_id>`（run#A.14）。fromRun があれば、その山札で新しいランを作る */
 export function RunPage({ fromRun }: { fromRun: string | null }) {
+  // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
+  // ほかのページ（試遊・ゲームページ）では読み込まない
+  useEffect(loadFonts, []);
   // 「もう一回」は新しい山札（run#A.11）。共有リンクから来ていても、2 回目からは普通のラン
   const [attempt, setAttempt] = useState({ n: 0, fromRun });
   const again = () => {
