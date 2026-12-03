@@ -167,8 +167,10 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
       game_hash: row?.gameHash,
     });
 
-    await db.update(s.posts).set({ baseStatus: "limited" }).where(eq(s.posts.id, pub));
-    expect(await (await get(pub, me.cookie)).json()).toMatchObject({
+    // trust_score が低い作者の公開は limited になる（mo#A.2）
+    await db.update(s.users).set({ trustScore: 10 }).where(eq(s.users.id, me.id));
+    const limited = await post(true, me.id, "l");
+    expect(await (await get(limited, me.cookie)).json()).toMatchObject({
       status: "limited",
       token: null,
       exp: null,

@@ -6,7 +6,7 @@ const GAMES = "https://games.example.test";
 const POST = "01M782MV00TMYMTHTGG5C6KS3T";
 const HASH = "a".repeat(64);
 
-describe("R-run.A12-3 trialAccess（play-token の応答 → iframe の URL）", () => {
+describe("R-run.A12-2 trialAccess（play-token の応答 → iframe の URL）", () => {
   it("draft: トークン付きの URL。公開後ではない", () => {
     expect(
       trialAccess(GAMES, POST, { status: "draft", token: "tok.sig", exp: 1, game_hash: HASH }),
@@ -15,9 +15,9 @@ describe("R-run.A12-3 trialAccess（play-token の応答 → iframe の URL）",
 
   it("limited / public: トークンなしの URL。公開後", () => {
     for (const status of ["limited", "public"] as const) {
-      expect(
-        trialAccess(GAMES, POST, { status, token: null, exp: null, game_hash: HASH }),
-      ).toEqual({ src: `${GAMES}/p/${POST}/`, gameHash: HASH, published: true });
+      expect(trialAccess(GAMES, POST, { status, token: null, exp: null, game_hash: HASH })).toEqual(
+        { src: `${GAMES}/p/${POST}/`, gameHash: HASH, published: true },
+      );
     }
   });
 

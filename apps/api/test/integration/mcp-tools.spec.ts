@@ -169,6 +169,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
           title: "まるタップ",
           status: "limited",
           url: `${APP}/g/${id}`,
+          trial_url: `${APP}/draft/${id}`,
           calibration: "uncalibrated",
           plays: 0,
           likes: 0,

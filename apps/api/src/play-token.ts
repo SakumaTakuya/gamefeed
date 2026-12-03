@@ -27,15 +27,19 @@ export function signPlayToken(
 }
 
 export interface PlayToken {
-  token: string;
-  /** 期限（Unix 秒）。Host はこれを過ぎる前に取り直す */
-  exp: number;
-  /** トークンが名指しした内容（発行時の posts.game_hash）。試遊の結果に添えて送る（sc#A.12） */
+  /** 投稿状態。試遊ページは `limited` / `public` なら公開後として開く（run#A.12、#276） */
+  status: "draft" | "limited" | "public";
+  /** `draft` のときだけ。公開後はトークンなしで配信するので null（se#A.5） */
+  token: string | null;
+  /** 期限（Unix 秒）。Host はこれを過ぎる前に取り直す。公開後は null */
+  exp: number | null;
+  /** 今の内容（posts.game_hash）。`draft` ではトークンが名指しした内容。試遊の結果に添えて送る（sc#A.12） */
   game_hash: string;
 }
 
 /**
- * 作者本人の `draft` にだけトークンを発行する。それ以外（他人・公開済み・非公開・存在しない）は null で、
+ * 作者本人の `draft` にトークンを発行する。作者本人の `limited` / `public` には、状態と内容のハッシュだけを答える
+ * （トークンは出さない。#276）。それ以外（他人・制限中・非公開・削除済み・存在しない）は null で、
  * 呼び出し側は理由を区別せず `not_found` を返す（投稿の有無と状態を漏らさない）。
  */
 export async function issuePlayToken(
@@ -44,19 +48,21 @@ export async function issuePlayToken(
   postId: string,
 ): Promise<PlayToken | null> {
   const [row] = await deps.db
-    .select({ id: posts.id, gameHash: posts.gameHash })
+    .select({
+      gameHash: posts.gameHash,
+      // 投稿状態はビュー post_status で導出する（dm#A.4）
+      status: sql<string>`(select ps.status from post_status ps where ps.id = ${posts}.id)`,
+    })
     .from(posts)
-    .where(
-      and(
-        eq(posts.id, postId),
-        eq(posts.userId, userId),
-        // 投稿状態はビュー post_status で導出する（dm#A.4）
-        sql`(select status from post_status where id = ${posts.id}) = 'draft'`,
-      ),
-    );
+    .where(and(eq(posts.id, postId), eq(posts.userId, userId)));
   if (!row) return null;
+  if (row.status === "limited" || row.status === "public") {
+    return { status: row.status, token: null, exp: null, game_hash: row.gameHash };
+  }
+  if (row.status !== "draft") return null;
   const exp = Math.floor(deps.now().getTime() / 1000) + PLAY_TOKEN_TTL_SEC;
   return {
+    status: "draft",
     token: signPlayToken(deps.secret, postId, exp, row.gameHash),
     exp,
     game_hash: row.gameHash,

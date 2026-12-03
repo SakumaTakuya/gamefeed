@@ -1,14 +1,15 @@
-// 下書きの試遊ページ（mc#A.9、product#9 の 3、protocol#A.11）。
+// 試遊ページ（mc#A.9、product#9 の 3、protocol#A.11、run#A.12）。
 // 作者がログインして試遊トークンを取り、配信オリジンのゲームを iframe に入れて遊ぶ。
+// 公開後の自分の投稿も開ける（トークンなし。等速で遊び切ると作者の点が置き換わる。#267）。
 import { SPEEDS } from "@gamefeed/domain";
 import { useEffect, useMemo, useState } from "react";
 import { GameFrame } from "../game-frame.tsx";
-import { gameUrl } from "../game-url.ts";
 import { HOST_STAGE } from "../host-stage.ts";
 import { deviceId } from "../run/device-id.ts";
 import { signInWithGoogle } from "../sign-in.ts";
 import type { Halt } from "../single/player.ts";
 import { useSinglePlayer } from "../single/use-single-player.ts";
+import { type TrialAccess, trialAccess } from "./access.ts";
 import {
   type AuthorPlayState,
   authorPlayBody,
@@ -23,7 +24,7 @@ type Access =
   | { kind: "signed_out" }
   | { kind: "not_found" }
   | { kind: "failed"; message: string }
-  | { kind: "ok"; src: string; gameHash: string };
+  | ({ kind: "ok" } & TrialAccess);
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
@@ -45,10 +46,11 @@ async function loadAccess(postId: string): Promise<Access> {
       message: `サーバーの応答が ${res.status} ${body.error ?? ""}${detail} でした。`,
     };
   }
-  // トークンは内容（game_hash）を名指しする。配信はその内容だけを返す（se#A.5）ので、
-  // iframe が読み込む内容と、作者の点の記録に添える game_hash は同じになる
-  const { token, game_hash } = (await res.json()) as { token: string; game_hash: string };
-  return { kind: "ok", src: gameUrl(GAMES_ORIGIN, postId, token), gameHash: game_hash };
+  // 下書きのトークンは内容（game_hash）を名指しする。配信はその内容だけを返す（se#A.5）ので、
+  // iframe が読み込む内容と、作者の点の記録に添える game_hash は同じになる。公開後は内容が変わらない
+  const access = trialAccess(GAMES_ORIGIN, postId, await res.json().catch(() => null));
+  if (!access) return { kind: "failed", message: "サーバーの応答を読めませんでした。" };
+  return { kind: "ok", ...access };
 }
 
 export function DraftPage({ postId }: { postId: string }) {
@@ -65,16 +67,23 @@ export function DraftPage({ postId }: { postId: string }) {
   }, [postId]);
 
   if (access.kind === "ok") {
-    return <Player postId={postId} src={access.src} gameHash={access.gameHash} />;
+    return (
+      <Player
+        postId={postId}
+        src={access.src}
+        gameHash={access.gameHash}
+        published={access.published}
+      />
+    );
   }
   return (
     <main style={styles.page}>
-      <h1 style={styles.h1}>下書きの試遊</h1>
+      <h1 style={styles.h1}>試遊</h1>
       {access.kind === "loading" && <p>読み込んでいます…</p>}
       {access.kind === "signed_out" && <SignIn />}
       {access.kind === "not_found" && (
         <p>
-          この下書きは開けません。公開済みか、削除されたか、別のアカウントの下書きです。ログイン中のアカウントを確かめてください。
+          この下書きは開けません。削除されたか、非公開・制限中か、別のアカウントの投稿です。ログイン中のアカウントを確かめてください。
         </p>
       )}
       {access.kind === "failed" && <p style={styles.error}>{access.message}</p>}
@@ -86,7 +95,9 @@ function SignIn() {
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <p>下書きを遊べるのは作者だけです。投稿に使った Google アカウントでログインしてください。</p>
+      <p>
+        試遊ページを開けるのは作者だけです。投稿に使った Google アカウントでログインしてください。
+      </p>
       <button
         type="button"
         style={styles.button}
@@ -113,7 +124,17 @@ function device(): string {
   return cachedDevice;
 }
 
-function Player({ postId, src, gameHash }: { postId: string; src: string; gameHash: string }) {
+function Player({
+  postId,
+  src,
+  gameHash,
+  published,
+}: {
+  postId: string;
+  src: string;
+  gameHash: string;
+  published: boolean;
+}) {
   // iframe 1 枚の扱い（ready → init、2 回目の load で破棄、ready 待ちの時間切れ）はゲームページと同じ部品
   const { player, frameRef } = useSinglePlayer();
   const [copied, setCopied] = useState(false);
@@ -151,7 +172,8 @@ function Player({ postId, src, gameHash }: { postId: string; src: string; gameHa
       cancelled = true;
     };
   }, [played, postId]);
-  const authorText = played && authorPlay ? authorScoreText(authorPlay, played) : null;
+  const authorText =
+    played && authorPlay ? authorScoreText(authorPlay, played, { published }) : null;
   const problem = player.halted ? HALT_TEXT[player.halted] : player.problem;
   const dead = state.kind === "DESTROYED";
 

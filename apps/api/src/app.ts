@@ -236,7 +236,8 @@ export function createApp(input: AppInput): Hono {
     return c.json({ error: result.error }, status);
   });
 
-  // 下書きの試遊トークン（se#A.5）。作者本人の draft 以外は理由を区別せず not_found
+  // 試遊トークン（se#A.5）。作者本人の draft にはトークン、limited / public には状態だけ（#276）。
+  // それ以外は理由を区別せず not_found
   app.get("/api/posts/:id/play-token", async (c) => {
     c.header("cache-control", "no-store");
     const session = await auth.api.getSession({ headers: c.req.raw.headers });

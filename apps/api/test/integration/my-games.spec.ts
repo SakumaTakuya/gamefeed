@@ -210,7 +210,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
     });
     expect(byId.get(u.post_id)?.status).toBe("unpublished");
     expect(byId.get(x.post_id)?.status).toBe("removed");
-    // R-mc.A3-5: 試遊ページを開けるのは draft / limited / public だけ（se#A.5、#276）
+    // R-mc.A3-3: 試遊ページを開けるのは draft / limited / public だけ（se#A.5、#276）
     expect(byId.get(r.post_id)?.trial_url).toBeNull();
     expect(byId.get(u.post_id)?.trial_url).toBeNull();
     expect(byId.get(x.post_id)?.trial_url).toBeNull();
