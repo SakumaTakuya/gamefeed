@@ -63,6 +63,7 @@
 | 出力（1 件） | 意味 |
 | --- | --- |
 | `post_id`, `title`, `status`, `url` | `status` は投稿状態（`restricted` を含む 6 値） |
+| `trial_url` | 試遊ページの URL（`<app-origin>/draft/<post_id>`。A.9）。`draft` / `limited` / `public` のときだけ。他は `null`。`draft` では `url` と同じ。公開後は `url` がゲームページなので、作者が遊び直す入口はこちら（#276） |
 | `calibration` | `uncalibrated` / `calibrated` / `review` / `invalid` |
 | `plays`, `likes` | `post_stats.n` と、`likes` を `post_id` で数えた件数 |
 | `calibration_remaining` | 校正までの残りプレイ数（`uncalibrated` のとき）。分布が校正に要る件数に届くまでの残りで、5 − `n`（0 未満にはしない）。0 でも、検査に当たる分布（全部同じ点など。`scoring.md` A.7）の間は `uncalibrated` のまま |
@@ -102,7 +103,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 
 `list_my_games`:
 
-> 自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残り、作者の点（`author_score`。下書きで `null` なら、まだ公開できない）を返す。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。
+> 自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残り、作者の点（`author_score`。下書きで `null` なら、まだ公開できない）を返す。`trial_url` は試遊ページで、公開後も作者が開いて遊び直せる（速度を変えずに最後まで遊ぶと、作者の点が置き換わる）。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。
 
 `unpublish_game`:
 
@@ -191,7 +192,7 @@ KV（`security.md` A.5）は状態が変わらなかったときも書き直す�
 
 | URL | 誰が | 内容 |
 | --- | --- | --- |
-| `<app-origin>/draft/<post_id>` | 作者（ログイン要） | 試遊ページ。Host が `GET /api/posts/{id}/play-token` で試遊トークンを取り、`<games-origin>/p/<post_id>/?t=…` を iframe に入れる（`security.md` A.5）。デバッグ表示・「診断をコピー」・「公開」ボタン（`product.md` 9）。公開後（`limited` / `public`）の自分の投稿でも開け、そのときはトークンなしで読み込む（`run.md` A.12） |
+| `<app-origin>/draft/<post_id>` | 作者（ログイン要） | 試遊ページ。Host が `GET /api/posts/{id}/play-token` で試遊トークンを取り、`<games-origin>/p/<post_id>/?t=…` を iframe に入れる（`security.md` A.5）。デバッグ表示・「診断をコピー」・「公開」ボタン（`product.md` 9）。公開後（`limited` / `public`）の自分の投稿でも開け、そのときはトークンなしで読み込む（`run.md` A.12）。公開後かどうかは `play-token` の応答の `status` で分かる（`security.md` A.5）。作者でなければ「この下書きは開けません」 |
 | `<app-origin>/g/<post_id>` | 誰でも | ゲームページ（`run.md` A.14）。`limited` / `public` 以外は `not_found` |
 | `<app-origin>/me` | 作者 | 「作る」ページ。自分の投稿一覧（`list_my_games` と同じ内容）、接続プロンプト、再公開・非公開・下書きの削除 |
 
