@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { loadFonts, resetFontsForTest } from "../src/fonts.ts";
 import viteConfig from "../vite.config.ts";
 
 const require = createRequire(import.meta.url);
@@ -19,9 +20,33 @@ describe("R-hd.A2-2 書体をアプリのオリジンから配る（hd#A.2）", 
     expect(imports).toEqual(FONTS.map((f) => f.css));
   });
 
-  it("ラン画面と見本ページが fonts.css を読み込む", () => {
-    expect(here("../src/run/RunPage.tsx")).toContain('import "../fonts.css";');
-    expect(here("../src/dev/HostSamples.tsx")).toContain('import "../fonts.css";');
+  it("ラン画面と見本ページは、書体の CSS を最初の描画の CSS に入れず、後から読み込む", () => {
+    for (const file of ["../src/run/RunPage.tsx", "../src/dev/HostSamples.tsx"]) {
+      const src = here(file);
+      expect(src).toContain("loadFonts()");
+      expect(src).not.toContain('import "../fonts.css"');
+    }
+    expect(here("../src/fonts.ts")).toContain('import("./fonts.css")');
+  });
+
+  it("loadFonts は 1 回だけ読み込み、失敗しても投げない（端末の書体のまま進む）", async () => {
+    resetFontsForTest();
+    let calls = 0;
+    const failing = () => {
+      calls++;
+      return Promise.reject(new Error("offline"));
+    };
+    expect(() => loadFonts(failing)).not.toThrow();
+    loadFonts(failing);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+
+    resetFontsForTest();
+    expect(() =>
+      loadFonts(() => {
+        throw new Error("sync");
+      }),
+    ).not.toThrow();
   });
 
   it.each(FONTS)(

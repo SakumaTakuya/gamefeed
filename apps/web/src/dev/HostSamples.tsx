@@ -2,6 +2,7 @@
 // ドリルの絵（host-design.md）を直したら、ここをブラウザで開いて確かめる。
 import "../run/drill.css";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { loadFonts } from "../fonts.ts";
 import type { RunReport } from "../run/api.ts";
 import type { FlashView } from "../run/controller.ts";
 import {
@@ -16,6 +17,9 @@ import {
 import { reportView } from "../run/display.ts";
 import { flipFrame, type Paper } from "../run/drill.ts";
 import { Pages, paintFlip } from "../run/Pages.tsx";
+
+// 書体は後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る
+loadFonts();
 
 const flash = (over: Partial<FlashView>): FlashView => ({
   via: "guest",

@@ -3,6 +3,7 @@
 // Host の層の見た目はドリルの絵（host-design.md）。部品は `Drill.tsx`、見た目は `drill.css`。
 import "./drill.css";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { loadFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
 import { createRun, finishRun, putTurn, type RunPlan } from "./api.ts";
@@ -12,6 +13,9 @@ import { deviceId } from "./device-id.ts";
 import { lostLife, reportView } from "./display.ts";
 import { type Paper, paperOf } from "./drill.ts";
 import { Pages } from "./Pages.tsx";
+
+// 書体は後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る
+loadFonts();
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
