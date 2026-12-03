@@ -163,6 +163,7 @@ ID は `R-<章>.<節>-<連番>`。章・節は旧 `spec.md` に合わせて振�
 | R-hd.A5-1 | 問題のページに出る文字は、手番の番号・動詞・入力・周回だけ。新作かどうかで見た目が変わらない（hd#A.5, H4, run#B.6） | component | `is_new` が true と false の手番で、描画した DOM が同じ | `apps/web/test/run-drill-layers.spec.tsx` | green（component、#235） |
 | R-hd.A8-1 | 成績表は `finish` の凍結値だけを出し、run#A.11 の項目を足しも引きもしない。科目欄の印は R-hd.A6-1 と同じ 4 つで、skip は「—」。未校正の手番は偏差値の欄が「—」で、印は ○ か ✕（hd#A.8, H5。#254） | component | 凍結値の fixture から描画し、値の出どころを確かめる | `apps/web/test/run-drill-layers.spec.tsx`、`apps/web/test/run-display.spec.ts`、`apps/web/test/run-drill-layers.spec.tsx` | green（component、#235。未校正の手番は #260。比は出さない） |
 | R-hd.A7-3 | めくりを入れても、iframe 3 枚のランが実機で引っかからない（hd#A.7、未解決の「重さ」） | manual | iPhone と Android の実機で 1 ラン。めくりの間のコマ落ちを見る | `docs/manual-tests/run-tempo.md`（RT-14） | todo（#236: 手順は書いた。実施はオーナー） |
+| R-hd.A2-2 | 書体（Zen Maru Gothic 900、Klee One 600）をアプリのオリジンから配る。字の範囲ごとに分かれたファイルのうち、出た字のぶんだけを取りに行く。`font-display: swap` で、書体の CSS は最初の描画の CSS に入れず後から読み込む。読み込めなくても端末の書体でランが進む。書体を `data:` に埋め込まない（hd#A.2、se#A.6） | unit + manual | `@font-face` がすべて `swap`・同じオリジンの相対 URL・`unicode-range` 付き。`loadFonts` は 1 回だけ読み、失敗しても投げない。Vite が書体を埋め込まない。Chromium で se#A.6 の CSP を付けて表紙を開き、2 つの書体が読み込まれ CSP の違反が出ない（PR に結果）。実機の見え方はオーナー | `apps/web/test/fonts.spec.ts` | green（#237。実機は未） |
 
 ## scoring A.2 / A.5 / A.6 / A.7 / A.9 結果の受理・偏差値・校正（新規）
 

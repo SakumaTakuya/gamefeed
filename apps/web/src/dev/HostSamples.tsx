@@ -2,6 +2,7 @@
 // ドリルの絵（host-design.md）を直したら、ここをブラウザで開いて確かめる。
 import "../run/drill.css";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { loadFonts } from "../fonts.ts";
 import type { RunReport } from "../run/api.ts";
 import type { FlashView } from "../run/controller.ts";
 import {
@@ -268,6 +269,9 @@ function MissFlow() {
 }
 
 export function HostSamples() {
+  // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
+  // ほかのページ（試遊・ゲームページ）では読み込まない
+  useEffect(loadFonts, []);
   const outside = <Binding turn={null} lap={0} lives={null} />;
   const inRun = (turn: number, lap: number, lives: number) => (
     <Binding turn={turn} lap={lap} lives={lives} />

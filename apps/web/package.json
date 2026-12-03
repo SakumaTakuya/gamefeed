@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/klee-one": "5.3.1",
+    "@fontsource/zen-maru-gothic": "5.3.1",
     "@gamefeed/domain": "workspace:*",
     "@gamefeed/sdk": "workspace:*",
     "react": "19.3.0",
