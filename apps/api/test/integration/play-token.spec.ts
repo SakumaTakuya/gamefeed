@@ -128,6 +128,7 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
     const hash = row?.gameHash ?? "";
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(await res.json()).toEqual({
+      status: "draft",
       token: signPlayToken(SECRET, id, exp, hash),
       exp,
       game_hash: hash,
@@ -153,12 +154,45 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
     await expectNotFound(await get(id, other.cookie));
   });
 
-  it("R-se.A5-2: 公開済み・非公開にした投稿は、作者でも not_found", async () => {
+  it("R-se.A5-2: 公開済みの自分の投稿には、状態と game_hash だけを答える。トークンは出さない（#276）", async () => {
     const pub = await post(true);
-    await expectNotFound(await get(pub, me.cookie));
+    const res = await get(pub, me.cookie);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const [row] = await db.select().from(s.posts).where(eq(s.posts.id, pub));
+    expect(await res.json()).toEqual({
+      status: "public",
+      token: null,
+      exp: null,
+      game_hash: row?.gameHash,
+    });
+
+    await db.update(s.posts).set({ baseStatus: "limited" }).where(eq(s.posts.id, pub));
+    expect(await (await get(pub, me.cookie)).json()).toMatchObject({
+      status: "limited",
+      token: null,
+      exp: null,
+    });
+  });
+
+  it("R-se.A5-2: 他人の公開済みの投稿は not_found（公開されていても、作者でなければ答えない。#276）", async () => {
+    const pub = await post(true);
+    await expectNotFound(await get(pub, other.cookie));
+  });
+
+  it("R-se.A5-2: 非公開・制限中・削除済みの投稿は、作者でも not_found", async () => {
+    const pub = await post(true);
     const r = await unpublishGame(deps, me.id, { post_id: pub });
     expect(r.ok).toBe(true);
     await expectNotFound(await get(pub, me.cookie));
+
+    const restricted = await post(true, me.id, "r");
+    await db.update(s.posts).set({ indivRestricted: true }).where(eq(s.posts.id, restricted));
+    await expectNotFound(await get(restricted, me.cookie));
+
+    const removed = await post(true, me.id, "x");
+    await db.update(s.posts).set({ baseStatus: "removed" }).where(eq(s.posts.id, removed));
+    await expectNotFound(await get(removed, me.cookie));
   });
 
   it("存在しない ID・形式外の ID も同じ not_found", async () => {

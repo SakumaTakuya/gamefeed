@@ -124,6 +124,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
         title: "公開",
         status: "public",
         url: `${APP}/g/${live.post_id}`,
+        trial_url: `${APP}/draft/${live.post_id}`,
         calibration: "uncalibrated",
         plays: 0,
         likes: 0,
@@ -137,6 +138,7 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
         title: "下書き",
         status: "draft",
         url: `${APP}/draft/${draft.post_id}`,
+        trial_url: `${APP}/draft/${draft.post_id}`,
         calibration: "uncalibrated",
         plays: 0,
         likes: 0,
@@ -208,6 +210,13 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
     });
     expect(byId.get(u.post_id)?.status).toBe("unpublished");
     expect(byId.get(x.post_id)?.status).toBe("removed");
+    // R-mc.A3-5: 試遊ページを開けるのは draft / limited / public だけ（se#A.5、#276）
+    expect(byId.get(r.post_id)?.trial_url).toBeNull();
+    expect(byId.get(u.post_id)?.trial_url).toBeNull();
+    expect(byId.get(x.post_id)?.trial_url).toBeNull();
+    expect(byId.get(l.post_id)?.trial_url).toBe(`${APP}/draft/${l.post_id}`);
+    expect(byId.get(p.post_id)?.trial_url).toBe(`${APP}/draft/${p.post_id}`);
+    expect(byId.get(d.post_id)?.trial_url).toBe(`${APP}/draft/${d.post_id}`);
     expect(byId.get(l.post_id)?.status).toBe("limited");
     expect(byId.get(p.post_id)?.status).toBe("public");
     expect(byId.get(d.post_id)?.status).toBe("draft");
