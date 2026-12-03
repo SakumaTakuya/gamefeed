@@ -12,8 +12,6 @@ export const DURATION_MIN = 180;
 export const DURATION_MAX = 600;
 /** gf:verb の長さ（書記素クラスタ数）。gc#A.3 */
 export const VERB_MAX_CHARS = 8;
-/** gf:target の下限。gc#A.3 */
-export const TARGET_MIN = 1;
 /** 受理する入力種別。tilt は gc#A.3 により現在拒否 */
 export const ACCEPTED_INPUTS: readonly InputKind[] = ["tap", "hold", "swipe", "drag", "stick"];
 /** 使わない要素。gc#A.5 */
@@ -26,7 +24,6 @@ export type FindingCode =
   | "META_DURATION"
   | "META_VERB"
   | "META_INPUT"
-  | "META_TARGET"
   | "FORBIDDEN_API"
   | "FORBIDDEN_ELEMENT"
   | "EXTERNAL_REF"
@@ -74,7 +71,7 @@ export function staticCheck(html: string): StaticCheckResult {
   const duration = checkDuration(metas.get("gf:duration"), errors);
   const verb = checkVerb(metas.get("gf:verb"), errors);
   const input = checkInput(metas.get("gf:input"), errors);
-  const target = checkTarget(metas.get("gf:target"), errors);
+  // gf:target は廃止（#254、gc#B.14）。要求せず、書いてあっても読まない
   checkForbiddenIdentifiers(html, errors);
   checkForbiddenElements(html, errors);
   checkExternalRefs(html, errors);
@@ -87,13 +84,12 @@ export function staticCheck(html: string): StaticCheckResult {
     title === undefined ||
     duration === undefined ||
     verb === undefined ||
-    input === undefined ||
-    target === undefined
+    input === undefined
   ) {
     return { ok: false, errors, warnings };
   }
   const deterministic = metas.get("gf:deterministic")?.trim().toLowerCase() !== "false";
-  return { ok: true, meta: { title, verb, input, duration, target }, deterministic, warnings };
+  return { ok: true, meta: { title, verb, input, duration }, deterministic, warnings };
 }
 
 function checkSize(html: string, errors: Finding[]): void {
@@ -248,29 +244,6 @@ function checkInput(raw: string | undefined, errors: Finding[]): InputKind | und
     return undefined;
   }
   return hit;
-}
-
-const TARGET_FIX = `<head> に <meta name="gf:target" content="12"> のように、目標点を ${TARGET_MIN} 以上の整数で書いてください。`;
-
-function checkTarget(raw: string | undefined, errors: Finding[]): number | undefined {
-  if (raw === undefined) {
-    errors.push({
-      code: "META_TARGET",
-      message: "gf:target がありません。目標点の宣言が必要です。",
-      fix: TARGET_FIX,
-    });
-    return undefined;
-  }
-  const t = raw.trim();
-  if (!/^\d+$/.test(t) || !Number.isSafeInteger(Number(t)) || Number(t) < TARGET_MIN) {
-    errors.push({
-      code: "META_TARGET",
-      message: `gf:target の値「${raw}」は ${TARGET_MIN} 以上の整数ではありません。`,
-      fix: TARGET_FIX,
-    });
-    return undefined;
-  }
-  return Number(t);
 }
 
 /** 検査対象のコード片（script の中身と on* 属性の値）。行番号は HTML 全体での位置 */

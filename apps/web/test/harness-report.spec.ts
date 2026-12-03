@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { harnessReport, harnessSpeed } from "../src/harness/report.ts";
 import { routeOf } from "../src/route.ts";
 
-const meta: GameMeta = { title: "t", verb: "タップ！", input: "tap", duration: 180, target: 10 };
+const meta: GameMeta = { title: "t", verb: "タップ！", input: "tap", duration: 180 };
 const ended = (result: Extract<SessionState, { kind: "ENDED" }>["result"]): SessionState => ({
   kind: "ENDED",
   meta,

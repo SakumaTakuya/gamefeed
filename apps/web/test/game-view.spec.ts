@@ -12,7 +12,6 @@ const meta: GameMeta = {
   verb: "タップ！",
   input: "tap",
   duration: 180,
-  target: 10,
 };
 const session = { meta, sessionId: "s-1", mode: "play" } as const;
 const of = (

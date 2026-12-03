@@ -18,7 +18,7 @@ import {
 } from "../src/session.ts";
 import { checkPlayed, hostRealtimeOk, readTurnResult } from "../src/turn-result.ts";
 
-const meta: GameMeta = { title: "押せ", verb: "押せ！", input: "tap", duration: 300, target: 12 };
+const meta: GameMeta = { title: "押せ", verb: "押せ！", input: "tap", duration: 300 };
 const SID = "s1";
 const end = (frames: number, score = 1, sessionId = SID) =>
   ({ type: "end", sessionId, score, frames }) as const;

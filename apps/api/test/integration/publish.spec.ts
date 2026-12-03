@@ -196,7 +196,6 @@ dbSuite("publish_game（mc#A.6 / A.7 / A.10）", () => {
       verb: "タップ！",
       input: "tap",
       duration_frames: 300,
-      target: 12,
       deterministic: true,
       warnings: [],
     });

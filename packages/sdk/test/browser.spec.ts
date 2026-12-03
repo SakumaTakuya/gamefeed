@@ -26,9 +26,22 @@ describe("installGuest", () => {
         verb: "タップ！",
         input: "tap",
         duration: 300,
-        target: 12,
       },
     ]);
+  });
+
+  it("gf:target は読まない。書いてあっても ready に載せない（#254 で廃止。pr#A.3）", () => {
+    const f = install({
+      metas: {
+        "gf:verb": "タップ！",
+        "gf:input": "tap",
+        "gf:duration": "300",
+        "gf:target": "12",
+      },
+    });
+    f.loaded();
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).not.toHaveProperty("target");
   });
 
   it("読み終えた後に入っても ready を送る", () => {
