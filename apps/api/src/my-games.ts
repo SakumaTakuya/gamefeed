@@ -27,6 +27,8 @@ export interface MyGame {
   title: string;
   status: PostStatus;
   url: string;
+  /** 試遊ページ（mc#A.9）。開けるのは `draft` / `limited` / `public` だけで、他は null（se#A.5、#276） */
+  trial_url: string | null;
   calibration: "uncalibrated" | "calibrated" | "review" | "invalid";
   plays: number;
   likes: number;
@@ -107,6 +109,10 @@ export async function listMyGames(
         title: r.title,
         status: st,
         url: `${deps.appOrigin}/${st === "draft" ? "draft" : "g"}/${r.id}`,
+        trial_url:
+          st === "draft" || st === "limited" || st === "public"
+            ? `${deps.appOrigin}/draft/${r.id}`
+            : null,
         calibration: r.calibration,
         plays,
         likes: likeCount.get(r.id) ?? 0,

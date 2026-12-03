@@ -148,6 +148,27 @@ describe("R-run.A12-1 authorScoreText（試遊ページの文面）", () => {
     ).toEqual({ main: "作者の点 12", hint: "0 点は記録になりません" });
   });
 
+  it("公開後の投稿では、公開の案内を出さない（run#A.12、#276）", () => {
+    const pub = { published: true };
+    expect(authorScoreText({ kind: "recorded", authorScore: 12 }, session(), pub)).toEqual({
+      main: "作者の点 12",
+      hint: "この結果を記録しました。これから始まるランの基準になります",
+    });
+    expect(
+      authorScoreText({ kind: "recorded", authorScore: null }, session({ speed: 1.5 }), pub),
+    ).toEqual({
+      main: "作者の点はまだ記録がありません",
+      hint: "等速（×1）の結果だけが作者の点になります",
+    });
+    expect(
+      authorScoreText(
+        { kind: "recorded", authorScore: null },
+        session({ result: { via: "guest", score: 0, frames: 300, scoreable: true } }),
+        pub,
+      ),
+    ).toEqual({ main: "作者の点はまだ記録がありません", hint: "0 点は記録になりません" });
+  });
+
   it("stale と失敗", () => {
     expect(authorScoreText({ kind: "stale" }, session())).toEqual({
       main: "内容が新しくなりました",

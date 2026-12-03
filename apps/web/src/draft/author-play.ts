@@ -90,7 +90,10 @@ export type AuthorPlayState = { kind: "sending" } | AuthorPlayReply;
 export function authorScoreText(
   state: AuthorPlayState,
   played: PlayedSession,
+  opts: { published?: boolean } = {},
 ): { main: string; hint: string | null } {
+  // 公開後の自分の投稿では、公開の案内を出さない（run#A.12、#276）
+  const draft = !opts.published;
   if (state.kind === "sending") return { main: "作者の点を確かめています…", hint: null };
   if (state.kind === "stale") {
     return {
@@ -107,18 +110,25 @@ export function authorScoreText(
   if (played.speed !== 1) {
     return {
       main,
-      hint: has
-        ? "等速（×1）の結果だけが作者の点になります"
-        : "等速（×1）の結果だけが作者の点になります。等速で最後まで遊ぶと公開できるようになります",
+      hint:
+        has || !draft
+          ? "等速（×1）の結果だけが作者の点になります"
+          : "等速（×1）の結果だけが作者の点になります。等速で最後まで遊ぶと公開できるようになります",
     };
   }
   if (score < 1) {
     return {
       main,
-      hint: has
-        ? "0 点は記録になりません"
-        : "0 点は記録になりません。等速で 1 点以上を出すと記録され、公開できるようになります",
+      hint:
+        has || !draft
+          ? "0 点は記録になりません"
+          : "0 点は記録になりません。等速で 1 点以上を出すと記録され、公開できるようになります",
     };
   }
-  return { main, hint: "この結果を記録しました。公開できます" };
+  return {
+    main,
+    hint: draft
+      ? "この結果を記録しました。公開できます"
+      : "この結果を記録しました。これから始まるランの基準になります",
+  };
 }

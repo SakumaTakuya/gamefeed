@@ -27,7 +27,7 @@ export const PUBLISH_GAME_DESCRIPTION = [
 ].join("\n");
 
 export const LIST_MY_GAMES_DESCRIPTION =
-  "自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残り、作者の点（`author_score`。下書きで `null` なら、まだ公開できない）を返す。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。";
+  "自分の投稿の一覧。状態（下書き・公開・制限中など）、プレイ数、いいね、校正までの残り、作者の点（`author_score`。下書きで `null` なら、まだ公開できない）を返す。`trial_url` は試遊ページで、公開後も作者が開いて遊び直せる（速度を変えずに最後まで遊ぶと、作者の点が置き換わる）。「ランに入りました」は `calibration: calibrated` で分かる。制限中なら理由（通報カテゴリ）が付く。";
 
 export const UNPUBLISH_GAME_DESCRIPTION =
   "公開した投稿を非公開にする。取り消せる（作者がサイトで再公開できる）。削除ではない。";

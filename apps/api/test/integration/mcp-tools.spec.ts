@@ -118,6 +118,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
     ]);
     const descriptions = new Map(tools.map((t) => [t.name, t.description]));
     expect(descriptions.get("list_my_games")).toMatch(/^自分の投稿の一覧。/);
+    expect(descriptions.get("list_my_games")).toMatch(/`trial_url` は試遊ページで、公開後も/);
     expect(descriptions.get("unpublish_game")).toMatch(/^公開した投稿を非公開にする。取り消せる/);
 
     const { resources } = await client.listResources();
@@ -168,6 +169,7 @@ dbSuite("MCP ツール（mc#A.3 / A.10）", () => {
           title: "まるタップ",
           status: "limited",
           url: `${APP}/g/${id}`,
+          trial_url: `${APP}/draft/${id}`,
           calibration: "uncalibrated",
           plays: 0,
           likes: 0,
