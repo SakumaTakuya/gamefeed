@@ -41,12 +41,13 @@ export interface PlayToken {
  * 作者本人の `draft` にトークンを発行する。作者本人の `limited` / `public` には、状態と内容のハッシュだけを答える
  * （トークンは出さない。#276）。それ以外（他人・制限中・非公開・削除済み・存在しない）は null で、
  * 呼び出し側は理由を区別せず `not_found` を返す（投稿の有無と状態を漏らさない）。
+ * 署名鍵が無い構成では、作者本人の `draft` にだけ `not_configured` を返す。
  */
 export async function issuePlayToken(
-  deps: { db: Db; now: () => Date; secret: string },
+  deps: { db: Db; now: () => Date; secret: string | undefined },
   userId: string,
   postId: string,
-): Promise<PlayToken | null> {
+): Promise<PlayToken | "not_configured" | null> {
   const [row] = await deps.db
     .select({
       gameHash: posts.gameHash,
@@ -60,6 +61,8 @@ export async function issuePlayToken(
     return { status: row.status, token: null, exp: null, game_hash: row.gameHash };
   }
   if (row.status !== "draft") return null;
+  // 署名鍵が要るのは下書きのトークンだけ。公開後の応答は鍵が無くても返す
+  if (!deps.secret) return "not_configured";
   const exp = Math.floor(deps.now().getTime() / 1000) + PLAY_TOKEN_TTL_SEC;
   return {
     status: "draft",

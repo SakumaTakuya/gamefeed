@@ -233,6 +233,16 @@ dbSuite("GET /api/posts/{id}/play-token（se#A.5）", () => {
       error: "not_configured",
       missing: ["GAMES_SIGNING_SECRET"],
     });
+    // 公開後はトークンを出さないので、署名鍵が無くても答える（#267）。作者でなければ not_found のまま
+    const pub = await post(true, me.id, "p");
+    const published = await bare.request(`/api/posts/${pub}/play-token`, {
+      headers: { cookie: me.cookie },
+    });
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ status: "public", token: null, exp: null });
+    await expectNotFound(
+      await bare.request(`/api/posts/${pub}/play-token`, { headers: { cookie: other.cookie } }),
+    );
   });
 
   it("GET 以外は受けない", async () => {

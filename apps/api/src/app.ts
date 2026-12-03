@@ -242,14 +242,14 @@ export function createApp(input: AppInput): Hono {
     c.header("cache-control", "no-store");
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthorized" }, 401);
-    if (!gamesSigningSecret) {
-      return c.json({ error: "not_configured", missing: ["GAMES_SIGNING_SECRET"] }, 503);
-    }
     const token = await issuePlayToken(
       { db: publish.db, now: publish.now, secret: gamesSigningSecret },
       session.user.id,
       c.req.param("id"),
     );
+    if (token === "not_configured") {
+      return c.json({ error: "not_configured", missing: ["GAMES_SIGNING_SECRET"] }, 503);
+    }
     return token ? c.json(token) : c.json({ error: "not_found" }, 404);
   });
 
