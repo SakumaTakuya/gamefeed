@@ -64,6 +64,9 @@ Postgres を正とし、Redis は派生値のキャッシュ、R2 は不変フ�
 
 匿名の初回アクセスで `device_id` から upsert する。ログイン時に `user_id` を埋める。以後、その端末の過去のセッション・いいね・通報は同じ主体として扱われる。
 
+- `device_id` はリクエストヘッダ `X-Device-Id` で受ける。22〜64 文字の `[A-Za-z0-9_-]`。主体が要る操作（ラン、いいね、通報）はすべてこのヘッダで受け、無い・形式外は 400 `invalid_device`（#161 の 1。却下した案: 本文に入れる。操作ごとに本文の形が違い、GET には本文が無い。Cookie。`HttpOnly` にすると Host が読めず、試遊ページと共有できない）
+- `user_id` を埋めるのは、ランの作成・結果の送信（`PUT /runs/{id}/turns/{t}`）・作者の点の記録・いいね・通報のリクエストにログインの Cookie があり、その利用者に `users` 行があり、`actors.user_id` が NULL のとき。入っている値は変えない（I17）。`users` 行のない利用者（遊ぶだけの人）では埋めない。`finish` はログインを見ない（主体を確かめるだけ。ランの間にログインした端末は、次にこれらの操作をしたときに埋まる）（#161 の 2。却下した案: ログインのコールバックで埋める。コールバックは API のオリジンへのリダイレクトで、`localStorage` の `device_id` が届かない）
+
 ### themes（デイリーのお題）
 
 | 列 | 型 | 制約 |
@@ -147,7 +150,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `via` | `session_via` null | `submitted` のとき非 NULL |
 | `score` | int null | 0 ≤ score ≤ 2³¹−1。`via = guest` のときだけ非 NULL |
 | `frames` | int null | 0 ≤ frames ≤ `time_limit`。`via = guest` のときだけ非 NULL |
-| `log_key` | text null | `replays/{session_id}.json.gz`。`via = guest` のときだけ |
+| `log_key` | text null | `replays/{session_id}.json.gz`。`via = guest` のときだけ。本文は `{seed, speed, inputs}` の JSON を gzip したもの（`seed` は手番の seed）。記録に足すトランザクションの確定の後に R2 へ置き、置けたときだけ入れる。R2 が未設定・失敗でも記録は取り消さない（NULL のまま。#161 の 16。却下した案: 置けなければ受理しない。遊ぶ側に落ち度がない。受理のトランザクションの中で置く。同じゲームの受理を R2 の応答待ちの間ずっと直列にする） |
 | `verdict` | `verdict` | default `provisional` |
 | `deviation` | numeric(4,1) null | 受理時の偏差値（`scoring.md` A.5）。校正前は NULL |
 | `issued_at` | timestamptz | ランの手番は記録に足した時刻 |

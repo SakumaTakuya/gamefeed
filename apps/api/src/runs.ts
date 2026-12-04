@@ -4,7 +4,7 @@
  * 計画（山札、位置ごとの `is_new`・`miss_below`・内容、ランの seed）を凍結して `runs` に 1 行入れる。
  * 手番（`sessions`）はここでは作らない。
  * 山札の組み方は `@gamefeed/domain` の `buildEndlessDeck`、閾値は `missBelow`。ここは DB から集めて写すだけ。
- * エラーの形と「引いた」の定義は文書に無く、#161 の A・B の案で実装している。`from_run` は run#A.3（#175）。
+ * エラーの形は run#A.3、「引いた」の定義は run#A.2（#161 の A・B）。`from_run` は run#A.3（#175）。
  */
 
 import {
