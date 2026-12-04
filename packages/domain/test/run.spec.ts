@@ -238,7 +238,7 @@ class Sim {
 
 describe("定数（run#A.5〜A.7、A.9）", () => {
   it("文書の値", () => {
-    expect(FLASH_MS).toBe(500);
+    expect(FLASH_MS).toBe(1000);
     expect(INTERLUDE_MS).toBe(1000);
     expect(FIRST_LOAD_WAIT_MS).toBe(10_000);
     expect(RESULT_RETRY_MIN_MS).toBe(1000);
