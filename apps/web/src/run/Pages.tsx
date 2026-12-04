@@ -16,6 +16,9 @@ interface Leaving {
   node: ReactNode;
 }
 
+/** 前のランの最後の紙（「もう一回」）。次のランの最初の紙の上に置いて、めくる組み合わせならめくる */
+export type PreviousPaper = Leaving;
+
 const reducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -57,11 +60,16 @@ export function Pages(props: {
    * 要素は動かさない（別の親に移すと読み込み直しになる。hd#A.7）
    */
   frames: () => HTMLElement[];
+  /** このランの前に出ていた紙。最初の描画でだけ見る（hd#A.7 の成績表 → 表紙） */
+  initial?: PreviousPaper | undefined;
   children: ReactNode;
 }) {
   const { paper, children } = props;
   const [shown, setShown] = useState<Paper>(paper);
-  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const [leaving, setLeaving] = useState<Leaving | null>(() => {
+    const before = props.initial;
+    return before && turnsPage(before.paper, paper) ? before : null;
+  });
   /** 直前に描いた紙の中身。紙が替わった描画で、めくられる紙として残す */
   const last = useRef<ReactNode>(children);
   const leaf = useRef<HTMLDivElement | null>(null);
