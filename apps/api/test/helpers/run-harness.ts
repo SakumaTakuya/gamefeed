@@ -67,11 +67,24 @@ export interface Report {
     speed: number;
   }[];
 }
+/** 既定の内容（h-1）の `meta` */
+const BASE_META: Record<string, unknown> = {
+  title: "押せ！",
+  verb: "押せ！",
+  input: "tap",
+  duration_frames: DURATION_FRAMES,
+  target: TARGET,
+  deterministic: true,
+  warnings: [],
+};
+
 export interface PostOpts {
   id?: string;
   calibration?: "uncalibrated" | "calibrated";
   status?: "public" | "limited";
   userId?: string;
+  /** 内容の `meta` を既定から変える。別の内容（別のハッシュ）として置く（内容の行は不変。I19） */
+  meta?: (meta: Record<string, unknown>) => Record<string, unknown>;
 }
 
 interface TestHelpers {
@@ -125,10 +138,20 @@ export function useRunHarness(url: string) {
     async seedPost(o: PostOpts = {}): Promise<string> {
       const id = o.id ?? "post-1";
       const calibration = o.calibration ?? "calibrated";
+      let gameHash = "h-1";
+      if (o.meta) {
+        gameHash = `h-${id}`;
+        await h.db.insert(s.games).values({
+          hash: gameHash,
+          size: 1024,
+          r2Key: `games/${gameHash}.html`,
+          meta: o.meta({ ...BASE_META }),
+        });
+      }
       await h.db.insert(s.posts).values({
         id,
         userId: o.userId ?? "author",
-        gameHash: "h-1",
+        gameHash,
         title: id,
         prompt: "",
         treeId: id,
@@ -277,15 +300,7 @@ export function useRunHarness(url: string) {
       hash: "h-1",
       size: 1024,
       r2Key: "games/h-1.html",
-      meta: {
-        title: "押せ！",
-        verb: "押せ！",
-        input: "tap",
-        duration_frames: DURATION_FRAMES,
-        target: TARGET,
-        deterministic: true,
-        warnings: [],
-      },
+      meta: BASE_META,
     });
   });
 

@@ -575,8 +575,10 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
     });
 
     it("R-sc.A2-2 宣言の無い内容（gf:target の廃止の後）でも、作者の点があれば比が出る", async () => {
-      await h.seedPost({ calibration: "uncalibrated" });
-      await h.db.execute(sql`update games set meta = meta - 'target'`);
+      await h.seedPost({
+        calibration: "uncalibrated",
+        meta: ({ target: _target, ...rest }) => rest,
+      });
       await h.db.execute(
         sql`update posts set author_score = 20, author_played_at = now() where id = 'post-1'`,
       );
@@ -637,8 +639,10 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
     });
 
     it("R-sc.A2-1 目標点が int の範囲を超える内容でも、結果を足せて成績表を返せる", async () => {
-      await h.seedPost({ calibration: "uncalibrated" });
-      await h.db.execute(sql`update games set meta = jsonb_set(meta, '{target}', '5000000000')`);
+      await h.seedPost({
+        calibration: "uncalibrated",
+        meta: (m) => ({ ...m, target: 5_000_000_000 }),
+      });
       const run = await h.createRun();
       expect(run.deck[0]?.miss_below).toBe(2 ** 31 - 1);
       const r = await h.settle(run.run_id, 0, guest({ score: 10 }));
