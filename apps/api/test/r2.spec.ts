@@ -75,6 +75,29 @@ describe("createR2Storage（mc#A.8）", () => {
     return { calls, fetchImpl };
   }
 
+  it("deleteReplay は DELETE を署名して送る。もう無い（404）のは成功、ほかの失敗は投げる（I11、#96）", async () => {
+    const { calls, fetchImpl } = capture(204);
+    const storage = createR2Storage(cfg, { fetch: fetchImpl, now });
+    await storage.deleteReplay("replays/01S.json.gz");
+    expect(calls[0]?.url).toBe(
+      "https://acct123.r2.cloudflarestorage.com/gamefeed-games/replays/01S.json.gz",
+    );
+    expect(calls[0]?.init.method).toBe("DELETE");
+    const h = new Headers(calls[0]?.init.headers);
+    expect(h.get("authorization")).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=AKID\/20261111\/auto\/s3\//,
+    );
+    expect(h.get("x-amz-content-sha256")).toBe(sha256Hex(""));
+
+    await createR2Storage(cfg, { fetch: capture(404).fetchImpl, now }).deleteReplay("replays/x");
+    await expect(
+      createR2Storage(cfg, { fetch: capture(403).fetchImpl, now }).deleteReplay("replays/x"),
+    ).rejects.toThrow(/403/);
+    // replays/ の外は消さない（ゲームの HTML やサムネを巻き込まない）
+    await expect(storage.deleteReplay("games/abc.html")).rejects.toThrow(/replays\//);
+    expect(calls).toHaveLength(1);
+  });
+
   it("putReplay は gzip 済みのバイト列を application/gzip で送り、バイト列のハッシュで署名する（dm#A.6）", async () => {
     const { calls, fetchImpl } = capture();
     const storage = createR2Storage(cfg, { fetch: fetchImpl, now });
