@@ -91,10 +91,12 @@ Referrer-Policy: no-referrer
 | `worker-src 'none'` | Web Worker と Service Worker の両方を禁じる |
 | CORP `cross-origin` | 不透明オリジンはどのサイトとも same-site にならないので、`same-site` だと自分のアセットを `<img>` で読めない。配信するのは公開済みの静的ファイルだけなので、他サイトから読まれても害がない（B.3） |
 | リダイレクトなし | CSP のパス照合はリダイレクト後に効かない。末尾スラッシュなし等は 404。`GET` / `HEAD` 以外は 405 |
-| `Cache-Control` | `draft`: `no-store`。`limited` / `public`: `public, max-age=60`（A.5 の KV の遅延に合わせる）。`/lib/`: `public, max-age=31536000, immutable` |
+| `Cache-Control` | 404 / 405: `no-store`（非公開 → 公開の切り替えが 404 のキャッシュで遅れないように。却下した案: `public, max-age=60`。公開直後に 404 が 60 秒残る。#103）。`draft`: `no-store`。`limited` / `public`: `public, max-age=60`（A.5 の KV の遅延に合わせる）。`/lib/`: `public, max-age=31536000, immutable` |
 | `Content-Type` | HTML は `text/html; charset=utf-8`。拡張子からの推定だけで、`nosniff` を付ける |
 
 `/lib/` 配下には `Cross-Origin-Resource-Policy: cross-origin`、`X-Content-Type-Options: nosniff`、`Cache-Control`（上記）だけを付け、CSP は付けない（スクリプトとして読まれる。トップレベルで開かれても実行されない）。
+
+投稿 ID を含まないパス（`/`、`/favicon.ico`、形式外の `/p/...`）の 404 / 405 は、`<post_id>` を埋められないので、CSP を `sandbox; default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` にする。CORP / `nosniff` / `Referrer-Policy` は上と同じ（#103。却下した案: 投稿用の CSP を空の ID で出す。配信オリジンのパスなしのソースが入り、全投稿に一致する）。
 
 ## A.5 配信可否と下書きの試遊
 
@@ -113,7 +115,7 @@ Referrer-Policy: no-referrer
 | 項目 | 規則 |
 | --- | --- |
 | 発行 | Host（ログイン済みの作者）が `GET /api/posts/{id}/play-token` を呼ぶ。作者本人で投稿が `draft` / `limited` / `public` のときだけ答える。他（他人・`restricted` / `unpublished` / `removed`・存在しない）は `not_found` で、理由を区別しない。応答は `{status, token, exp, game_hash}`。`status` は投稿状態。`game_hash` はそのときの `posts.game_hash` で、試遊の結果に添えて送る（`scoring.md` A.12。#254）。トークンを発行するのは `draft` のときだけで、`limited` / `public` では `token` と `exp` が `null`（下。#276） |
-| 形 | `base64url(post_id + "." + exp + "." + game_hash) + "." + base64url(HMAC-SHA256(secret, post_id + "." + exp + "." + game_hash))`。`exp` は発行から `PLAY_TOKEN_TTL = 10 分`（暫定）。`game_hash` は発行時の `posts.game_hash`（#254。B.5） |
+| 形 | `base64url(post_id + "." + exp + "." + game_hash) + "." + base64url(HMAC-SHA256(secret, post_id + "." + exp + "." + game_hash))`。`exp` は Unix 秒（10 進の整数）で、発行から `PLAY_TOKEN_TTL = 10 分`（暫定）。`game_hash` は発行時の `posts.game_hash`（#254。B.5） |
 | 検証 | Worker が `GAMES_SIGNING_SECRET`（API と共有する秘密）で検証し、`post_id` が URL と一致し、`exp` が未来で、`game_hash` が KV の `hash` と同じなら配信する。どれかが外れたら 404（文言は同じ）。内容を置き換えた直後は、KV に新しい内容が届くまで（最大 60 秒）新しいトークンでは配信されず、古いトークンでは届いた後に配信されなくなる。古い内容が新しいトークンで配信されることはない。トークンは `?t=` に載せる。`referrerpolicy=no-referrer` なので Guest 内からも外に漏れない |
 | 使い回し | 期限内で内容が同じ間は何度でも使える（試遊で何度もリロードする）。期限が切れるか、読み込めなければ Host が取り直す |
 
