@@ -247,6 +247,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | I17 | `actors.device_id` は一意。1 ユーザーに複数の `actors` があってよいが、1 つの `actors` は 1 ユーザーにしか結びつかない（`user_id` は一度埋まったら変えない） | unique、トリガー | B.3 |
 | I15 | `post_stats` は `scoring.md` A.4 の条件を満たす結果だけを含む: ランの手番、`speed = 1.0`、verdict が `provisional` / `accepted`、`frames ≥ 0.9 × time_limit`、1 主体 5 件。verdict の変更と窓からの押し出しで外す | `post_stats` 更新の条件（受理と verdict 変更の両トランザクション）、日次の再計算との突き合わせ | `scoring.md` A.3, A.4 |
 | I16 | 同じ `actor_id`・お題・日付で `recorded = true` のランは 1 本 | 部分一意索引 | `run.md` A.2 |
+| I19 | `games` の `hash` / `size` / `r2_key` / `meta` / `created_at` は挿入後に変わらない。変えられるのは `stored_at` だけで、NULL から非 NULL へ 1 回。行は消せる（参照が無くなった内容の掃除）。計画の `time_limit`（`run.md` A.3）、目標点、リプレイがこれに頼る。静的検査を直して結果が変わる内容の扱いは別に決める（#180。却下した案: `runs` に `time_limits` を足して凍結する。目標点とリプレイの前提が別に残る） | トリガー | `run.md` A.3 |
 | I18 | `base_status` が `draft` から `limited` / `public` に変わるとき、`author_score` は非 NULL。`posts.game_hash` が変わる更新は `author_score` と `author_played_at` を NULL にする。`author_score` は 1 以上 | 公開の操作の検査、トリガー、CHECK | `product.md` 5.3、9。`scoring.md` A.12 |
 
 ## A.6 Redis と R2
