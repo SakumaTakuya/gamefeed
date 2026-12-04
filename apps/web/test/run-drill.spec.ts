@@ -148,7 +148,7 @@ describe("R-hd.A7-2 どの紙が出ているか、いつめくるか（hd#A.7 �
       papers.filter((to) => turnsPage(from, to)).map((to) => `${from} → ${to}`),
     );
     expect(turned.sort()).toEqual(
-      ["cover → question", "grading → question", "end → report", "report → question"].sort(),
+      ["cover → question", "grading → question", "end → report", "report → cover"].sort(),
     );
   });
 

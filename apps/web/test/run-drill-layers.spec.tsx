@@ -314,6 +314,39 @@ describe("R-hd.A7-2 紙の重なり（Pages。hd#A.7）", () => {
     expect(game).toBe("");
   });
 
+  it("前のランの成績表を受け取って始まると、表紙の上にめくられる紙として置く（「もう一回」。#243）", () => {
+    const page = renderToStaticMarkup(
+      <Pages
+        paper="cover"
+        frames={() => []}
+        initial={{ paper: "report", node: <p>前のランの成績表</p> }}
+      >
+        <Cover onStart={null} waiting="読み込んでいます…" />
+      </Pages>,
+    );
+    expect(count(page, "dr-leaf")).toBe(1);
+    expect(page).toContain("前のランの成績表");
+    expect(page).toContain("dr-flip-back");
+    // めくられる紙は操作できない
+    expect(page).toMatch(/dr-leaf"[^>]*inert/);
+    // 下に表紙がある
+    expect(page).toContain("読み込んでいます…");
+  });
+
+  it("前の紙が通信エラーの知らせなら、めくらずに表紙を出す", () => {
+    const page = renderToStaticMarkup(
+      <Pages
+        paper="cover"
+        frames={() => []}
+        initial={{ paper: "notice", node: <p>通信エラー</p> }}
+      >
+        <Cover onStart={null} waiting="読み込んでいます…" />
+      </Pages>,
+    );
+    expect(page).not.toContain("dr-leaf");
+    expect(page).not.toContain("通信エラー");
+  });
+
   it("紙が替わっていない間は、めくられる紙も裏も影も置かない", () => {
     const page = renderToStaticMarkup(
       <Pages paper="grading" frames={() => []}>
