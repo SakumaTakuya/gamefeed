@@ -73,7 +73,7 @@
 | 山札の位置と周回 | 手番 0 は位置 0、周回 0。以後、手番ごとに山札の次の位置へ進み、末尾を越えて先頭に戻るたびに周回が 1 増える。それより前の手番で skip（満了・`error`・読み込みの skip）になった位置は飛ばす（A.6）。Host は自分が遊んだ手番から、サーバは記録から求める。記録は Host が遊んだ列の先頭部分なので（F10）、同じ値になる |
 | `speed` | 周回から（A.8） |
 | `is_new`、`miss_below`、`time_limit` | 計画の、その位置の値。ラン中に分布や校正状態が動いても変わらない。Host は `init.time_limit` に計画の値を入れ、Guest の `ready.duration` は使わない |
-| `seed` | ランの seed `S` と `t` から。`x = (S + t × 0x9E3779B9) mod 2³²` を mulberry32 の 1 回ぶんの混合に通した 32 bit 符号なし整数（暫定。`GF.rng` と同じ混合） |
+| `seed` | ランの seed `S` と `t` から。`x = (S + t × 0x9E3779B9) mod 2³²` を mulberry32 の 1 回ぶんの混合に通した 32 bit 符号なし整数（`GF.rng` と同じ混合。`game-contract.md` A.4 と同じく、式は変えない。#106） |
 
 `PUT /runs/{id}/turns/{t}` の応答。`settled` は記録の長さ（次に足す手番の番号）。
 
