@@ -72,7 +72,7 @@
 - 主体は `X-Device-Id`（`data-model.md` A.3）。無い・形式外は 400 `invalid_device`
 - 応答はどれも `Cache-Control: no-store`
 - `PUT` と `finish` を呼べるのは、ランを作った主体だけ。ランが無いときも、ほかの主体のランのときも 404 `run_not_found`（区別しない）
-- `POST /runs` は 201。本文が JSON でない・`mode` が不正・`from_run` が文字列でないときは 400 `invalid_request`。`from_run` のランが無い・エンドレスでないときは 404 `run_not_found`
+- `POST /runs` は 201。本文が JSON でない・`mode` が不正・`from_run` が文字列でない（空、64 文字を超えるものも）ときは 400 `invalid_request`。`from_run` の省略と `null` は「指定なし」で、新しい山札を作る。`from_run` のランが無い・エンドレスでないときは 404 `run_not_found`
 - `finish` は本文を読まない。200 で成績表 `{run_id, mode, ended, reached, avg_deviation, symbols, turns: [{turn, post_id, kind, deviation, ratio, is_new, speed}]}` を返す（値の定義は `scoring.md` A.9）。`turns` は記録にある全手番で、`kind` は `ok` / `miss` / `skip`（満了・`error`・読み込みの skip はどれも `skip`）
 
 手番 `t` の値は計画から決まる。`packages/domain` の 1 つの関数を Host とサーバが使い、Host の申告は使わない。
