@@ -1188,6 +1188,57 @@ dbSuite("data-model.md データモデル", () => {
     });
   });
 
+  describe("R-dm.A5-19 I19: games の行は挿入後に変わらない。stored_at だけ NULL から 1 回（トリガー）", () => {
+    it("hash / size / r2_key / meta / created_at の更新は拒否", async () => {
+      await rolledBack(async (tx) => {
+        await seedGame(tx);
+        for (const set of [
+          sql`hash = 'h-9'`,
+          sql`size = 2048`,
+          sql`r2_key = 'games/other.html'`,
+          sql`meta = meta || '{"duration_frames": 600}'::jsonb`,
+          sql`meta = meta - 'target'`,
+          sql`created_at = created_at + interval '1 day'`,
+        ]) {
+          await rejects(
+            tx,
+            (t) => t.execute(sql`update games set ${set} where hash = 'h-1'`),
+            /I19/,
+          );
+        }
+        // 同じ値での更新は通る
+        await tx.execute(sql`update games set meta = meta, size = size where hash = 'h-1'`);
+      });
+    });
+
+    it("stored_at は NULL から 1 回だけ入る。入った後は変えられず、NULL にも戻せない", async () => {
+      await rolledBack(async (tx) => {
+        await seedGame(tx);
+        await tx.execute(sql`update games set stored_at = now() where hash = 'h-1'`);
+        await rejects(
+          tx,
+          (t) =>
+            t.execute(
+              sql`update games set stored_at = now() + interval '1 hour' where hash = 'h-1'`,
+            ),
+          /I19/,
+        );
+        await rejects(
+          tx,
+          (t) => t.execute(sql`update games set stored_at = null where hash = 'h-1'`),
+          /I19/,
+        );
+      });
+    });
+
+    it("行は消せる（参照が無い内容）", async () => {
+      await rolledBack(async (tx) => {
+        await seedGame(tx);
+        await tx.execute(sql`delete from games where hash = 'h-1'`);
+      });
+    });
+  });
+
   describe("R-dm.A5-17 I17: actors.user_id は一度埋まったら変えられない（トリガー）", () => {
     it("NULL → 値は通り、値 → 別の値、値 → NULL は拒否", async () => {
       await rolledBack(async (tx) => {
