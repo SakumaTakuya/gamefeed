@@ -23,7 +23,7 @@ import type { Speed } from "./session.ts";
 import type { TurnVia } from "./turn-result.ts";
 
 /** 結果フラッシュの長さ（run#A.5 の 2。暫定） */
-export const FLASH_MS = 500;
+export const FLASH_MS = 1000;
 /** 幕間の長さ（run#A.5 の 4。暫定） */
 export const INTERLUDE_MS = 1000;
 /** スタート画面で最初の手番の INITED を待つ長さ（run#A.6。暫定） */
