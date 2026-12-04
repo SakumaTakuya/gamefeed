@@ -64,7 +64,7 @@
 }
 /* いま失った 1 つ。採点から次の問題のページにかけて点滅する（hd#A.6） */
 .dr-life[data-lost] {
-  animation: dr-blink 0.5s steps(1) 3;
+  animation: dr-blink 0.5s steps(1) 4;
 }
 
 .dr-box {
