@@ -34,7 +34,7 @@ export interface StaleDraftsResult {
   deleted: string[];
   /** 行は消したが、KV を `no` に書けなかった投稿。試遊トークンはもう出ないので配信はされない */
   kvFailed: string[];
-  /** 消せなかった投稿（ほかの行が指している、など）。次の回にまた試す */
+  /** 消せなかった投稿（入力ログを R2 から消せなかった、ほかの行が指している、など）。行は残り、次の回にまた試す */
   failed: string[];
   replaysDeleted: number;
   replaysFailed: number;
@@ -68,7 +68,8 @@ export async function deleteStaleDrafts(deps: {
   `)) as unknown as { id: string }[];
 
   for (const { id } of candidates) {
-    let gone: { hash: string; logKeys: string[] } | null;
+    let gone: { hash: string } | null;
+    let replays = 0;
     try {
       gone = await deps.db.transaction(async (txn) => {
         const tx = txn as unknown as Db;
@@ -83,8 +84,21 @@ export async function deleteStaleDrafts(deps: {
         const logs = (await tx.execute(
           sql`select log_key from sessions where post_id = ${id} and log_key is not null`,
         )) as unknown as { log_key: string }[];
+        // 入力ログは、行を消す前に R2 から消す。行（`sessions.log_key`）が消えた後では、消し損ねたキーが分からなくなる。
+        // 1 つでも消せなければ、この下書きは残して次の回にやり直す（R2 の削除は、もう無いものにも成功する）
+        if (deps.replays) {
+          for (const { log_key } of logs) {
+            try {
+              await deps.replays.deleteReplay(log_key);
+              replays++;
+            } catch (e) {
+              result.replaysFailed++;
+              throw e;
+            }
+          }
+        }
         await tx.execute(sql`delete from posts where id = ${id}`);
-        return { hash: row.hash, logKeys: logs.map((l) => l.log_key) };
+        return { hash: row.hash };
       });
     } catch (e) {
       console.error(`下書き ${id} を消せなかった`, e);
@@ -93,19 +107,11 @@ export async function deleteStaleDrafts(deps: {
     }
     if (!gone) continue;
     result.deleted.push(id);
+    result.replaysDeleted += replays;
 
     // 確定した後に KV を `no` にする（se#A.5。キーは残す）。行はもう無いので `syncServe` は使えない
     if (deps.kv && !(await putWithRetry(deps.kv, id, { hash: gone.hash, status: "no" }))) {
       result.kvFailed.push(id);
-    }
-    for (const key of deps.replays ? gone.logKeys : []) {
-      try {
-        await deps.replays?.deleteReplay(key);
-        result.replaysDeleted++;
-      } catch (e) {
-        console.error(`入力ログ ${key} を消せなかった`, e);
-        result.replaysFailed++;
-      }
     }
   }
   return result;

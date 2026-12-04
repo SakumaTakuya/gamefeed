@@ -63,7 +63,8 @@ try {
     report(`- 消せなかった下書き ${drafts.failed.length} 件${list(drafts.failed)}`);
   if (drafts.kvFailed.length > 0)
     report(`- KV を no に書けなかった ${drafts.kvFailed.length} 件${list(drafts.kvFailed)}`);
-  if (drafts.replaysFailed > 0) report(`- 消せなかった入力ログ ${drafts.replaysFailed} 件`);
+  if (drafts.replaysFailed > 0)
+    report(`- 消せなかった入力ログ ${drafts.replaysFailed} 件（その下書きは残した）`);
   if (drafts.deleted.length > 0 && !kv)
     report("- KV の設定が無いので、消した下書きの KV は書いていません");
   if (drafts.failed.length > 0 || drafts.kvFailed.length > 0) bad = true;

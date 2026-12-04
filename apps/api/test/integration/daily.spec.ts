@@ -178,8 +178,9 @@ dbSuite("日次ジョブ（#96）", () => {
       expect(await exists(old)).toBe(false);
     });
 
-    it("入力ログを消せなくても続ける。KV が無い構成でも行は消す", async () => {
+    it("入力ログを R2 から消せなかった下書きは残し、次の回にやり直す（消し損ねたキーを失わない）", async () => {
       const old = await post(false, "old");
+      const other = await post(false, "other");
       await db.insert(s.actors).values({ id: "A1", deviceId: "d1", userId: ME });
       await recordAuthorPlay(
         { db, now: () => now, replays: { putReplay: async () => {} } },
@@ -192,8 +193,11 @@ dbSuite("日次ジョブ（#96）", () => {
         },
       );
       await touch(old, new Date(now.getTime() - 31 * DAY));
+      await touch(other, new Date(now.getTime() - 31 * DAY));
+      kvPuts.length = 0;
       const r = await deleteStaleDrafts({
         db,
+        kv: kvClient,
         now: () => now,
         replays: {
           deleteReplay: async () => {
@@ -201,12 +205,34 @@ dbSuite("日次ジョブ（#96）", () => {
           },
         },
       });
-      expect(r).toMatchObject({
-        deleted: [old],
+      // 入力ログの無いほうは消える。消せなかったほうは行も試遊の記録も残り、KV も書かない
+      expect(r).toEqual({
+        deleted: [other],
         kvFailed: [],
+        failed: [old],
         replaysDeleted: 0,
         replaysFailed: 1,
       });
+      expect(await exists(old)).toBe(true);
+      expect(await db.select().from(s.sessions)).toHaveLength(1);
+      expect(kvPuts).toEqual([other]);
+
+      const removed: string[] = [];
+      const again = await deleteStaleDrafts({
+        db,
+        kv: kvClient,
+        now: () => now,
+        replays: { deleteReplay: async (k) => void removed.push(k) },
+      });
+      expect(again).toMatchObject({ deleted: [old], failed: [], replaysDeleted: 1 });
+      expect(removed).toHaveLength(1);
+    });
+
+    it("KV も R2 も無い構成でも行は消す（入力ログは残る）", async () => {
+      const old = await post(false, "old");
+      await touch(old, new Date(now.getTime() - 31 * DAY));
+      const r = await deleteStaleDrafts({ db, now: () => now });
+      expect(r).toMatchObject({ deleted: [old], kvFailed: [], failed: [] });
     });
   });
 
