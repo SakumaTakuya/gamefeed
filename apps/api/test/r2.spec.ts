@@ -68,9 +68,10 @@ describe("createR2Storage（mc#A.8）", () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetchImpl = async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} });
-      return new Response(status === 200 ? "" : "<Error><Code>AccessDenied</Code></Error>", {
-        status,
-      });
+      // 204 は本文を持てない
+      const body =
+        status === 204 ? null : status === 200 ? "" : "<Error><Code>AccessDenied</Code></Error>";
+      return new Response(body, { status });
     };
     return { calls, fetchImpl };
   }

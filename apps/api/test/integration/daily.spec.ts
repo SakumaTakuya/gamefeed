@@ -12,7 +12,7 @@ import { user as authUser } from "../../src/db/auth-schema.ts";
 import { createDb, type Db, migrateDb, resetDb } from "../../src/db/client.ts";
 import * as s from "../../src/db/schema.ts";
 import { unpublishGame } from "../../src/my-games.ts";
-import { type PublishDeps, publishGame, type ServeValue } from "../../src/publish.ts";
+import { type PublishDeps, publishGame, type ServeKv, type ServeValue } from "../../src/publish.ts";
 import { gameHtml } from "../helpers/game-html.ts";
 import { publishFlow } from "../helpers/publish-flow.ts";
 
@@ -22,6 +22,7 @@ const dbSuite = url ? describe : describe.skip;
 
 const ME = "U00000000000000000000000ME";
 const DAY = 86_400_000;
+const PLAY = { speed: 1, seed: 1, score: 3, frames: 300, inputs: [[30, "tap", 0.5, 0.5]] };
 
 dbSuite("日次ジョブ（#96）", () => {
   let db: Db;
@@ -31,6 +32,7 @@ dbSuite("日次ジョブ（#96）", () => {
   let kvPuts: string[];
   let kvFail: Set<string>;
   let deps: PublishDeps;
+  let kvClient: ServeKv;
   let storageFails: boolean;
 
   beforeAll(async () => {
@@ -54,6 +56,13 @@ dbSuite("日次ジョブ（#96）", () => {
     kvPuts = [];
     kvFail = new Set();
     storageFails = false;
+    kvClient = {
+      put: async (id, v) => {
+        if (kvFail.has(id)) throw new Error("KV down");
+        kvPuts.push(id);
+        kv.set(id, v);
+      },
+    };
     deps = {
       db,
       storage: {
@@ -61,13 +70,7 @@ dbSuite("日次ジョブ（#96）", () => {
           if (storageFails) throw new Error("R2 down");
         },
       },
-      kv: {
-        put: async (id, v) => {
-          if (kvFail.has(id)) throw new Error("KV down");
-          kvPuts.push(id);
-          kv.set(id, v);
-        },
-      },
+      kv: kvClient,
       appOrigin: "https://app.example.test",
       now: () => now,
     };
@@ -107,7 +110,7 @@ dbSuite("日次ジョブ（#96）", () => {
       await touch(pub, new Date(now.getTime() - 400 * DAY));
       kvPuts.length = 0;
 
-      const r = await deleteStaleDrafts({ db, kv: deps.kv, now: () => now });
+      const r = await deleteStaleDrafts({ db, kv: kvClient, now: () => now });
       expect(r).toEqual({
         deleted: [old],
         kvFailed: [],
@@ -139,10 +142,10 @@ dbSuite("日次ジョブ（#96）", () => {
             postId: id,
             actor: { id: "A1", userId: ME },
             deviceKind: "other",
-            body: { speed: 1, seed: 1, score: 3, frames: 300, inputs: [[30, "tap", 0.5, 0.5]] },
+            body: { ...PLAY, game_hash: await hashOf(id) },
           },
         );
-        expect(res.ok).toBe(true);
+        expect(res).toMatchObject({ ok: true });
       }
       expect(puts).toHaveLength(2);
       const [oldLog] = await db
@@ -154,7 +157,7 @@ dbSuite("日次ジョブ（#96）", () => {
       const removed: string[] = [];
       const r = await deleteStaleDrafts({
         db,
-        kv: deps.kv,
+        kv: kvClient,
         now: () => now,
         replays: { deleteReplay: async (k) => void removed.push(k) },
       });
@@ -169,7 +172,7 @@ dbSuite("日次ジョブ（#96）", () => {
       const old = await post(false, "old");
       await touch(old, new Date(now.getTime() - 31 * DAY));
       kvFail.add(old);
-      const r = await deleteStaleDrafts({ db, kv: deps.kv, now: () => now });
+      const r = await deleteStaleDrafts({ db, kv: kvClient, now: () => now });
       expect(r.deleted).toEqual([old]);
       expect(r.kvFailed).toEqual([old]);
       expect(await exists(old)).toBe(false);
@@ -185,7 +188,7 @@ dbSuite("日次ジョブ（#96）", () => {
           postId: old,
           actor: { id: "A1", userId: ME },
           deviceKind: "other",
-          body: { speed: 1, seed: 1, score: 3, frames: 300, inputs: [[30, "tap", 0.5, 0.5]] },
+          body: { ...PLAY, game_hash: await hashOf(old) },
         },
       );
       await touch(old, new Date(now.getTime() - 31 * DAY));
@@ -212,7 +215,7 @@ dbSuite("日次ジョブ（#96）", () => {
       await post(false, "d");
       await post(true, "p");
       kvPuts.length = 0;
-      const r = await reconcileServe({ db, kv: deps.kv, reader });
+      const r = await reconcileServe({ db, kv: kvClient, reader });
       expect(r).toEqual({ checked: 2, fixed: [], failed: [], skipped: [] });
       expect(kvPuts).toEqual([]);
     });
@@ -231,7 +234,7 @@ dbSuite("日次ジョブ（#96）", () => {
       kv.set(draft, { hash: "0".repeat(64), status: "draft" });
       kvPuts.length = 0;
 
-      const r = await reconcileServe({ db, kv: deps.kv, reader });
+      const r = await reconcileServe({ db, kv: kvClient, reader });
       expect(r.checked).toBe(4);
       expect([...r.fixed].sort()).toEqual([missing, wrongStatus, stopped, draft].sort());
       expect(r.failed).toEqual([]);
@@ -242,7 +245,7 @@ dbSuite("日次ジョブ（#96）", () => {
 
       // 2 回目は何も書かない
       kvPuts.length = 0;
-      expect((await reconcileServe({ db, kv: deps.kv, reader })).fixed).toEqual([]);
+      expect((await reconcileServe({ db, kv: kvClient, reader })).fixed).toEqual([]);
       expect(kvPuts).toEqual([]);
     });
 
@@ -253,12 +256,12 @@ dbSuite("日次ジョブ（#96）", () => {
         html: gameHtml({ salt: "nostore" }),
         publish: false,
       });
-      expect(r0).toMatchObject({ ok: false, error: "storage_failed" });
+      expect(r0).toMatchObject({ ok: false, error: { code: "storage_failed" } });
       const [row] = await db.select({ id: s.posts.id }).from(s.posts);
       const id = row?.id as string;
       expect(kv.has(id)).toBe(false);
 
-      const r = await reconcileServe({ db, kv: deps.kv, reader });
+      const r = await reconcileServe({ db, kv: kvClient, reader });
       expect(r).toEqual({ checked: 1, fixed: [], failed: [], skipped: [id] });
       expect(kv.has(id)).toBe(false);
     });
@@ -276,7 +279,7 @@ dbSuite("日次ジョブ（#96）", () => {
           return kv.get(id) ?? null;
         },
       };
-      const r = await reconcileServe({ db, kv: deps.kv, reader: flaky });
+      const r = await reconcileServe({ db, kv: kvClient, reader: flaky });
       expect(r.checked).toBe(3);
       expect([...r.failed].sort()).toEqual([a, b].sort());
       expect(r.fixed).toEqual([c]);
