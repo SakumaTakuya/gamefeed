@@ -11,7 +11,7 @@
  * - 遊んだ結果は分布、満了と `error` は失敗の数に入れ、1 主体 5 件の窓から押し出された結果を外す（sc#A.4、I15）
  * - 未校正のゲームは n + f ≥ 20 から検査して `calibrated` / `invalid` に進み、`limited` は校正済みで `public` に昇格する（sc#A.7、mo#A.2）
  * - 入力ログは確定の後に R2 へ置き、置けたときだけ `log_key` を入れる（dm#A.6）
- * 誰が送れるか、偏差値を出す条件、`calibration` の時点、窓の数え方などは文書に無く、#161 の C の案で実装している。
+ * 誰が送れるか・`calibration` の時点は run#A.3、偏差値を出す条件は sc#A.2、窓の数え方は sc#A.4（#161 の C）。
  */
 
 import { gzipSync } from "node:zlib";
