@@ -35,8 +35,8 @@ Guest → Host:
 | --- | --- | --- |
 | `ready` | `sdk, title, verb, input, duration` | SDK の初期化が終わった直後に 1 回。値は `game-contract.md` A.3 のメタ宣言。`target` は `gf:target` の廃止（#254、`game-contract.md` B.14）で外した |
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
-| `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は終了時のフレーム番号（`time_limit` 以下） |
-| `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない |
+| `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は実行した tick の数（`time_limit` で終われば `time_limit`） |
+| `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない。`message` は `String(例外)` の先頭 500 文字（スタックトレースは入れない） |
 
 Host → Guest:
 
@@ -103,8 +103,8 @@ sequenceDiagram
 - `init` を受けた Guest は、そのセッションの状態を初期化し（`onInit`）、`start` を待つ。`start` の前にフレームは進まず、入力も記録しない
 - `start` を受けた Guest は `onStart` を呼び、以後 `speed × 60` 回/秒で `onTick` を呼ぶ。描画は端末の `requestAnimationFrame` に合わせて `onDraw` を呼ぶ。遅れたときは 1 描画あたり最大 5 tick まで追いつき、それ以上は捨てずに次に持ち越す
 - 端末が遅く tick が追いつかないときのために、SDK は壁時計も見る。`start` から `time_limit ÷ (60 × speed)` 秒が経過したら、フレームが `time_limit` に達していなくても `end` を送る（`frames < time_limit` になる）。これにより、動いてはいるが遅いゲームが監視タイマー（A.7）で満了になることはない。短縮されたセッションを校正の分布に入れるかは `scoring.md` で決める
-- 入力は DOM イベントの時点で受け、**次の tick のフレーム番号**を付けてログに入れ、その tick の前に `onInput` へ渡す
-- `frame == time_limit` に達した tick の直後に、SDK は `GF.end()` と同じ処理（最後の `log` と `end`）を行う。ゲームが先に `GF.end()` を呼んでいればその時点で行い、以後の tick は止める
+- 入力は DOM イベントの時点で受け、**次の tick のフレーム番号**を付けてログに入れ、その tick の前に `onInput` へ渡す。最後の tick の後に届いた入力は `onInput` に渡らないので、`log` にも入れない
+- `frame == time_limit` に達した tick の直後に、SDK は `GF.end()` と同じ処理（最後の `log` と `end`）を行う。ゲームが先に `GF.end()` を呼んでいれば、呼んだ tick の終わりに行い（`game-contract.md` A.4）、以後の tick は止める
 - `end` は 1 セッションに 1 回。SDK は 2 回目以降の `GF.end()` を無視する
 
 ## A.5 Host の状態機械
@@ -191,7 +191,7 @@ PAUSED からの `init` は認めない。やり直すなら `destroy` して作
 - `start` は INITED でだけ受理。`pause` は RUNNING でだけ、`resume` は PAUSED でだけ。それ以外は捨てる
 - `destroy` を受けたら音を止め、以後すべてのコールバックを呼ばない
 - コールバック（`onInit` / `onStart` / `onTick` / `onDraw` / `onInput`）で例外が出たら、最初の 1 回だけ `error` を送り、以後そのセッションでは何も送らない。`end` の後の例外は無視する
-- `GF.score` は `end` を送るときに整数・0 以上・2³¹−1 以下にクランプする
+- `GF.score` は `end` を送るときに整数・0 以上・2³¹−1 以下にクランプする。数にならない値（`NaN`、`undefined`、数字でない文字列、数に直すと例外になる値）は 0、`Infinity` は上限、小数は 0 の方へ切り捨てる
 - `Math.random` / `Date.now` / `performance.now` / `setTimeout` / `setInterval` / `requestAnimationFrame` / `fetch` をシード付き乱数・フレーム由来の時刻・無効化に差し替える（`game-contract.md` A.5）。差し替えは `ready` より前に行う
 
 ## A.11 試遊ページとハーネスでの使い方
@@ -260,4 +260,3 @@ Guest は CSP の `sandbox` で不透明オリジンになり、`event.origin` �
 ## 未解決
 
 - `log` の 64 フレームごとという間隔。`speed` が 1.5 のとき実時間で 0.7 秒ごとになる。短くする必要があるか、SDK 実装時にログの大きさと見比べて決める
-- `error.message` の長さ上限と、スタックトレースを含めるか。試遊ページの診断に必要な分だけ残す
