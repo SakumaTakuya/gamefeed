@@ -1,0 +1,42 @@
+name: daily
+# 日次ジョブ（docs/plan.md 19、#96）。
+# - 30 日触られていない下書きを消す（docs/data-model.md A.5 I11）
+# - DB の投稿状態と KV serve:<post_id> を突き合わせ、ずれていれば書き直す（docs/security.md A.5）
+# - R2 に置けていないゲーム（games.stored_at が NULL）を実行結果のページに報告する（docs/mcp.md A.6）
+#
+# Secrets: `SUPABASE_DIRECT_URL`（db-migrate と同じ）、`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`（deploy-games と同じ）、
+#   `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`（post-publish と同じ。無ければ入力ログを消さない）。
+# Variables: `KV_NAMESPACE_ID`（deploy-games と同じ）。
+# `CLOUDFLARE_API_TOKEN` には Workers KV Storage の読みと書きが要る。足りなければ突き合わせが全件「読めなかった」になり、ジョブが失敗する。
+on:
+  schedule:
+    # 毎日 19:17 UTC（日本時間 04:17）。0 分ちょうどは GitHub 側が混む
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+concurrency:
+  group: daily
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT || format('https://{0}.r2.cloudflarestorage.com', secrets.CLOUDFLARE_ACCOUNT_ID) }}
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'gamefeed-games' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamefeed/api daily

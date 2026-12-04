@@ -5,6 +5,7 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
+import type { ReplayCleaner } from "./daily.ts";
 import type { ThumbStorage } from "./post-publish.ts";
 import type { GameStorage } from "./publish.ts";
 import type { ReplayStorage } from "./turns.ts";
@@ -90,7 +91,7 @@ const amzDateOf = (d: Date): string => d.toISOString().replace(/[-:]|\.\d{3}/g, 
 export function createR2Storage(
   cfg: R2Config,
   opts: { fetch?: FetchLike; now?: () => Date } = {},
-): GameStorage & ReplayStorage & ThumbStorage {
+): GameStorage & ReplayStorage & ThumbStorage & ReplayCleaner {
   const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init));
   const now = opts.now ?? (() => new Date());
   const base = cfg.endpoint.replace(/\/+$/, "");
@@ -151,7 +152,36 @@ export function createR2Storage(
     return new Uint8Array(await res.arrayBuffer());
   }
 
+  async function deleteObject(key: string): Promise<void> {
+    const url = new URL(`${base}/${cfg.bucket}/${key}`);
+    const headers = { "x-amz-date": amzDateOf(now()), "x-amz-content-sha256": sha256Hex("") };
+    const authorization = signV4({
+      method: "DELETE",
+      url,
+      headers,
+      region: "auto",
+      service: "s3",
+      accessKeyId: cfg.accessKeyId,
+      secretAccessKey: cfg.secretAccessKey,
+    });
+    const res = await doFetch(url.toString(), {
+      method: "DELETE",
+      headers: { ...headers, authorization },
+    });
+    // もう無いものは消えたのと同じ
+    if (!res.ok && res.status !== 404) {
+      const detail = (await res.text().catch(() => "")).slice(0, 200);
+      throw new Error(`R2 DeleteObject ${key} が ${res.status} を返した: ${detail}`);
+    }
+  }
+
   return {
+    // 消えた下書きの入力ログを消す（dm#A.5 I11。日次ジョブ、#96）。`replays/` の外は消さない
+    deleteReplay: async (key) => {
+      if (!key.startsWith("replays/"))
+        throw new Error(`deleteReplay: replays/ の外は消さない（${key}）`);
+      await deleteObject(key);
+    },
     put: (key, html) => putObject(key, html, "text/html; charset=utf-8"),
     // 入力ログ（dm#A.6 `replays/{session_id}.json.gz`）。gzip 済みのバイト列をそのまま置く
     putReplay: (key, gz) => putObject(key, gz, "application/gzip"),

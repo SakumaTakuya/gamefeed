@@ -16,6 +16,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "thumb:set": "tsx scripts/set-thumb-key.ts",
     "post-publish": "tsx scripts/post-publish.ts",
+    "daily": "tsx scripts/daily.ts",
     "harness:e2e": "tsx test/e2e/harness.e2e.ts",
     "gen:guide": "tsx scripts/gen-guide.ts"
   },
