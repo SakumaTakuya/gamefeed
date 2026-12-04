@@ -154,9 +154,13 @@ export function paperOf(v: { phase: string; ended: string | null; report: boolea
   return v.report ? "report" : "end";
 }
 
-/** 紙が `from` から `to` に替わるとき、めくるか（hd#A.7 の表の 4 行） */
+/**
+ * 紙が `from` から `to` に替わるとき、めくるか（hd#A.7 の表の 4 行）。
+ * 成績表 → 表紙は「もう一回」で、前のランの成績表から次のランの表紙へ（#243）
+ */
 export function turnsPage(from: Paper, to: Paper): boolean {
-  if (to === "question") return from === "cover" || from === "grading" || from === "report";
+  if (to === "question") return from === "cover" || from === "grading";
+  if (to === "cover") return from === "report";
   return from === "end" && to === "report";
 }
 
