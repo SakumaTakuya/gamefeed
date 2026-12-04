@@ -12,7 +12,7 @@ import { Binding, Cover, EndStamp, Grading, Notice, QuestionPage, ReportPage } f
 import { deviceId } from "./device-id.ts";
 import { lostLife, reportView } from "./display.ts";
 import { type Paper, paperOf } from "./drill.ts";
-import { Pages } from "./Pages.tsx";
+import { Pages, type PreviousPaper } from "./Pages.tsx";
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
@@ -54,23 +54,65 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
   // ほかのページ（試遊・ゲームページ）では読み込まない
   useEffect(loadFonts, []);
   // 「もう一回」は新しい山札（run#A.11）。共有リンクから来ていても、2 回目からは普通のラン
-  const [attempt, setAttempt] = useState({ n: 0, fromRun });
-  const again = () => {
+  const [attempt, setAttempt] = useState<{
+    n: number;
+    fromRun: string | null;
+    /** 前のランの紙を出したまま作っておいた、次のラン */
+    preloaded?: Loaded | undefined;
+    previous?: PreviousPaper | undefined;
+  }>({ n: 0, fromRun });
+  // 次のランを作っている間（前のランの紙を出したまま。hd#A.7）
+  const [busy, setBusy] = useState(false);
+  const loading = useRef(false);
+  const again = (previous?: PreviousPaper) => {
+    if (loading.current) return;
     if (location.pathname !== "/") history.replaceState(null, "", "/");
-    setAttempt((a) => ({ n: a.n + 1, fromRun: null }));
+    if (!previous) {
+      setAttempt((a) => ({ n: a.n + 1, fromRun: null }));
+      return;
+    }
+    // ランの途中からの「もう一回」: 新しいランを作って読み込む間は今の紙を出したままにし、
+    // 表紙が出せるようになったら替える。成績表からならめくる（hd#A.7、#243）
+    loading.current = true;
+    setBusy(true);
+    loadPlan(null)
+      .catch((e): Loaded => ({ kind: "failed", message: String(e?.message ?? e) }))
+      .then((preloaded) => {
+        loading.current = false;
+        setBusy(false);
+        setAttempt((a) => ({ n: a.n + 1, fromRun: null, preloaded, previous }));
+      });
   };
   // ランを作れなかったときのやり直しは、同じ山札の指定のまま
-  const retry = () => setAttempt((a) => ({ ...a, n: a.n + 1 }));
-  return <Attempt key={attempt.n} fromRun={attempt.fromRun} onAgain={again} onRetry={retry} />;
+  const retry = () => setAttempt((a) => ({ n: a.n + 1, fromRun: a.fromRun }));
+  return (
+    <Attempt
+      key={attempt.n}
+      fromRun={attempt.fromRun}
+      preloaded={attempt.preloaded}
+      previous={attempt.previous}
+      busy={busy}
+      onAgain={again}
+      onRetry={retry}
+    />
+  );
 }
 
-function Attempt(props: { fromRun: string | null; onAgain: () => void; onRetry: () => void }) {
-  const { fromRun, onAgain, onRetry } = props;
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+function Attempt(props: {
+  fromRun: string | null;
+  preloaded?: Loaded | undefined;
+  previous?: PreviousPaper | undefined;
+  busy: boolean;
+  onAgain: (previous?: PreviousPaper) => void;
+  onRetry: () => void;
+}) {
+  const { fromRun, preloaded, onAgain, onRetry } = props;
+  const [loaded, setLoaded] = useState<Loaded>(preloaded ?? { kind: "loading" });
   // ランの作成は 1 回だけ（StrictMode の effect の再実行で 2 つ作らない）
   const request = useRef<Promise<Loaded> | null>(null);
 
   useEffect(() => {
+    if (preloaded) return;
     let cancelled = false;
     request.current ??= loadPlan(fromRun).catch(
       (e): Loaded => ({ kind: "failed", message: String(e?.message ?? e) }),
@@ -79,10 +121,18 @@ function Attempt(props: { fromRun: string | null; onAgain: () => void; onRetry: 
     return () => {
       cancelled = true;
     };
-  }, [fromRun]);
+  }, [fromRun, preloaded]);
 
   if (loaded.kind === "ok" && GAMES_ORIGIN) {
-    return <Player plan={loaded.plan} gamesOrigin={GAMES_ORIGIN} onAgain={onAgain} />;
+    return (
+      <Player
+        plan={loaded.plan}
+        gamesOrigin={GAMES_ORIGIN}
+        previous={props.previous}
+        busy={props.busy}
+        onAgain={onAgain}
+      />
+    );
   }
   return (
     <Stage binding={<Binding turn={null} lap={0} lives={null} />}>
@@ -92,7 +142,7 @@ function Attempt(props: { fromRun: string | null; onAgain: () => void; onRetry: 
         {loaded.kind === "run_not_found" && (
           <>
             <p className="dr-onpaper">このランは見つかりませんでした。</p>
-            <button type="button" className="dr-button" onClick={onAgain}>
+            <button type="button" className="dr-button" onClick={() => onAgain()}>
               新しいランで遊ぶ
             </button>
           </>
@@ -110,8 +160,18 @@ function Attempt(props: { fromRun: string | null; onAgain: () => void; onRetry: 
   );
 }
 
-function Player(props: { plan: RunPlan; gamesOrigin: string; onAgain: () => void }) {
+function Player(props: {
+  plan: RunPlan;
+  gamesOrigin: string;
+  /** 前のランの最後の紙。このランの表紙が出るまで出しておき、成績表ならめくる */
+  previous?: PreviousPaper | undefined;
+  /** 次のランを作っている間。「もう一回」を押せなくする */
+  busy: boolean;
+  onAgain: (previous?: PreviousPaper) => void;
+}) {
   const { plan, gamesOrigin, onAgain } = props;
+  // 今出している Host の層。「もう一回」で、次のランに前の紙として渡す
+  const layer = useRef<{ paper: Paper; node: ReactNode } | null>(null);
   const els = useRef(new Map<number, HTMLIFrameElement>());
   const [ctl, setCtl] = useState<RunController | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
@@ -171,7 +231,18 @@ function Player(props: { plan: RunPlan; gamesOrigin: string; onAgain: () => void
       </Stage>
     );
   }
-  if (!ctl) return <Stage binding={outside}>{null}</Stage>;
+  if (!ctl) {
+    // ランの制御を作るまでの 1 コマ。前のランの紙があれば出したままにする（空の紙を挟まない）
+    return (
+      <Stage binding={outside}>
+        {props.previous ? (
+          <div className="dr-sheet" aria-hidden="true" inert>
+            {props.previous.node}
+          </div>
+        ) : null}
+      </Stage>
+    );
+  }
 
   const view = ctl.view;
   const { run } = view;
@@ -184,6 +255,20 @@ function Player(props: { plan: RunPlan; gamesOrigin: string; onAgain: () => void
   // 綴じ目に出す手番と周回。採点の間は終わった手番、幕間は次の手番（hd#A.3）
   const turn = run.outcomes.length + (run.phase === "flash" ? 0 : 1);
   const lap = run.phase === "interlude" ? (view.next?.lap ?? 0) : (run.current?.turn.lap ?? 0);
+
+  const layerProps = { paper, ctl, view, runId: plan.runId };
+  const content = (
+    <Layer
+      {...layerProps}
+      busy={props.busy}
+      onAgain={() => {
+        const now = layer.current;
+        onAgain(now ? { paper: now.paper, node: now.node } : undefined);
+      }}
+    />
+  );
+  // 次のランに渡す紙は、ボタンを「読み込んでいます…」にした同じ層（めくられる間も同じ見た目）
+  layer.current = { paper, node: <Layer {...layerProps} busy onAgain={() => {}} /> };
 
   return (
     <Stage
@@ -215,6 +300,7 @@ function Player(props: { plan: RunPlan; gamesOrigin: string; onAgain: () => void
       ))}
       <Pages
         paper={paper}
+        initial={props.previous}
         // めくられる紙には、今見えているゲームの画面も入る（hd#A.7）
         frames={() =>
           view.frames.flatMap((f) => {
@@ -223,7 +309,7 @@ function Player(props: { plan: RunPlan; gamesOrigin: string; onAgain: () => void
           })
         }
       >
-        <Layer paper={paper} ctl={ctl} view={view} runId={plan.runId} onAgain={onAgain} />
+        {content}
       </Pages>
     </Stage>
   );
@@ -238,9 +324,16 @@ function Layer(props: {
   ctl: RunController;
   view: RunView;
   runId: string;
+  /** 次のランを作っている間 */
+  busy: boolean;
   onAgain: () => void;
 }) {
-  const { paper, ctl, view, runId, onAgain } = props;
+  const { paper, ctl, view, runId, onAgain, busy } = props;
+  const againButton = (
+    <button type="button" className="dr-button" onClick={onAgain} disabled={busy}>
+      {busy ? "読み込んでいます…" : "もう一回"}
+    </button>
+  );
   const { run } = view;
 
   if (paper === "game") return null;
@@ -285,14 +378,12 @@ function Layer(props: {
         <p className="dr-onpaper">
           ゲームを読み込めませんでした。通信の状態を確かめて、もう一度試してください。
         </p>
-        <button type="button" className="dr-button" onClick={onAgain}>
-          もう一回
-        </button>
+        {againButton}
       </Notice>
     );
   }
 
-  if (paper === "report") return <Report view={view} runId={runId} onAgain={onAgain} />;
+  if (paper === "report") return <Report view={view} runId={runId} again={againButton} />;
 
   return (
     <EndStamp word={run.ended === "abandoned" ? "中断" : "おわり"}>
@@ -302,9 +393,7 @@ function Layer(props: {
           <button type="button" className="dr-button" onClick={() => ctl.retryFinish()}>
             もう一度受け取る
           </button>
-          <button type="button" className="dr-button" onClick={onAgain}>
-            もう一回
-          </button>
+          {againButton}
         </>
       ) : (
         <p className="dr-onpaper dr-small">
@@ -315,8 +404,8 @@ function Layer(props: {
   );
 }
 
-function Report(props: { view: RunView; runId: string; onAgain: () => void }) {
-  const { view, runId, onAgain } = props;
+function Report(props: { view: RunView; runId: string; again: ReactNode }) {
+  const { view, runId, again } = props;
   const [copied, setCopied] = useState(false);
   if (view.report.kind !== "ready") return null;
   const r = reportView(view.report.report, { unsettled: view.unsettled, titles: view.titles });
@@ -334,9 +423,7 @@ function Report(props: { view: RunView; runId: string; onAgain: () => void }) {
 
   return (
     <ReportPage report={r}>
-      <button type="button" className="dr-button" onClick={onAgain}>
-        もう一回
-      </button>
+      {again}
       <button type="button" className="dr-button" onClick={copy}>
         {copied ? "コピーしました" : "同じ山札のリンクをコピー"}
       </button>

@@ -335,11 +335,7 @@ describe("R-hd.A7-2 紙の重なり（Pages。hd#A.7）", () => {
 
   it("前の紙が通信エラーの知らせなら、めくらずに表紙を出す", () => {
     const page = renderToStaticMarkup(
-      <Pages
-        paper="cover"
-        frames={() => []}
-        initial={{ paper: "notice", node: <p>通信エラー</p> }}
-      >
+      <Pages paper="cover" frames={() => []} initial={{ paper: "notice", node: <p>通信エラー</p> }}>
         <Cover onStart={null} waiting="読み込んでいます…" />
       </Pages>,
     );
