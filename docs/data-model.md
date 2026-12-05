@@ -263,7 +263,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | R2 | `games/{hash}.html` | 不変。`Cache-Control: immutable` |
 | R2 | `replays/{session_id}.json.gz` | 入力ログ、`seed`、`speed` |
 | R2 | `thumbs/{post_id}.webp`, `previews/{post_id}.mp4` | サーバ描画（`scoring.md` A.10） |
-| R2 | `reports/{run_id}.png`, `clips/{run_id}.mp4` | 成績表の画像とクリップ。生成は共有時 |
+| R2 | `clips/{run_id}.mp4` | クリップ。生成はランが閉じたとき（`run.md` A.11）。成績表の画像（`reports/`）は作らない（#295） |
 | R2（Phase 2） | `assets/{hash}.{webp\|ogg\|glb\|woff2}`, `lib/{name}@{version}.min.js` | |
 
 ## A.7 現行スキーマとの差分
