@@ -13,6 +13,8 @@ import { deviceId } from "./device-id.ts";
 import { lostLife, reportView } from "./display.ts";
 import { type Paper, paperOf } from "./drill.ts";
 import { Pages, type PreviousPaper } from "./Pages.tsx";
+import { ShareButtons } from "./ShareButtons.tsx";
+import { runShareText } from "./share.ts";
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
@@ -406,27 +408,16 @@ function Layer(props: {
 
 function Report(props: { view: RunView; runId: string; again: ReactNode }) {
   const { view, runId, again } = props;
-  const [copied, setCopied] = useState(false);
   if (view.report.kind !== "ready") return null;
-  const r = reportView(view.report.report, { unsettled: view.unsettled, titles: view.titles });
-  const link = `${location.origin}/r/${runId}`;
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      window.prompt("コピーできませんでした。下のリンクを選んでコピーしてください。", link);
-    }
-  };
+  const report = view.report.report;
+  const r = reportView(report, { unsettled: view.unsettled, titles: view.titles });
+  // 共有（run#A.11）。「もう一回」が主で、その下に X と「共有する」を小さく並べる
+  const target = { text: runShareText(report), url: `${location.origin}/r/${runId}` };
 
   return (
     <ReportPage report={r}>
       {again}
-      <button type="button" className="dr-button" onClick={copy}>
-        {copied ? "コピーしました" : "同じ山札のリンクをコピー"}
-      </button>
+      <ShareButtons target={target} />
     </ReportPage>
   );
 }
