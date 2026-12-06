@@ -17,6 +17,8 @@ import {
 import { reportView } from "../run/display.ts";
 import { flipFrame, type Paper } from "../run/drill.ts";
 import { Pages, paintFlip } from "../run/Pages.tsx";
+import { ShareButtons } from "../run/ShareButtons.tsx";
+import { runShareText } from "../run/share.ts";
 
 const flash = (over: Partial<FlashView>): FlashView => ({
   via: "guest",
@@ -344,9 +346,9 @@ export function HostSamples() {
           <button type="button" className="dr-button">
             もう一回
           </button>
-          <button type="button" className="dr-button">
-            同じ山札のリンクをコピー
-          </button>
+          <ShareButtons
+            target={{ text: runShareText(report), url: `${location.origin}/r/sample` }}
+          />
         </ReportPage>
       </Sample>
       <Sample name="知らせ（エラー）" binding={outside}>

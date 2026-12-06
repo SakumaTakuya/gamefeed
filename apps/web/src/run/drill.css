@@ -518,6 +518,48 @@
   justify-content: center;
 }
 
+/* 共有の 2 つ（run#A.11、hd#A.8）。「もう一回」が主なので、1 行下に小さく、塗らずに置く */
+.dr-share {
+  flex-basis: 100%;
+  display: flex;
+  gap: 2.4cqw;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.dr-share-x,
+.dr-share-sheet {
+  font: inherit;
+  font-family: var(--text);
+  font-weight: 600;
+  font-size: max(13px, 3.6cqw);
+  line-height: 1.2;
+  border: 0.5cqw solid var(--pen);
+  border-radius: 1.6cqw;
+  padding: 1.8cqw 4.4cqw;
+  background: transparent;
+  color: var(--pen);
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  touch-action: manipulation;
+}
+
+/* X は黒地に白い字 */
+.dr-share-x {
+  background: #000;
+  border-color: #000;
+  color: #fff;
+  font-weight: 700;
+}
+
+.dr-share-x:focus-visible,
+.dr-share-sheet:focus-visible {
+  outline: 3px solid var(--yel);
+  outline-offset: 2px;
+}
+
 @keyframes dr-draw {
   to {
     stroke-dashoffset: 0;
