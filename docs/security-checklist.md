@@ -39,4 +39,5 @@
 ## アプリのオリジン（apps/api、se#A.6, A.8）
 - [ ] `X-Frame-Options: DENY`、`frame-ancestors 'none'`、`frame-src` は配信オリジンだけ（R-5.4-6, R-se.A6-1）
 - [ ] 運営の操作は `MODERATOR_IDS` に含まれるユーザーだけが呼べる（R-se.A8-1）
+- [ ] 投稿者が決めた文字列（題、`handle`）をアプリのオリジンの HTML に入れる経路（共有リンクの `<head>`。run#A.14）は、HTML として解釈されない形で入れる（R-run.A14-8）
 - [ ] 秘密情報の追加は `.env.example` にキー名だけ。値はコミットしない

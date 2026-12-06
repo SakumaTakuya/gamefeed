@@ -1,12 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @gamefeed/api build && pnpm --filter @gamefeed/web build",
+  "buildCommand": "pnpm --filter @gamefeed/web build && pnpm --filter @gamefeed/api build",
   "outputDirectory": "apps/web/dist",
   "regions": ["hnd1"],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/.well-known/(.*)", "destination": "/api" },
+    { "source": "/r/(.*)", "destination": "/api" },
+    { "source": "/g/(.*)", "destination": "/api" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
