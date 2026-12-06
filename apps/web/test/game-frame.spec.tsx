@@ -35,6 +35,9 @@ describe("GameFrame（se#A.3）", () => {
     const hidden = attributes(renderToStaticMarkup(<GameFrame src={SRC} visible={false} />));
     expect(hidden.get("style")).toContain("visibility:hidden");
     expect(hidden.get("style")).toContain("pointer-events:none");
+    // 先読みは見えているゲームの下に置く（#313。iOS Safari が上の層の touch-action で拡大を決めるかの切り分け）
+    expect(hidden.get("style")).toContain("z-index:-1");
+    expect(shown.get("style")).not.toContain("z-index");
     expect(shown.get("style")).not.toContain("visibility");
     for (const name of ["sandbox", "referrerpolicy", "credentialless", "src"]) {
       expect(hidden.get(name), name).toBe(shown.get(name));
