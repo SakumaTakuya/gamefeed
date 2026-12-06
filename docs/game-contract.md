@@ -114,7 +114,7 @@ GF.stick;          // gf:input が stick のときだけ。{ x, y, active }（�
 
 | 警告 | 内容 |
 | --- | --- |
-| 入力の直接購読 | `addEventListener('pointerdown', …)` 等は動くが、リプレイに記録されない。`GF.onInput` を使う |
+| 入力の直接購読 | `addEventListener('pointerdown', …)` 等は動くが、リプレイに記録されない。`GF.onInput` を使う。指のタップからは `click` が出ない（SDK が iOS Safari のダブルタップ拡大を止めるため、touch イベントの既定の動作を止めている。#313） |
 | 点が動かない | `GF.score` への代入も `GF.end()` もない。点数ゲームとして成立しない可能性が高い |
 | viewport | 自分で `<meta name="viewport">` を書いても SDK のものに置き換えられる |
 

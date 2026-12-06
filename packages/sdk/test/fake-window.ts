@@ -5,8 +5,11 @@ type Listener = (ev: Record<string, unknown>) => void;
 
 class Target {
   private listeners = new Map<string, Listener[]>();
-  addEventListener(type: string, cb: Listener): void {
+  /** 登録時に渡されたオプション（passive かどうかを確かめる） */
+  readonly options = new Map<string, unknown>();
+  addEventListener(type: string, cb: Listener, options?: unknown): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), cb]);
+    if (options !== undefined) this.options.set(type, options);
   }
   dispatch(type: string, ev: Record<string, unknown> = {}): void {
     for (const cb of this.listeners.get(type) ?? []) cb(ev);
