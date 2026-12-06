@@ -246,11 +246,15 @@ describe("R-4.1-5 警告（拒否しない）", () => {
     "window.addEventListener('pointerdown', () => {}); GF.score = 1;",
     'document.addEventListener("touchstart", f); GF.score = 1;',
     "canvas.addEventListener(`keydown`, f); GF.score = 1;",
+    // click は指のタップから出ない（SDK が touch の既定の動作を止める。#313）ので、警告して気づかせる
+    "button.addEventListener('click', f); GF.score = 1;",
+    "button.addEventListener('dblclick', f); GF.score = 1;",
   ])("R-4.1-5 DIRECT_INPUT: %s", (script) => {
     expect(warningsOf(html({ script }))).toEqual(["DIRECT_INPUT"]);
   });
 
-  it("R-4.1-5 DIRECT_INPUT: on* 属性（onpointerdown / onclick は mouse 系ではないので対象外）", () => {
+  it("R-4.1-5 DIRECT_INPUT: on* 属性（onclick も含む。#313）", () => {
+    expect(warningsOf(html({ body: '<div onclick="f()"></div>' }))).toEqual(["DIRECT_INPUT"]);
     expect(warningsOf(html({ body: '<div onpointerdown="f()"></div>' }))).toEqual(["DIRECT_INPUT"]);
     expect(warningsOf(html({ body: '<div ontouchend="f()"></div>' }))).toEqual(["DIRECT_INPUT"]);
     expect(warningsOf(html({ body: '<div onload="f()"></div>' }))).toEqual([]);
