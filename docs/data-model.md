@@ -29,6 +29,7 @@ Postgres を正とし、Redis は派生値のキャッシュ、R2 は不変フ�
 | `calibration` | `uncalibrated`, `calibrated`, `review`, `invalid` | `scoring.md` A.7 |
 | `session_state` | `open`, `submitted`, `skipped`, `abandoned` | `run.md` A.6, A.9、`scoring.md` A.2 |
 | `session_mode` | `play`, `replay` | `protocol.md` |
+| `session_origin` | `run`, `trial`, `single` | 結果の出どころ。ランの手番、試遊ページ（`scoring.md` A.12）、ゲームページ（`scoring.md` A.13） |
 | `session_via` | `guest`, `timeout`, `error`, `noload` | 結果の種類（`scoring.md` A.1）。`noload` は読み込みの skip |
 | `verdict` | `provisional`, `accepted`, `rejected`, `flagged` | `scoring.md` A.3 |
 | `run_mode` | `endless`, `daily` | `run.md` A.2 |
@@ -137,7 +138,8 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `game_hash` | text | fk games。ランは計画の値、試遊は発行時の `posts.game_hash` を写す（下書きの試遊で内容が変わっても再現できる） |
 | `actor_id` | text | fk actors |
 | `device_kind` | `device_kind` | 結果を送ったリクエストの User-Agent から |
-| `run_id` | text null | fk runs。試遊ページは NULL |
+| `run_id` | text null | fk runs。試遊ページとゲームページは NULL |
+| `origin` | `session_origin` | `run_id` が非 NULL のときだけ `run`（CHECK）。試遊ページとゲームページはどちらも `run_id` が NULL なので、この列で見分ける（#307） |
 | `turn` | int null | ランの中の手番番号（0 始まり） |
 | `mode` | `session_mode` | |
 | `seed` | bigint | 32 bit 符号なし |
@@ -216,6 +218,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | --- | --- | --- |
 | `post_id` | text pk | |
 | `n` | int | 分布の件数 |
+| `plays` | int | プレイ数（遊ばれた回数。`scoring.md` A.13）。ランの手番の遊んだ結果とゲームページの結果。試遊ページは数えない |
 | `failures` | int | 失敗の数（満了と `error`。`scoring.md` A.4） |
 | `scores` | int[] | 昇順。上限 10,000 件（暫定、超えたら分位点 101 点に切り替え） |
 | `updated_at` | timestamptz | |
@@ -248,7 +251,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | I13 | `(run_id, turn)` は一意。`ended_at` が非 NULL のランは `settled` / `reached` / `avg_deviation` / `symbols` が変わらず、手番も足されない。`deck` / `new_indexes` / `game_hashes` / `miss_below` / `targets` / `seed` は挿入後に変わらない | unique、トリガー | `run.md` A.3、`scoring.md` A.9 |
 | I14 | `likes` / `reports` は 1 投稿につき 1 主体 1 回。主体が匿名なら通報の `weight = 0` | unique、受理時の検査（`actors.user_id` を見る） | `moderation.md`、`product.md` 3 |
 | I17 | `actors.device_id` は一意。1 ユーザーに複数の `actors` があってよいが、1 つの `actors` は 1 ユーザーにしか結びつかない（`user_id` は一度埋まったら変えない） | unique、トリガー | B.3 |
-| I15 | `post_stats` は `scoring.md` A.4 の条件を満たす結果だけを含む: ランの手番、`speed = 1.0`、verdict が `provisional` / `accepted`、`frames ≥ 0.9 × time_limit`、1 主体 5 件。verdict の変更と窓からの押し出しで外す | `post_stats` 更新の条件（受理と verdict 変更の両トランザクション）、日次の再計算との突き合わせ | `scoring.md` A.3, A.4 |
+| I15 | `post_stats` は `scoring.md` A.4 の条件を満たす結果だけを含む: ランの手番か、ゲームページの結果（`origin = single`）のうち主体・ゲームごとの最初の 3 件、`speed = 1.0`、verdict が `provisional` / `accepted`、`frames ≥ 0.9 × time_limit`、1 主体 5 件。verdict の変更と窓からの押し出しで外す | `post_stats` 更新の条件（受理と verdict 変更の両トランザクション）、日次の再計算との突き合わせ | `scoring.md` A.3, A.4 |
 | I16 | 同じ `actor_id`・お題・日付で `recorded = true` のランは 1 本 | 部分一意索引 | `run.md` A.2 |
 | I19 | `games` の `hash` / `size` / `r2_key` / `meta` / `created_at` は挿入後に変わらない。変えられるのは `stored_at` だけで、NULL から非 NULL へ 1 回。行は消せる（参照が無くなった内容の掃除）。計画の `time_limit`（`run.md` A.3）、目標点、リプレイがこれに頼る。静的検査を直して結果が変わる内容の扱いは別に決める（#180。却下した案: `runs` に `time_limits` を足して凍結する。目標点とリプレイの前提が別に残る） | トリガー | `run.md` A.3 |
 | I18 | `base_status` が `draft` から `limited` / `public` に変わるとき、`author_score` は非 NULL。`posts.game_hash` が変わる更新は `author_score` と `author_played_at` を NULL にする。`author_score` は 1 以上 | 公開の操作の検査、トリガー、CHECK | `product.md` 5.3、9。`scoring.md` A.12 |
