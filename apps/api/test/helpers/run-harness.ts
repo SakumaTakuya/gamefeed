@@ -252,6 +252,7 @@ export function useRunHarness(url: string) {
         baseURL: BASE,
         publish: { db: h.db, appOrigin: BASE, now: () => new Date(h.nowMs) },
         random: rng(1),
+        spaIndexHtml: SPA_INDEX,
       }),
   };
 
@@ -287,6 +288,8 @@ export function useRunHarness(url: string) {
       publish: { db: h.db, appOrigin: BASE, now: () => new Date(h.nowMs) },
       random: rng(1),
       spaIndexHtml: SPA_INDEX,
+      // 静止サムネの置き場はある（中身は空。画像を読むテストは posts.spec.ts）
+      thumbs: { getThumb: async () => null },
       replays: {
         async putReplay(key, gz) {
           if (h.replayFails) throw new Error("R2 に書けない");

@@ -110,6 +110,15 @@ dbSuite("共有リンクのプレビュー（run#A.14、R-run.A14-8）", () => {
       expect(content(html, "twitter:card")).toBe("summary_large_image");
     });
 
+    it("静止サムネの置き場（R2）が無い環境: キーが入っていても固定の 1 枚（届かない URL を絵にしない）", async () => {
+      await h.seedPost({ id: POST });
+      const res = await h.bareApp().request(`${BASE}/g/${POST}`);
+      const html = await res.text();
+      expect(content(html, "og:title")).toBe(POST);
+      expect(content(html, "og:image")).toBe(`${BASE}/og.png`);
+      expect(content(html, "twitter:card")).toBe("summary_large_image");
+    });
+
     it('題に " と < を含む投稿: 文字として出て、タグは増えない', async () => {
       // 題は公開後に変えられない（I10）ので、この題で置く
       await h.seedPost({ id: POST, title: '"><script>alert(1)</script>' });

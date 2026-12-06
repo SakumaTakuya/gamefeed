@@ -94,8 +94,16 @@ export async function runPreview(db: Db, runId: string): Promise<LinkPreview | n
   };
 }
 
-/** `/g/<post_id>`。見える投稿（limited / public）だけ。絵は静止サムネ、無ければ固定の 1 枚 */
-export async function postPreview(db: Db, postId: string): Promise<LinkPreview | null> {
+/**
+ * `/g/<post_id>`。見える投稿（limited / public）だけ。絵は静止サムネ、無ければ固定の 1 枚。
+ * @param thumbsServed `GET /api/posts/{id}/thumb` が画像を返せるか（R2 の設定があるか）。
+ *   無ければ、キーが入っていても固定の 1 枚にする（届かない URL を絵にしない）
+ */
+export async function postPreview(
+  db: Db,
+  postId: string,
+  thumbsServed: boolean,
+): Promise<LinkPreview | null> {
   if (!ULID.test(postId)) return null;
   const [row] = await db
     .select({ title: posts.title, handle: users.handle, thumbKey: posts.thumbKey })
@@ -108,7 +116,7 @@ export async function postPreview(db: Db, postId: string): Promise<LinkPreview |
       ),
     );
   if (!row) return null;
-  const thumb = row.thumbKey !== null && row.thumbKey !== MANUAL_THUMB_KEY;
+  const thumb = thumbsServed && row.thumbKey !== null && row.thumbKey !== MANUAL_THUMB_KEY;
   return {
     title: row.title,
     description: `つくった人: ${row.handle}`,

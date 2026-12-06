@@ -202,7 +202,9 @@ export function createApp(input: AppInput): Hono {
     linkPreviewRoutes(app, input.spaIndexHtml, {
       origin: baseURL,
       lookup: (kind, id) =>
-        kind === "r" ? runPreview(publish.db, id) : postPreview(publish.db, id),
+        kind === "r"
+          ? runPreview(publish.db, id)
+          : postPreview(publish.db, id, input.thumbs !== undefined),
     });
   }
 
