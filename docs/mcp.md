@@ -65,7 +65,7 @@
 | `post_id`, `title`, `status`, `url` | `status` は投稿状態（`restricted` を含む 6 値） |
 | `trial_url` | 試遊ページの URL（`<app-origin>/draft/<post_id>`。A.9）。`draft` / `limited` / `public` のときだけ。他は `null`。`draft` では `url` と同じ。公開後は `url` がゲームページなので、作者が遊び直す入口はこちら（#276） |
 | `calibration` | `uncalibrated` / `calibrated` / `review` / `invalid` |
-| `plays`, `likes` | `post_stats.n` と、`likes` を `post_id` で数えた件数 |
+| `plays`, `likes` | プレイ数（`post_stats.plays`。遊ばれた回数で、ゲームページの単発プレイも入る。`scoring.md` A.13）と、`likes` を `post_id` で数えた件数。#307 より前は分布の件数（`post_stats.n`）だった |
 | `calibration_remaining` | 校正までの残りプレイ数（`uncalibrated` のとき）。分布が校正に要る件数に届くまでの残りで、5 − `n`（0 未満にはしない）。0 でも、検査に当たる分布（全部同じ点など。`scoring.md` A.7）の間は `uncalibrated` のまま |
 | `author_score` | 作者の点（`scoring.md` A.12）。無ければ `null`。`draft` で `null` の間は公開できない |
 | `restricted_reason` | `restricted` のときだけ。通報カテゴリの集計（`moderation.md` A.4）。`{category: count}`。`resolution = dismissed` の通報は数えない（B.9） |
