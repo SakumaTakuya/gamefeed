@@ -15,6 +15,10 @@ import * as s from "../../src/db/schema.ts";
 
 export const BASE = "https://app.example.test";
 export const START = Date.UTC(2026, 10, 19, 3, 0, 0);
+/** SPA の HTML の代わり（共有リンクのひな形。run#A.14）。目印は link-preview.ts と同じ */
+export const SPA_INDEX = `<!doctype html><html lang="ja"><head><meta charset="UTF-8" />
+<!--gf:head--><title>GameFeed</title><!--/gf:head-->
+<script type="module" src="/assets/index-test.js"></script></head><body><div id="root"></div></body></html>`;
 export const DEVICE_A = "0123456789abcdef0123456789abcdef";
 export const DURATION_FRAMES = 300;
 export const TARGET = 12;
@@ -80,6 +84,8 @@ const BASE_META: Record<string, unknown> = {
 
 export interface PostOpts {
   id?: string;
+  /** 題。既定は id と同じ */
+  title?: string;
   calibration?: "uncalibrated" | "calibrated";
   status?: "public" | "limited";
   userId?: string;
@@ -152,7 +158,7 @@ export function useRunHarness(url: string) {
         id,
         userId: o.userId ?? "author",
         gameHash,
-        title: id,
+        title: o.title ?? id,
         prompt: "",
         treeId: id,
         depth: 0,
@@ -280,6 +286,7 @@ export function useRunHarness(url: string) {
       baseURL: BASE,
       publish: { db: h.db, appOrigin: BASE, now: () => new Date(h.nowMs) },
       random: rng(1),
+      spaIndexHtml: SPA_INDEX,
       replays: {
         async putReplay(key, gz) {
           if (h.replayFails) throw new Error("R2 に書けない");

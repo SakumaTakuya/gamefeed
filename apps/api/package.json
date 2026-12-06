@@ -18,6 +18,7 @@
     "post-publish": "tsx scripts/post-publish.ts",
     "daily": "tsx scripts/daily.ts",
     "harness:e2e": "tsx test/e2e/harness.e2e.ts",
+    "og-image": "tsx scripts/og-image.ts",
     "gen:guide": "tsx scripts/gen-guide.ts"
   },
   "dependencies": {

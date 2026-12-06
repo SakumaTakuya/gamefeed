@@ -16,6 +16,14 @@ import { createDb } from "./db/client.ts";
 import { finishRun } from "./finish.ts";
 import { createServeKv } from "./kv.ts";
 import { likePost } from "./likes.ts";
+import {
+  DEFAULT_PREVIEW,
+  headTags,
+  type LinkPreview,
+  postPreview,
+  renderIndex,
+  runPreview,
+} from "./link-preview.ts";
 import { createMcpFetchHandler } from "./mcp.ts";
 import { parseModerationReason, restorePost } from "./moderation.ts";
 import { consentPage, signInPage } from "./pages.ts";
@@ -46,6 +54,7 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/runs/:id/turns/:t 手番 t の結果を記録に足す（そのランの主体だけ。run#A.3、sc#A.2）
 //   /api/runs/:id/finish   ランを閉じて成績表を凍結する（そのランの主体だけ。run#A.3、sc#A.9）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
+//   /r/:id, /g/:id         共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
 // Vercel の rewrite は vercel.json。/.well-known/* も関数に流す必要がある。
 
 export interface AppDeps {
@@ -63,6 +72,68 @@ export interface AppDeps {
   moderatorIds?: readonly string[];
   /** [0, 1) の乱数。山札の抽選（run#A.10）とランの seed に使う。既定は Math.random。テストは seed から決まるものを渡す */
   random?: () => number;
+  /**
+   * SPA の HTML（apps/web をビルドした index.html）。共有リンク `/r/*`・`/g/*` のひな形（run#A.14）。
+   * 無ければその経路は作らない（手元では Vite が SPA を配る）
+   */
+  spaIndexHtml?: string;
+}
+
+/**
+ * ビルドのときに esbuild が埋める（scripts/build.ts の define）。テストと手元の起動では未定義。
+ * 関数の実行環境から apps/web/dist は読めないので、文字列として束に入れる
+ */
+declare const __SPA_INDEX_HTML__: string | undefined;
+const EMBEDDED_SPA_INDEX = typeof __SPA_INDEX_HTML__ === "string" ? __SPA_INDEX_HTML__ : undefined;
+
+/** プレビューの値を読むのを待つ上限。超えたら既定の値でページを返す（遊ぶ側を待たせない） */
+const PREVIEW_TIMEOUT_MS = 1500;
+
+/**
+ * 共有リンク（run#A.14）。SPA の HTML の <head> に、リンクごとの題・説明・絵を入れて返す。
+ * 値が決まらない・読めないときは `/` と同じ値で、どの場合も 200 で SPA を返す（開けるかどうかは SPA と API が決める）。
+ * @param lookup 設定が足りず DB が無いときは渡さない（既定の値だけを返す）
+ */
+function linkPreviewRoutes(
+  app: Hono,
+  template: string,
+  o: {
+    origin?: string;
+    lookup?: (kind: "r" | "g", id: string) => Promise<LinkPreview | null>;
+  },
+): void {
+  const handle = (kind: "r" | "g") => async (c: Context) => {
+    const url = new URL(c.req.url);
+    const id = url.pathname.slice(3).replace(/\/$/, "");
+    let preview: LinkPreview | null = null;
+    let failed = false;
+    if (o.lookup) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        preview = await Promise.race([
+          o.lookup(kind, id),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("timeout")), PREVIEW_TIMEOUT_MS);
+          }),
+        ]);
+      } catch {
+        failed = true;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const tags = headTags(preview ?? DEFAULT_PREVIEW, {
+      origin: o.origin ?? url.origin,
+      path: url.pathname,
+    });
+    return c.html(renderIndex(template, tags), 200, {
+      // 値は閉じたラン・公開済みの内容から決まり、ほぼ変わらない。読めなかったときの既定の値は残さない
+      "cache-control": failed ? "no-store" : "public, max-age=0, s-maxage=60",
+      "x-content-type-options": "nosniff",
+    });
+  };
+  app.get("/r/*", handle("r"));
+  app.get("/g/*", handle("g"));
 }
 
 const RUN_ERROR_STATUS = {
@@ -92,7 +163,7 @@ const AUTHOR_PLAY_ERROR_STATUS = {
   invalid_result: 422,
 } as const;
 
-export type AppInput = AppDeps | { missing: string[] };
+export type AppInput = AppDeps | { missing: string[]; spaIndexHtml?: string };
 
 export function createApp(input: AppInput): Hono {
   const app = new Hono();
@@ -114,6 +185,8 @@ export function createApp(input: AppInput): Hono {
     ]) {
       app.all(path, notConfigured);
     }
+    // 設定が足りなくても、共有リンクは SPA を返す（題と絵は既定の値）
+    if (input.spaIndexHtml) linkPreviewRoutes(app, input.spaIndexHtml, {});
     return app;
   }
 
@@ -124,6 +197,14 @@ export function createApp(input: AppInput): Hono {
 
   app.all(`${AUTH_BASE_PATH}/*`, (c) => authHandler(c.req.raw));
   app.get("/.well-known/*", (c) => authHandler(c.req.raw));
+
+  if (input.spaIndexHtml) {
+    linkPreviewRoutes(app, input.spaIndexHtml, {
+      origin: baseURL,
+      lookup: (kind, id) =>
+        kind === "r" ? runPreview(publish.db, id) : postPreview(publish.db, id),
+    });
+  }
 
   app.get(SIGN_IN_PAGE, (c) => c.html(signInPage()));
   app.get(CONSENT_PAGE, (c) => c.html(consentPage()));
@@ -368,8 +449,9 @@ export function createApp(input: AppInput): Hono {
 /** 環境変数から app を組む。足りなければ認証系だけ 503 にした app を返す。 */
 export function createAppFromEnv(env: Record<string, string | undefined>): Hono {
   const result = configFromEnv(env);
-  if (!result.ok) return createApp({ missing: result.missing });
-  return createApp(depsFromConfig(result.config));
+  const spa = EMBEDDED_SPA_INDEX ? { spaIndexHtml: EMBEDDED_SPA_INDEX } : {};
+  if (!result.ok) return createApp({ missing: result.missing, ...spa });
+  return createApp({ ...depsFromConfig(result.config), ...spa });
 }
 
 export function depsFromConfig(config: ApiConfig): AppDeps {
