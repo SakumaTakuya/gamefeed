@@ -121,6 +121,7 @@ export async function recordAuthorPlay(
       gameHash: post.game_hash,
       actorId: input.actor.id,
       deviceKind: input.deviceKind,
+      origin: "trial",
       mode: "play",
       seed: body.seed,
       speed: body.speed.toFixed(3),

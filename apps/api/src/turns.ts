@@ -28,6 +28,7 @@ import {
   playedSeconds,
   ratioOf,
   readTurnResult,
+  SINGLE_DISTRIBUTION_FIRST,
   serverRealtimeOk,
   tallyOf,
   turnAt,
@@ -120,7 +121,7 @@ function without(sorted: readonly number[], value: number): number[] {
   return i < 0 ? [...sorted] : [...sorted.slice(0, i), ...sorted.slice(i + 1)];
 }
 
-async function calibrationOf(tx: Db, postId: string): Promise<Calibration> {
+export async function calibrationOf(tx: Db, postId: string): Promise<Calibration> {
   const [post] = await tx.execute<{ calibration: Calibration }>(
     sql`select calibration from posts where id = ${postId}`,
   );
@@ -273,56 +274,19 @@ async function settleInTx(
     : outcomeOf({ via: body.via as "timeout" | "error" | "noload" }, missBelow);
 
   if (tally) {
-    // 1 主体 5 件の窓: この主体の、集計に入っている直近 5 件のうち最古が押し出される。
-    // 窓は分布と失敗の数で共有する（sc#A.4）。集計に入らない結果は窓を進めない
-    const [pushed] = await tx.execute<{ via: string; score: number | null }>(sql`
-      select via, score from sessions
-      where post_id = ${postId} and actor_id = ${input.actor.id} and state = 'submitted'
-        and run_id is not null
-        and speed = 1
-        and (via in ('timeout', 'error')
-          or (via = 'guest' and verdict in ('provisional', 'accepted')
-            and frames >= ${DISTRIBUTION_MIN_FRAMES_RATIO}::numeric * time_limit))
-      order by submitted_at desc, id desc
-      offset ${DISTRIBUTION_WINDOW - 1} limit 1`);
-    let scores = dist;
-    let failures = stat?.failures ?? 0;
-    if (pushed?.via === "guest" && pushed.score !== null) scores = without(scores, pushed.score);
-    else if (pushed) failures = Math.max(0, failures - 1);
-    if (tally === "distribution" && played) {
-      scores = [...scores, played.score].sort((a, b) => a - b);
-    } else {
-      failures++;
-    }
-    await tx
-      .update(postStats)
-      .set({ n: scores.length, scores, failures, updatedAt: now })
-      .where(eq(postStats.postId, postId));
-
-    // 校正（sc#A.7）。未校正からは calibrated か invalid へ、校正済みからは invalid へ進む（20 件以上で
-    // 検査に当たったとき。校正は 5 件なので、校正済みの後に当たることがある。sc#B.12）。
-    // invalid は終端。review はここでは変えない
-    const verdict =
-      calibration === "uncalibrated" || calibration === "calibrated"
-        ? calibrationVerdict(scores, failures)
-        : null;
-    const decided = verdict !== null && verdict !== calibration ? verdict : null;
-    if (decided) {
-      await tx.execute(
-        sql`update posts set calibration = ${decided}::calibration where id = ${postId}`,
-      );
-      calibration = decided;
-    }
-    if (decided === "calibrated") {
-      // limited は校正済みになる遷移で public に昇格する。制限中と upheld の通報がある投稿は昇格しない（mo#A.2）
-      await tx.execute(sql`
-        update posts set base_status = 'public'
-        where id = ${postId} and base_status = 'limited'
-          and exists (select 1 from post_status ps where ps.id = posts.id and ps.status = 'limited')
-          and not exists (
-            select 1 from reports r where r.post_id = posts.id and r.resolution = 'upheld')`);
-    }
+    calibration = await applyTally(tx, {
+      postId,
+      actorId: input.actor.id,
+      tally,
+      score: played?.score ?? null,
+      dist,
+      failures: stat?.failures ?? 0,
+      calibration,
+      now,
+    });
   }
+  // プレイ数（sc#A.13）: 遊んだ結果は、速度によらず、集計に入らなくても数える
+  if (played) await countPlay(tx, postId);
 
   // 記録に足す（I7）。ランの手番は submitted の 1 行で、open で入ることはない（dm#A.3）
   const sessionId = ulid(now.getTime());
@@ -333,6 +297,7 @@ async function settleInTx(
     actorId: input.actor.id,
     deviceKind: input.deviceKind,
     runId: run.id,
+    origin: "run",
     turn: t,
     mode: "play",
     seed,
@@ -381,4 +346,94 @@ async function settleInTx(
     result: { ok: true, value },
     ...(played ? { replay: { sessionId, seed, speed, inputs: played.inputs } } : {}),
   };
+}
+
+/** プレイ数（遊ばれた回数。sc#A.13）を 1 増やす。ランの手番とゲームページの遊んだ結果で呼ぶ。試遊では呼ばない */
+export async function countPlay(tx: Db, postId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into post_stats (post_id, plays) values (${postId}, 1)
+    on conflict (post_id) do update set plays = post_stats.plays + 1`);
+}
+
+/**
+ * 集計（分布か失敗の数。sc#A.4）に 1 件足し、窓から押し出される 1 件を引き、校正（sc#A.7）を進める。
+ * ランの手番（`settleTurn`）とゲームページの結果（`recordSinglePlay`）が共用する。
+ * 呼ぶ側が `post_stats` の行ロックを取り、その中で読んだ `dist`（昇順）と `failures` を渡す。
+ * この結果の `sessions` の行は、呼んだ後に挿入する（窓は「今ある行」から押し出す 1 件を探す）。
+ * @returns 進んだ後の校正状態
+ */
+export async function applyTally(
+  tx: Db,
+  a: {
+    postId: string;
+    actorId: string;
+    tally: "distribution" | "failure";
+    /** 遊んだ結果の点数。失敗（満了・error）は null */
+    score: number | null;
+    dist: number[];
+    failures: number;
+    calibration: Calibration;
+    now: Date;
+  },
+): Promise<Calibration> {
+  const { postId, now } = a;
+  let calibration = a.calibration;
+  // 1 主体 5 件の窓: この主体の、集計に入っている直近 5 件のうち最古が押し出される。
+  // 窓は分布と失敗の数で共有し、ランの手番とゲームページの結果も区別しない（sc#A.4）。
+  // 集計に入っているのは、ランの手番と、ゲームページの結果のうちこの主体・このゲームの最初の 3 件（sc#A.13）。
+  // 集計に入らない結果は窓を進めない
+  const [pushed] = await tx.execute<{ via: string; score: number | null }>(sql`
+    select via, score from (
+      select s.*,
+        case when s.origin = 'single'
+          then row_number() over (partition by s.origin order by s.submitted_at, s.id) end as nth
+      from sessions s
+      where s.post_id = ${postId} and s.actor_id = ${a.actorId} and s.state = 'submitted'
+        and s.origin in ('run', 'single')
+    ) e
+    where (e.origin = 'run' or e.nth <= ${SINGLE_DISTRIBUTION_FIRST})
+      and speed = 1
+      and (via in ('timeout', 'error')
+        or (via = 'guest' and verdict in ('provisional', 'accepted')
+          and frames >= ${DISTRIBUTION_MIN_FRAMES_RATIO}::numeric * time_limit))
+    order by submitted_at desc, id desc
+    offset ${DISTRIBUTION_WINDOW - 1} limit 1`);
+  let scores = a.dist;
+  let failures = a.failures;
+  if (pushed?.via === "guest" && pushed.score !== null) scores = without(scores, pushed.score);
+  else if (pushed) failures = Math.max(0, failures - 1);
+  if (a.tally === "distribution" && a.score !== null) {
+    scores = [...scores, a.score].sort((x, y) => x - y);
+  } else {
+    failures++;
+  }
+  await tx
+    .update(postStats)
+    .set({ n: scores.length, scores, failures, updatedAt: now })
+    .where(eq(postStats.postId, postId));
+
+  // 校正（sc#A.7）。未校正からは calibrated か invalid へ、校正済みからは invalid へ進む（20 件以上で
+  // 検査に当たったとき。校正は 5 件なので、校正済みの後に当たることがある。sc#B.12）。
+  // invalid は終端。review はここでは変えない
+  const verdict =
+    calibration === "uncalibrated" || calibration === "calibrated"
+      ? calibrationVerdict(scores, failures)
+      : null;
+  const decided = verdict !== null && verdict !== calibration ? verdict : null;
+  if (decided) {
+    await tx.execute(
+      sql`update posts set calibration = ${decided}::calibration where id = ${postId}`,
+    );
+    calibration = decided;
+  }
+  if (decided === "calibrated") {
+    // limited は校正済みになる遷移で public に昇格する。制限中と upheld の通報がある投稿は昇格しない（mo#A.2）
+    await tx.execute(sql`
+      update posts set base_status = 'public'
+      where id = ${postId} and base_status = 'limited'
+        and exists (select 1 from post_status ps where ps.id = posts.id and ps.status = 'limited')
+        and not exists (
+          select 1 from reports r where r.post_id = posts.id and r.resolution = 'upheld')`);
+  }
+  return calibration;
 }

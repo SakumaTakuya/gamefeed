@@ -155,6 +155,20 @@
       "when": 1796360302353,
       "tag": "0021_games_immutable",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796656295664,
+      "tag": "0022_session_origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796656296777,
+      "tag": "0023_post_stats_plays",
+      "breakpoints": true
     }
   ]
 }

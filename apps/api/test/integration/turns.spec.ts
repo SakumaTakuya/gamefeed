@@ -620,6 +620,7 @@ dbSuite("PUT /api/runs/{id}/turns/{t}（run#A.3、sc#A.2）", () => {
           gameHash: "h-1",
           actorId: actor?.id ?? "",
           deviceKind: "other",
+          origin: "trial",
           mode: "play",
           seed: 1,
           speed: "1.000",

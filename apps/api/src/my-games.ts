@@ -59,7 +59,9 @@ export async function listMyGames(
         authorScore: posts.authorScore,
         publishedAt: posts.publishedAt,
         updatedAt: posts.updatedAt,
-        plays: postStats.n,
+        plays: postStats.plays,
+        // 分布の件数。校正までの残りはここから出す（プレイ数とは別。sc#A.13）
+        n: postStats.n,
       })
       .from(posts)
       .leftJoin(postStats, eq(postStats.postId, posts.id))
@@ -117,7 +119,7 @@ export async function listMyGames(
         plays,
         likes: likeCount.get(r.id) ?? 0,
         ...(r.calibration === "uncalibrated"
-          ? { calibration_remaining: Math.max(0, CALIBRATION_MIN_PLAYS - plays) }
+          ? { calibration_remaining: Math.max(0, CALIBRATION_MIN_PLAYS - (r.n ?? 0)) }
           : {}),
         ...(st === "restricted" ? { restricted_reason: reasons.get(r.id) ?? {} } : {}),
         author_score: r.authorScore,

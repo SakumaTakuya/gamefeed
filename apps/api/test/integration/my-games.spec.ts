@@ -150,14 +150,15 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
     ]);
   });
 
-  it("R-mc.A3-2 plays は post_stats.n、likes は件数。calibration_remaining は 5 − n（uncalibrated のときだけ、0 未満にしない）", async () => {
+  it("R-mc.A3-2 R-sc.A13-3 plays は post_stats.plays（遊ばれた回数）、likes は件数。calibration_remaining は 5 − n（分布の件数から。uncalibrated のときだけ、0 未満にしない）", async () => {
     const a = await pub({ html: gameHtml({ salt: "a" }), publish: true });
     const b = await pub({ html: gameHtml({ salt: "b" }), publish: true });
     const c = await pub({ html: gameHtml({ salt: "c" }), publish: true });
     await db.insert(s.postStats).values([
-      { postId: a.post_id, n: 3, scores: [1, 2, 3] },
-      { postId: b.post_id, n: 25, scores: Array.from({ length: 25 }, (_, i) => i) },
-      { postId: c.post_id, n: 21, scores: Array.from({ length: 21 }, (_, i) => i) },
+      // プレイ数は分布の件数と別（速い周回やゲームページのやり直しで、プレイ数だけ増える。sc#A.13）
+      { postId: a.post_id, n: 3, scores: [1, 2, 3], plays: 9 },
+      { postId: b.post_id, n: 25, scores: Array.from({ length: 25 }, (_, i) => i), plays: 40 },
+      { postId: c.post_id, n: 21, scores: Array.from({ length: 21 }, (_, i) => i), plays: 21 },
     ]);
     await db.update(s.posts).set({ calibration: "calibrated" }).where(eq(s.posts.id, b.post_id));
     await addActor("a1");
@@ -169,9 +170,9 @@ dbSuite("list_my_games / unpublish_game（mc#A.3、mo#A.2）", () => {
     ]);
 
     const byId = new Map((await list()).map((g) => [g.post_id, g]));
-    expect(byId.get(a.post_id)).toMatchObject({ plays: 3, likes: 2, calibration_remaining: 2 });
+    expect(byId.get(a.post_id)).toMatchObject({ plays: 9, likes: 2, calibration_remaining: 2 });
     const gb = byId.get(b.post_id);
-    expect(gb).toMatchObject({ plays: 25, likes: 1, calibration: "calibrated" });
+    expect(gb).toMatchObject({ plays: 40, likes: 1, calibration: "calibrated" });
     expect(gb).not.toHaveProperty("calibration_remaining");
     expect(byId.get(c.post_id)).toMatchObject({ plays: 21, likes: 0, calibration_remaining: 0 });
   });
