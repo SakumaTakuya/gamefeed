@@ -50,6 +50,19 @@ export function installGuest(win: Window): void {
     guest.receive(ev.data);
   });
 
+  // iOS Safari のダブルタップ拡大を、CSS の判定に頼らずに止める（#313）。ランでは `touch-action: none` を
+  // 入れていても拡大した。入力は pointer イベントで受けるので、こちらを止めても届く。
+  // 代わりに、指のタップからは `click` が出なくなる（gc#A.5）。読み込み中のタップも止めるので、読み終える前に付ける
+  for (const type of ["touchstart", "touchend"] as const) {
+    win.addEventListener(
+      type,
+      (ev) => {
+        if (ev.cancelable) ev.preventDefault();
+      },
+      { passive: false },
+    );
+  }
+
   function onReady(): void {
     for (const el of Array.from(doc.querySelectorAll('meta[name="viewport"]'))) el.remove();
     const viewport = doc.createElement("meta");

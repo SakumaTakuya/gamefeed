@@ -12,17 +12,7 @@ const shown = {
 } satisfies CSSProperties;
 
 /** 先読み中（run#A.4）。大きさは表示中と同じにして、ゲームが正しい大きさで準備できるようにする */
-/**
- * 見えているゲームの下に置く（#313）。先読みは DOM の後ろ＝上に重なるので、そのままだと
- * iOS Safari がタップ位置のいちばん上の層として拾う疑いがある。表示中の側には z-index を書かない
- * （めくりが一時的に書いて消す。`Pages.tsx`）
- */
-const hidden = {
-  ...shown,
-  visibility: "hidden",
-  pointerEvents: "none",
-  zIndex: -1,
-} satisfies CSSProperties;
+const hidden = { ...shown, visibility: "hidden", pointerEvents: "none" } satisfies CSSProperties;
 
 export function GameFrame(props: {
   /** `gameUrl` が作った URL（se#A.2） */

@@ -49,6 +49,21 @@ describe("installGuest", () => {
     expect(f.sent.map((m) => m.type)).toEqual(["ready"]);
   });
 
+  it("touchstart / touchend の既定の動作を止める（iOS Safari のダブルタップ拡大。#313）", () => {
+    // 読み終える前から止める（読み込み中のタップでも拡大させない）
+    const f = install();
+    for (const type of ["touchstart", "touchend"]) {
+      // passive のままだと preventDefault が効かない
+      expect(f.win.options.get(type), type).toEqual({ passive: false });
+      let prevented = 0;
+      f.win.dispatch(type, { cancelable: true, preventDefault: () => prevented++ });
+      expect(prevented, type).toBe(1);
+      // 止められないイベント（スクロールが始まった後など）には呼ばない
+      f.win.dispatch(type, { cancelable: false, preventDefault: () => prevented++ });
+      expect(prevented, type).toBe(1);
+    }
+  });
+
   it("window.GF は書き換えられない", () => {
     const f = install();
     const before = f.win.GF;

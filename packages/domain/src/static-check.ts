@@ -387,8 +387,10 @@ function checkForbiddenElements(html: string, errors: Finding[]): void {
   });
 }
 
-const DIRECT_INPUT_RE = /addEventListener\s*\(\s*['"`](?:pointer|touch|mouse|key)[a-z]*['"`]/i;
-const ON_ATTR_RE = /\son(?:pointer|touch|mouse|key)[a-z]*\s*=/i;
+// click / dblclick も含める: SDK が touch の既定の動作を止めるので、指のタップからは出ない（gc#A.5、#313）
+const INPUT_EVENT = "(?:(?:pointer|touch|mouse|key)[a-z]*|(?:dbl)?click)";
+const DIRECT_INPUT_RE = new RegExp(`addEventListener\\s*\\(\\s*['"\`]${INPUT_EVENT}['"\`]`, "i");
+const ON_ATTR_RE = new RegExp(`\\son${INPUT_EVENT}\\s*=`, "i");
 
 /** 入力イベントの直接購読（gc#A.5）。文字列中のイベント名を見るので blank 前のコードで探す */
 function checkDirectInput(html: string, warnings: Finding[]): void {
@@ -414,8 +416,9 @@ function checkDirectInput(html: string, warnings: Finding[]): void {
   if (offset === undefined) return;
   warnings.push({
     code: "DIRECT_INPUT",
-    message: "入力イベントを直接購読しています。動きますが、リプレイに記録されません。",
-    fix: "pointer / touch / mouse / key のイベントは GF.onInput((ev) => …) で受け取ってください。",
+    message:
+      "入力イベントを直接購読しています。リプレイに記録されません。click は指のタップでは呼ばれません。",
+    fix: "pointer / touch / mouse / key / click のイベントは GF.onInput((ev) => …) で受け取ってください。",
     line: lineAt(html, offset),
   });
 }
