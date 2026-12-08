@@ -35,6 +35,11 @@ export interface PublicPost {
    * 校正済みの投稿だけ（product#9 の 5）。それ以外は null
    */
   stats: { plays: number; likes: number; histogram: HistogramBin[] } | null;
+  /**
+   * 作者の点（sc#A.12）。校正済みでない投稿だけ（結果の幕の「つくった人は n 点」。run#A.14）。
+   * 校正済みになったら null（偏差値と分布の表示に替わる）。作者の点が無い投稿も null
+   */
+  author_score: number | null;
   /** 静止サムネがあるか。あれば `GET /api/posts/{id}/thumb` で取れる（mc#A.9）。無ければ「？」の枠 */
   thumb: boolean;
 }
@@ -88,7 +93,8 @@ export async function readPublicPost(
         : sql<boolean>`false`,
       calibration: posts.calibration,
       thumbKey: posts.thumbKey,
-      plays: postStats.n,
+      plays: postStats.plays,
+      authorScore: posts.authorScore,
       scores: postStats.scores,
       // 選択列の副問い合わせでは表名を自分で書く（drizzle は `${posts.id}` を表名なしの "id" にする）
       likes: sql<number>`(select count(*)::int from likes l where l.post_id = "posts"."id")`,
@@ -114,6 +120,7 @@ export async function readPublicPost(
             histogram: histogram([...(row.scores ?? [])].sort((a, b) => a - b)),
           }
         : null,
+    author_score: row.calibration === "calibrated" ? null : row.authorScore,
     thumb: hasThumb(row.thumbKey),
   };
 }

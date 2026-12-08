@@ -46,6 +46,8 @@ export const calibration = pgEnum("calibration", [
 ]);
 export const sessionState = pgEnum("session_state", ["open", "submitted", "skipped", "abandoned"]);
 export const sessionMode = pgEnum("session_mode", ["play", "replay"]);
+/** 結果の出どころ（dm#A.3）。ランの手番、試遊ページ（sc#A.12）、ゲームページ（sc#A.13） */
+export const sessionOrigin = pgEnum("session_origin", ["run", "trial", "single"]);
 // 結果の種類（sc#A.1）。noload は読み込みの skip（セッションが始まらなかった）
 export const sessionVia = pgEnum("session_via", ["guest", "timeout", "error", "noload"]);
 export const verdict = pgEnum("verdict", ["provisional", "accepted", "rejected", "flagged"]);
@@ -204,6 +206,11 @@ export const sessions = pgTable(
       .references(() => actors.id),
     deviceKind: deviceKind("device_kind").notNull(),
     runId: text("run_id").references((): AnyPgColumn => runs.id),
+    /**
+     * 出どころ。試遊ページとゲームページはどちらも `run_id` が NULL なので、この列で見分ける（#307）。
+     * 書かずに挿入した行は、トリガー `sessions_origin_default` が `run_id` から入れる（0023）
+     */
+    origin: sessionOrigin("origin").notNull(),
     turn: integer("turn"),
     mode: sessionMode("mode").notNull(),
     // seed は 32bit 符号なし（protocol#A.3 の例 2891734521）なので bigint
@@ -235,6 +242,7 @@ export const sessions = pgTable(
       "sessions_submitted_at_iff_submitted",
       sql`(${t.submittedAt} IS NOT NULL) = (${t.state} = 'submitted')`,
     ),
+    check("sessions_origin_matches_run", sql`(${t.runId} IS NOT NULL) = (${t.origin} = 'run')`),
     check("sessions_via_iff_submitted", sql`(${t.via} IS NOT NULL) = (${t.state} = 'submitted')`),
     // gc#A.4: 0 ≤ score ≤ 2^31−1（integer の上限）
     check("sessions_score_nonnegative", sql`${t.score} IS NULL OR ${t.score} >= 0`),
@@ -478,6 +486,8 @@ export const postStats = pgTable(
       .primaryKey()
       .references(() => posts.id),
     n: integer("n").notNull().default(0),
+    /** プレイ数（遊ばれた回数。sc#A.13）。ランの手番の遊んだ結果とゲームページの結果。試遊ページは数えない */
+    plays: integer("plays").notNull().default(0),
     /** 失敗の数（満了と error。sc#A.4）。分布には入れず、校正の失敗率に使う（sc#A.7） */
     failures: integer("failures").notNull().default(0),
     /** 昇順。上限 10,000 件（暫定） */

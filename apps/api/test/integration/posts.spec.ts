@@ -132,6 +132,8 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       published_at: NOW.toISOString(),
       liked: false,
       stats: null,
+      // 校正前は作者の点を返す（結果の幕の「つくった人は n 点」。run#A.14。値は publishFlow の試遊）
+      author_score: 12,
       thumb: false,
     });
   });
@@ -148,6 +150,8 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
       published_at: NOW.toISOString(),
       liked: false,
       stats: null,
+      // 校正前は作者の点を返す（結果の幕の「つくった人は n 点」。run#A.14。値は publishFlow の試遊）
+      author_score: 12,
       thumb: false,
     });
   });
@@ -327,8 +331,10 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     id: string,
     calibration: "uncalibrated" | "calibrated" | "review" | "invalid",
     scores: number[],
+    /** プレイ数（遊ばれた回数。sc#A.13）。分布の件数とは別に持つので、違う値にしておく */
+    plays = scores.length + 7,
   ): Promise<void> {
-    await db.insert(s.postStats).values({ postId: id, n: scores.length, scores });
+    await db.insert(s.postStats).values({ postId: id, n: scores.length, scores, plays });
     await db.update(s.posts).set({ calibration }).where(eq(s.posts.id, id));
   }
   const statsOf = async (id: string) =>
@@ -375,18 +381,18 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     expect((await thumb("x")).status).toBe(404);
   });
 
-  it("R-run.A14-6 校正済みの投稿は stats にプレイ数（分布の件数）といいね数を返す", async () => {
+  it("R-run.A14-6 R-sc.A13-3 校正済みの投稿は stats にプレイ数（遊ばれた回数。分布の件数ではない）といいね数を返す", async () => {
     const id = await post(true);
-    await setStats(id, "calibrated", DIST);
-    expect(await statsOf(id)).toMatchObject({ plays: 20, likes: 0 });
+    await setStats(id, "calibrated", DIST, 57);
+    expect(await statsOf(id)).toMatchObject({ plays: 57, likes: 0 });
     await like(id, DEVICE_A);
     await like(id, DEVICE_B);
     await like(id, DEVICE_B);
-    expect(await statsOf(id)).toMatchObject({ plays: 20, likes: 2 });
+    expect(await statsOf(id)).toMatchObject({ plays: 57, likes: 2 });
     // ほかの投稿の数は混ざらない
     const other = await post(true);
-    await setStats(other, "calibrated", [...DIST, 500]);
-    expect(await statsOf(other)).toMatchObject({ plays: 21, likes: 0 });
+    await setStats(other, "calibrated", [...DIST, 500], 3);
+    expect(await statsOf(other)).toMatchObject({ plays: 3, likes: 0 });
   });
 
   it("R-run.A14-7 校正済みの投稿は stats.histogram に点数の分布の区間を返す（domain の histogram と同じ値。分布そのものは返さない）", async () => {
@@ -395,7 +401,7 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     const stats = (await statsOf(id)) as {
       histogram: { from: number; to: number; count: number }[];
     };
-    expect(stats).toEqual({ plays: 20, likes: 0, histogram: histogram(DIST) });
+    expect(stats).toEqual({ plays: 27, likes: 0, histogram: histogram(DIST) });
     expect(stats.histogram).toHaveLength(12);
     expect(stats.histogram.reduce((sum, b) => sum + b.count, 0)).toBe(20);
     expect(Object.keys(stats)).not.toContain("scores");
@@ -403,6 +409,21 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     const shuffled = await post(true);
     await setStats(shuffled, "calibrated", [...DIST].reverse());
     expect(((await statsOf(shuffled)) as typeof stats).histogram).toEqual(histogram(DIST));
+  });
+
+  it("R-run.A14-11 作者の点（author_score）は校正済みでない投稿にだけ返す。校正済みは null", async () => {
+    const id = await post(true);
+    const scoreOf = async () =>
+      ((await (await get(id)).json()) as { author_score: unknown }).author_score;
+    expect(await scoreOf()).toBe(12);
+    await setStats(id, "calibrated", DIST);
+    expect(await scoreOf()).toBeNull();
+    // 作者の点が無い投稿（#254 より前の公開で、試遊し直していないもの）は null
+    const old = await post(true);
+    await db.execute(
+      sql`update posts set author_score = null, author_played_at = null where id = ${old}`,
+    );
+    expect(((await (await get(old)).json()) as { author_score: unknown }).author_score).toBeNull();
   });
 
   it("R-run.A14-6 校正済みでない投稿（未校正・要確認・不成立、集計の行が無い）は stats が null", async () => {

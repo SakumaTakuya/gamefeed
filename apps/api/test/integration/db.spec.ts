@@ -142,6 +142,8 @@ dbSuite("data-model.md データモデル", () => {
       gameHash: "h-1",
       actorId: "a-1",
       deviceKind: "ios",
+      // 出どころは run_id と揃える（CHECK sessions_origin_matches_run）
+      origin: extra.runId ? "run" : "trial",
       mode: "play",
       seed: 2891734521,
       speed: "1.000",
@@ -217,6 +219,7 @@ dbSuite("data-model.md データモデル", () => {
       expect(enums.calibration).toEqual(["uncalibrated", "calibrated", "review", "invalid"]);
       expect(enums.session_state).toEqual(["open", "submitted", "skipped", "abandoned"]);
       expect(enums.session_mode).toEqual(["play", "replay"]);
+      expect(enums.session_origin).toEqual(["run", "trial", "single"]);
       expect(enums.session_via).toEqual(["guest", "timeout", "error", "noload"]);
       expect(enums.verdict).toEqual(["provisional", "accepted", "rejected", "flagged"]);
       expect(enums.run_mode).toEqual(["endless", "daily"]);
@@ -551,6 +554,49 @@ dbSuite("data-model.md データモデル", () => {
             ),
           /runs.mode/,
         );
+      });
+    });
+
+    it("origin は run_id と揃う: run_id があれば run、無ければ trial か single（#307、#310）", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        await seedRun(tx);
+        await tx.insert(s.sessions).values(session({ id: "s-run", runId: "r-1", turn: 0 }));
+        await tx.insert(s.sessions).values(session({ id: "s-trial", origin: "trial" }));
+        await tx.insert(s.sessions).values(session({ id: "s-single", origin: "single" }));
+        for (const [extra, id] of [
+          [{ origin: "run" }, "s-1"],
+          [{ origin: "trial", runId: "r-1", turn: 1 }, "s-2"],
+          [{ origin: "single", runId: "r-1", turn: 1 }, "s-3"],
+        ] as const) {
+          await rejects(
+            tx,
+            (t) => t.insert(s.sessions).values(session({ id, ...extra })),
+            /sessions_origin_matches_run/,
+          );
+        }
+      });
+    });
+
+    it("origin を書かない挿入（マイグレーションを当てた後の、前のコード）は、run_id から入る", async () => {
+      await rolledBack(async (tx) => {
+        await seedAll(tx);
+        await seedRun(tx);
+        // 前のコードの INSERT は origin の列を知らない。列を書かない SQL で確かめる
+        const insert = (id: string, run: string | null, turn: number | null) =>
+          tx.execute(sql`
+          insert into sessions (id, post_id, game_hash, actor_id, device_kind, run_id, turn, mode, seed, speed, time_limit)
+          values (${id}, 'p-1', 'h-1', 'a-1', 'ios', ${run}, ${turn}, 'play', 1, 1.000, 300)`);
+        await insert("s-old-run", "r-1", 0);
+        await insert("s-old-trial", null, null);
+        const rows = await tx
+          .select({ id: s.sessions.id, origin: s.sessions.origin })
+          .from(s.sessions)
+          .orderBy(s.sessions.id);
+        expect(rows).toEqual([
+          { id: "s-old-run", origin: "run" },
+          { id: "s-old-trial", origin: "trial" },
+        ]);
       });
     });
 

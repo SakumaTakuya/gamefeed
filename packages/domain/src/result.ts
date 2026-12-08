@@ -10,6 +10,11 @@ export const REALTIME_SLACK_SEC = 3;
 export const DISTRIBUTION_MIN_FRAMES_RATIO = 0.9;
 /** 1 主体 1 ゲームにつき分布に入る直近の件数（sc#A.4、暫定） */
 export const DISTRIBUTION_WINDOW = 5;
+/**
+ * ゲームページの結果（sc#A.13）のうち、分布に入れる件数。主体・ゲームごとに、古い順に数えてここまで（暫定）。
+ * 「もう一回」で続けて遊べるので、やり込んだ後の点を入れない（sc#B.14）
+ */
+export const SINGLE_DISTRIBUTION_FIRST = 3;
 /** 0 張り付きで invalid にする 0 の割合（sc#A.7、暫定） */
 export const ZERO_STUCK_RATIO = 0.8;
 

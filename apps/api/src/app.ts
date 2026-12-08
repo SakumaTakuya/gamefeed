@@ -34,6 +34,7 @@ import type { PublishDeps } from "./publish.ts";
 import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
 import { createRun, parseCreateRunInput, type RunError } from "./runs.ts";
+import { recordSinglePlay } from "./single-plays.ts";
 import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns.ts";
 
 // REST API・Better Auth・MCP サーバはすべてこの app に載せる。
@@ -53,6 +54,7 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/runs              ランの作成（匿名可。主体は X-Device-Id。run#A.3）
 //   /api/runs/:id/turns/:t 手番 t の結果を記録に足す（そのランの主体だけ。run#A.3、sc#A.2）
 //   /api/runs/:id/finish   ランを閉じて成績表を凍結する（そのランの主体だけ。run#A.3、sc#A.9）
+//   /api/posts/:id/plays   ゲームページの結果（sc#A.13）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
 //   /r/:id, /g/:id         共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
 // Vercel の rewrite は vercel.json。/.well-known/* も関数に流す必要がある。
@@ -288,6 +290,33 @@ export function createApp(input: AppInput): Hono {
     if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
     if (outcome === "invalid") return c.json({ error: "invalid" }, 400);
     return c.json({ reported: true });
+  });
+
+  // ゲームページの結果（sc#A.13）。認証なし（主体は X-Device-Id）。プレイ数に数え、最初の 3 件は分布にも入れる
+  app.post("/api/posts/:id/plays", async (c) => {
+    c.header("cache-control", "no-store");
+    const deviceId = parseDeviceId(c.req.header(DEVICE_ID_HEADER));
+    if (!deviceId) return c.json({ error: "invalid_device" }, 400);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const deps = {
+      db: publish.db,
+      now: publish.now,
+      ...(input.replays ? { replays: input.replays } : {}),
+    };
+    // Cookie のセッションがあれば主体に利用者を結ぶ（作った人が自分のゲームを遊んだ結果の印になる）
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    const actor = await ensureActor(deps, deviceId, session?.user.id);
+    const result = await recordSinglePlay(deps, {
+      postId: c.req.param("id"),
+      actor,
+      deviceKind: deviceKindOf(c.req.header("user-agent")),
+      body,
+    });
+    if (result.ok) return c.json(result.value);
+    if (result.error === "invalid_result") {
+      return c.json({ error: result.error, reason: result.reason }, 422);
+    }
+    return c.json({ error: result.error }, result.error === "not_found" ? 404 : 400);
   });
 
   // 作者の点（sc#A.12）。試遊ページの遊んだ結果を保存し、等速で 1 点以上なら作者の点を置き換える
