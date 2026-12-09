@@ -3,6 +3,7 @@
 import { type GameMeta, histogramIndex, type SessionState } from "@gamefeed/domain";
 import type { Halt } from "../single/player.ts";
 import type { PostLookup, PostStats } from "./api.ts";
+import { gameShareText } from "./single-play.ts";
 
 /** 幕に出す数（校正済みの投稿だけ。product#9 の 5） */
 export type Counts = Pick<PostStats, "plays" | "likes">;
@@ -35,6 +36,13 @@ export type GameView =
       stats: Counts | null;
       /** 点数の分布。校正済みの投稿だけ。点数のある結果なら、その点数の入る棒に印が付く */
       histogram: HistogramView | null;
+      /**
+       * 「つくった人は n 点」（run#A.14）。校正前の投稿の、点数のある結果だけ。
+       * 点数だけでは良い点か分からないので、比べる相手を 1 人見せる。校正済みになったら偏差値と分布に替わる
+       */
+      author: string | null;
+      /** 共有の文面（run#A.14）。点数のある結果だけ。リンクは描く側が付ける */
+      shareText: string | null;
     }
   /** 配信されない投稿。理由は区別しない（mo#A.3、mc#A.9） */
   | { kind: "unavailable" }
@@ -107,6 +115,13 @@ export function gameView(p: {
           deviation,
           stats,
           histogram: histogramOf(r.score),
+          // サーバは校正済みの投稿に作者の点を返さない。念のため、数が出ている（校正済みの）ときは出さない
+          author:
+            found && found.authorScore !== null && found.stats === null
+              ? `つくった人は ${found.authorScore} 点`
+              : null,
+          // 題は投稿のもの。読めていなければ、ゲームのメタ宣言の題
+          shareText: gameShareText(found?.title ?? state.meta.title, r.score),
         };
       }
       const sub = r.via === "timeout" ? "時間切れ" : "エラー";
@@ -119,6 +134,8 @@ export function gameView(p: {
         deviation: null,
         stats,
         histogram: histogramOf(null),
+        author: null,
+        shareText: null,
       };
     }
     case "DESTROYED":

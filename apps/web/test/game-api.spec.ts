@@ -20,9 +20,21 @@ describe("readPostLookup", () => {
         handle: "taku-sakuma",
         liked: false,
         stats: null,
+        authorScore: null,
         thumb: false,
       },
     });
+  });
+
+  it("R-run.A14-11 author_score（校正前の投稿の作者の点）を読む。1 以上の整数でなければ「出さない」", () => {
+    const score = (b: unknown) => {
+      const r = readPostLookup(200, b);
+      return r.kind === "found" ? r.post.authorScore : "not found";
+    };
+    expect(score({ ...body, author_score: 12 })).toBe(12);
+    for (const author_score of [null, undefined, 0, -1, 1.5, "12", {}]) {
+      expect(score({ ...body, author_score })).toBeNull();
+    }
   });
 
   it("R-mc.A9-1 thumb を読む。無い・真偽値でないときは「サムネなし」（古い応答で画面を壊さない）", () => {
