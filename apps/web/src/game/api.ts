@@ -14,6 +14,11 @@ export interface PostInfo {
   liked: boolean;
   /** プレイ数といいね数。校正済みの投稿だけ（product#9 の 5）。それ以外・読めないときは null */
   stats: PostStats | null;
+  /**
+   * 作者の点（sc#A.12）。校正済みでない投稿だけ（結果の幕の「つくった人は n 点」。run#A.14）。
+   * 校正済み・作者の点が無い・読めないときは null
+   */
+  authorScore: number | null;
   /** 静止サムネがあるか（`GET /api/posts/{id}/thumb`。mc#A.9） */
   thumb: boolean;
 }
@@ -76,6 +81,8 @@ export function readPostLookup(status: number, body: unknown): PostLookup {
       handle: author.handle,
       liked: body.liked === true,
       stats: readStats(body.stats),
+      // 作者の点は 1 以上の整数（sc#A.12）。形が違えば出さない
+      authorScore: isCount(body.author_score) && body.author_score >= 1 ? body.author_score : null,
       thumb: body.thumb === true,
     },
   };

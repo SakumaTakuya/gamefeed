@@ -3,7 +3,17 @@
 import { useState } from "react";
 import { type ShareTarget, share, xIntentUrl } from "./share.ts";
 
-export function ShareButtons({ target }: { target: ShareTarget }) {
+/**
+ * @param look 見た目。既定は成績表（紙の上。drill.css の `dr-share*`）。
+ *   ゲームページの結果の幕（黒い幕の上で、drill.css を読んでいない）は、スタイルを渡す
+ */
+export function ShareButtons({
+  target,
+  look,
+}: {
+  target: ShareTarget;
+  look?: { box: React.CSSProperties; x: React.CSSProperties; sheet: React.CSSProperties };
+}) {
   const [copied, setCopied] = useState(false);
 
   const onShare = async () => {
@@ -21,10 +31,11 @@ export function ShareButtons({ target }: { target: ShareTarget }) {
   };
 
   return (
-    <div className="dr-share">
+    <div className={look ? undefined : "dr-share"} style={look?.box}>
       {/* X の公式のマーク（絵）は使っていない。文字の「X」（色と余白の決まりを確かめてから差し替える。hd の未解決） */}
       <a
-        className="dr-share-x"
+        className={look ? undefined : "dr-share-x"}
+        style={look?.x}
         href={xIntentUrl(target)}
         target="_blank"
         rel="noopener noreferrer"
@@ -32,7 +43,12 @@ export function ShareButtons({ target }: { target: ShareTarget }) {
       >
         X
       </a>
-      <button type="button" className="dr-share-sheet" onClick={onShare}>
+      <button
+        type="button"
+        className={look ? undefined : "dr-share-sheet"}
+        style={look?.sheet}
+        onClick={onShare}
+      >
         {copied ? "コピーしました" : "共有する"}
       </button>
     </div>

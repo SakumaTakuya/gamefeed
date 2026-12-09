@@ -37,6 +37,7 @@ const found: Extract<PostLookup, { kind: "found" }> = {
     handle: "taku-sakuma",
     liked: false,
     stats: null,
+    authorScore: null,
     thumb: false,
   },
 };
@@ -81,6 +82,9 @@ describe("gameView", () => {
       deviation: null,
       stats: null,
       histogram: null,
+      author: null,
+      // 投稿が読めていなくても、題はゲームのメタ宣言から取れる
+      shareText: "まるタップ で 12 点。→",
     });
     expect(ended({ via: "guest", score: 0, frames: 0, scoreable: true })).toMatchObject({
       main: "0 点",
@@ -94,6 +98,8 @@ describe("gameView", () => {
       deviation: null,
       stats: null,
       histogram: null,
+      author: null,
+      shareText: null,
     });
     expect(ended({ via: "error", scoreable: true })).toEqual({
       kind: "result",
@@ -104,6 +110,8 @@ describe("gameView", () => {
       deviation: null,
       stats: null,
       histogram: null,
+      author: null,
+      shareText: null,
     });
   });
 
@@ -288,11 +296,58 @@ describe("gameView", () => {
     expect(of({ kind: "DESTROYED" })).toEqual({ kind: "stopped" });
   });
 
+  it("R-run.A14-11 校正前の投稿の点数のある結果に「つくった人は n 点」。校正済み・作者の点なし・点数のない結果には出さない", () => {
+    const ended = (
+      lookup: PostLookup | null,
+      result: Extract<SessionState, { kind: "ENDED" }>["result"],
+    ) => of({ kind: "ENDED", ...session, result }, null, lookup);
+    const played = { via: "guest", score: 7, frames: 180, scoreable: true } as const;
+    const withAuthor: PostLookup = { kind: "found", post: { ...found.post, authorScore: 12 } };
+    expect(ended(withAuthor, played)).toMatchObject({ author: "つくった人は 12 点" });
+    expect(ended(found, played)).toMatchObject({ author: null });
+    expect(ended(withAuthor, { via: "timeout", scoreable: true })).toMatchObject({ author: null });
+    // 校正済みになったら、偏差値と分布の表示に替わる（サーバも返さないが、数が出ているなら出さない）
+    const both: PostLookup = {
+      kind: "found",
+      post: { ...found.post, authorScore: 12, stats: { plays: 9, likes: 0, histogram: BINS } },
+    };
+    expect(ended(both, played)).toMatchObject({ author: null });
+  });
+
+  it("R-run.A14-11 共有の文面は「<題> で n 点。→」。題は投稿のもの。点数のない結果には出さない", () => {
+    const titled: PostLookup = { kind: "found", post: { ...found.post, title: "ねこよけ" } };
+    expect(
+      of(
+        {
+          kind: "ENDED",
+          ...session,
+          result: { via: "guest", score: 7, frames: 180, scoreable: true },
+        },
+        null,
+        titled,
+      ),
+    ).toMatchObject({ shareText: "ねこよけ で 7 点。→" });
+    expect(
+      of({ kind: "ENDED", ...session, result: { via: "error", scoreable: true } }, null, titled),
+    ).toMatchObject({ shareText: null });
+  });
+
   it("R-run.A14-2 ゲームページは診断コピー・デバッグ表示・速度の変更を持たない（run#A.12、product#9）", () => {
     for (const file of ["game/GamePage.tsx", "game/view.ts", "game/api.ts", "game/report.ts"]) {
       const src = readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), "utf8");
-      expect(src, file).not.toMatch(/diagnose|診断|clipboard|problem|inputs/);
+      expect(src, file).not.toMatch(/diagnose|診断|clipboard|problem/);
       expect(src, file).not.toMatch(/play-token|token/i);
+      // 入力ログは画面に出さない。触るのは、結果を送る 1 か所だけ（run#A.14、sc#A.13）
+      const uses = src.split("\n").filter((line) => /inputs/.test(line));
+      expect(uses, file).toEqual(
+        file === "game/GamePage.tsx"
+          ? [
+              expect.stringContaining(
+                "singlePlayBody({ seed: player.sessionSeed, result, inputs: player.inputs })",
+              ),
+            ]
+          : [],
+      );
     }
   });
 });

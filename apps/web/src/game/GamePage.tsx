@@ -3,14 +3,16 @@
 // 「開けません」にすることと作者名・いいね・プレイ数のために読む。読めなくても遊ぶのは止めない。
 // 校正済みのゲームは、結果の点数の「今の偏差値」も読む（product#5.3）。
 import type { ReportCategory } from "@gamefeed/domain";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GameFrame } from "../game-frame.tsx";
 import { gameUrl } from "../game-url.ts";
 import { HOST_STAGE } from "../host-stage.ts";
 import { deviceId } from "../run/device-id.ts";
+import { ShareButtons } from "../run/ShareButtons.tsx";
 import { useSinglePlayer } from "../single/use-single-player.ts";
 import { fetchDeviation, fetchPost, type PostLookup, sendLike } from "./api.ts";
 import { REPORT_OPTIONS, type ReportResult, reportDraft, sendReport } from "./report.ts";
+import { sendSinglePlay, singlePlayBody } from "./single-play.ts";
 import {
   type Counts,
   gameView,
@@ -88,6 +90,17 @@ function Player({ postId, src }: { postId: string; src: string }) {
   // 校正済みでない投稿（stats が無い）はサーバが null を返すだけなので、聞かない
   const result = player.state.kind === "ENDED" ? player.state.result : null;
   const score = result?.via === "guest" ? result.score : null;
+
+  // 遊んだ結果は、出るたびに送る（run#A.14、sc#A.13）。作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る。
+  // 1 つの結果につき 1 回だけ（再描画で送り直さない）。送れなくても結果の幕はそのまま出す
+  const sent = useRef<unknown>(null);
+  useEffect(() => {
+    if (!result || sent.current === result || player.sessionSeed === null) return;
+    sent.current = result;
+    const body = singlePlayBody({ seed: player.sessionSeed, result, inputs: player.inputs });
+    if (body) void sendSinglePlay((url, init) => fetch(url, init), postId, device(), body);
+  }, [result, player, postId]);
+
   const calibrated = lookup?.kind === "found" && lookup.post.stats !== null;
   const [deviation, setDeviation] = useState<number | null>(null);
   useEffect(() => {
@@ -146,6 +159,7 @@ function Player({ postId, src }: { postId: string; src: string }) {
               <>
                 <p style={styles.verb}>{view.main}</p>
                 {view.sub && <p>{view.sub}</p>}
+                {view.author && <p style={styles.author}>{view.author}</p>}
                 {view.deviation && (
                   <p style={styles.deviation}>
                     今の偏差値 <strong style={styles.deviationValue}>{view.deviation}</strong>
@@ -166,6 +180,12 @@ function Player({ postId, src }: { postId: string; src: string }) {
                   >
                     {view.like.liked ? "♥ いいね済み" : "♡ いいね"}
                   </button>
+                )}
+                {view.shareText && (
+                  <ShareButtons
+                    target={{ text: view.shareText, url: `${location.origin}/g/${postId}` }}
+                    look={{ box: styles.row, x: styles.shareX, sheet: styles.share }}
+                  />
                 )}
               </>
             )}
@@ -342,6 +362,8 @@ const styles = {
     textAlign: "center",
     color: "#fff",
     background: "rgba(0, 0, 0, 0.72)",
+    // 結果の幕は項目が多い。低い画面で収まらないときは、この中を縦に送る
+    overflowY: "auto",
   },
   start: {
     all: "unset",
@@ -375,6 +397,30 @@ const styles = {
     opacity: 0.7,
     marginTop: "0.2rem",
     fontVariantNumeric: "tabular-nums",
+  },
+  author: { fontSize: "1rem", margin: 0, opacity: 0.9 },
+  // 共有の 2 つ（run#A.14）。「もう一回」といいねより小さく
+  share: {
+    font: "inherit",
+    fontSize: "0.9rem",
+    padding: "0.5rem 1rem",
+    borderRadius: "0.6rem",
+    border: "1px solid #888",
+    background: "transparent",
+    color: "#fff",
+    cursor: "pointer",
+  },
+  shareX: {
+    fontSize: "0.9rem",
+    fontWeight: 700,
+    padding: "0.5rem 1rem",
+    borderRadius: "0.6rem",
+    border: "1px solid #fff",
+    background: "#fff",
+    color: "#000",
+    textDecoration: "none",
+    display: "inline-flex",
+    alignItems: "center",
   },
   deviation: { fontSize: "1rem", margin: 0 },
   deviationValue: { fontSize: "1.6rem", fontVariantNumeric: "tabular-nums" },
