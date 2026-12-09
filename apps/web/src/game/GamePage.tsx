@@ -91,6 +91,10 @@ function Player({ postId, src }: { postId: string; src: string }) {
   const result = player.state.kind === "ENDED" ? player.state.result : null;
   const score = result?.via === "guest" ? result.score : null;
 
+  // 送信の応答が返った時点の「校正済みか」を読むための写し（effect を張り直さない）
+  const calibratedRef = useRef(false);
+  calibratedRef.current = lookup?.kind === "found" && lookup.post.stats !== null;
+
   // 遊んだ結果は、出るたびに送る（run#A.14、sc#A.13）。作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る。
   // 1 つの結果につき 1 回だけ（再描画で送り直さない）。送れなくても結果の幕はそのまま出す
   const sent = useRef<unknown>(null);
@@ -98,7 +102,15 @@ function Player({ postId, src }: { postId: string; src: string }) {
     if (!result || sent.current === result || player.sessionSeed === null) return;
     sent.current = result;
     const body = singlePlayBody({ seed: player.sessionSeed, result, inputs: player.inputs });
-    if (body) void sendSinglePlay((url, init) => fetch(url, init), postId, device(), body);
+    if (!body) return;
+    void sendSinglePlay((url, init) => fetch(url, init), postId, device(), body).then((reply) => {
+      // 分布に入った結果は、校正前の投稿を校正済みにすることがある（5 件目）。そのときは
+      // 「つくった人は n 点」から偏差値と分布に替わるよう、投稿を読み直す。読めなければ今のまま
+      if (reply !== "counted" || calibratedRef.current) return;
+      void fetchPost(postId, device()).then((r) => {
+        if (r.kind === "found") setLookup(r);
+      });
+    });
   }, [result, player, postId]);
 
   const calibrated = lookup?.kind === "found" && lookup.post.stats !== null;

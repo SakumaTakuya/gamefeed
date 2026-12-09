@@ -35,7 +35,7 @@ describe("R-run.A14-11 送信", () => {
 
   it("POST /api/posts/{id}/plays に、端末の主体を付けて JSON で送る", async () => {
     const fetchFn = vi.fn(async () => Response.json({ counted: true }));
-    expect(await sendSinglePlay(fetchFn, POST, DEVICE, body)).toBe(true);
+    expect(await sendSinglePlay(fetchFn, POST, DEVICE, body)).toBe("counted");
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`/api/posts/${POST}/plays`);
@@ -49,16 +49,23 @@ describe("R-run.A14-11 送信", () => {
     expect(init.keepalive).toBe(true);
   });
 
-  it("届かない・断られた・例外のどれでも false を返すだけ（結果の幕は止めない）", async () => {
+  it("分布に入らなかった結果（4 件目以降など）は uncounted", async () => {
+    const fetchFn = vi.fn(async () => Response.json({ counted: false }));
+    expect(await sendSinglePlay(fetchFn, POST, DEVICE, body)).toBe("uncounted");
+  });
+
+  it("届かない・断られた・例外・形の違う応答のどれでも failed を返すだけ（結果の幕は止めない）", async () => {
     for (const fetchFn of [
       vi.fn(async () => Response.json({ error: "not_found" }, { status: 404 })),
       vi.fn(async () => Response.json({ error: "invalid_result" }, { status: 422 })),
       vi.fn(async () => new Response("oops", { status: 500 })),
+      vi.fn(async () => new Response("<html>", { status: 200 })),
+      vi.fn(async () => Response.json({ counted: "yes" })),
       vi.fn(async () => {
         throw new TypeError("network");
       }),
     ]) {
-      expect(await sendSinglePlay(fetchFn, POST, DEVICE, body)).toBe(false);
+      expect(await sendSinglePlay(fetchFn, POST, DEVICE, body)).toBe("failed");
     }
   });
 });
