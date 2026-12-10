@@ -1,0 +1,204 @@
+// チャンネルの絵の計算（host-design#A.2 の色の組、A.3 の帯、A.5 の熱、A.6 のひとこと・山・声、A.8 の結果発表と折れ線）。
+// DOM に触らない。Host は偏差値を推測しない: ここの関数は、手元にある値を絵に直すだけ。
+
+import type { TurnOutcome } from "@gamefeed/domain";
+
+/** 結果のひとこと（hd#A.6）。放送事故・神回！・好評！・まずまず・OK！ */
+export type Word = "jiko" | "kamikai" | "kouhyou" | "mazumazu" | "ok";
+
+export const WORD_TEXT: Record<Word, string> = {
+  jiko: "放送事故",
+  kamikai: "神回！",
+  kouhyou: "好評！",
+  mazumazu: "まずまず",
+  ok: "OK！",
+};
+
+/**
+ * ひとことを決める（hd#A.6、H1）。
+ * - ミスは、応答が届く前でも、応答の偏差値が何であっても「放送事故」（凍結した `miss_below` が正。run#A.7）
+ * - ミスでなければ、応答が届いてから。偏差値があれば 神回！（60 以上）・好評！（50 以上）・まずまず（それ未満）
+ * - 応答に偏差値が無い（未校正のゲームの遊んだ結果）は「OK！」。「校正中」とは知らせない（run#A.10、#254）
+ * - 応答がまだ、はひとことなし（null）。skip は呼ぶ側がひとことなしにする
+ */
+export function wordOf(r: {
+  miss: boolean;
+  /** サーバの応答（または `finish` の凍結値）が手元にあるか */
+  replied: boolean;
+  deviation: number | null;
+}): Word | null {
+  if (r.miss) return "jiko";
+  if (!r.replied) return null;
+  if (r.deviation === null) return "ok";
+  if (r.deviation >= 60) return "kamikai";
+  if (r.deviation >= 50) return "kouhyou";
+  return "mazumazu";
+}
+
+/** 山と折れ線の軸（hd#A.6、A.8）。偏差値 20 から 80 */
+export const AXIS_MIN = 20;
+export const AXIS_MAX = 80;
+/** ミスの境の目安として引く点線の偏差値（hd#A.6。run#A.7 の閾値と同じ値。暫定） */
+export const CUT_DEVIATION = 40;
+
+/** 偏差値を軸の上の位置（0 が左端、1 が右端）に直す。軸の外は端に丸める（H2） */
+export function peakAt(deviation: number): number {
+  const clamped = Math.max(AXIS_MIN, Math.min(AXIS_MAX, deviation));
+  return (clamped - AXIS_MIN) / (AXIS_MAX - AXIS_MIN);
+}
+
+/** 山の高さ（0〜1）。どのゲームでも同じ形で、偏差値 50 がいちばん高い（hd#A.6、B.8） */
+export function bellHeight(deviation: number): number {
+  return Math.exp(-(((deviation - 50) / 10) ** 2) / 2);
+}
+
+/** 山の線が走る長さ（ms。暫定） */
+export const PEAK_MS = 380;
+/** 点数を数え上げる長さ（ms。暫定） */
+export const COUNT_MS = 260;
+
+/** 連続: 直前まで続けてミスでなかった手番の数。skip と読み込みの skip は数えず、切らない（hd#A.5） */
+export function streakOf(outcomes: readonly TurnOutcome[]): number {
+  let n = 0;
+  for (let i = outcomes.length - 1; i >= 0; i--) {
+    const o = outcomes[i];
+    if (o === "miss") break;
+    if (o === "ok") n += 1;
+  }
+  return n;
+}
+
+/** 幕間の光の熱（hd#A.5）。速さと色を決める */
+export type Heat = 0 | 1 | 2 | 3;
+export function heatOf(streak: number): Heat {
+  return Math.max(0, Math.min(3, Math.floor(streak / 2))) as Heat;
+}
+/** 熱ごとの、光の筋が 1 回りする時間（秒） */
+export const SPIN_SECONDS: Record<Heat, number> = { 0: 16, 1: 8, 2: 4, 3: 2 };
+
+/** 色の組（hd#A.2）。朝・ゴールデン・深夜 */
+export type Slot = "asa" | "gold" | "yoru";
+const SLOT_ORDER: readonly Slot[] = ["asa", "gold", "yoru"];
+/** 番組替わりで出す組の名前（hd#A.7） */
+export const SLOT_NAME: Record<Slot, string> = {
+  asa: "朝の部",
+  gold: "ゴールデン",
+  yoru: "深夜の部",
+};
+
+/** ランの外の組。端末の時刻（0〜23 時）で決まる。境は暫定 */
+export function slotAt(hour: number): Slot {
+  if (hour >= 5 && hour < 16) return "asa";
+  if (hour >= 16 && hour < 23) return "gold";
+  return "yoru";
+}
+
+/** ランの中の組。始めの組と、番組替わりの回数だけで決まる（H8） */
+export function slotAfter(start: Slot, swaps: number): Slot {
+  const at = SLOT_ORDER.indexOf(start) + Math.max(0, Math.trunc(swaps));
+  return SLOT_ORDER[at % SLOT_ORDER.length] as Slot;
+}
+
+/** 番組替わりを挟む間隔（手番。run#A.5 の 4） */
+export const SWAP_EVERY = 10;
+/** 手番 `turn`（0 始まり）を始めるまでに挟んだ番組替わりの回数 */
+export function swapsBefore(turn: number): number {
+  return Math.max(0, Math.floor(turn / SWAP_EVERY));
+}
+
+/** 帯と幕間に出す手番（hd#A.1）。n は 1 始まり */
+export const channelLabel = (n: number): string => `CH ${String(n).padStart(2, "0")}`;
+
+export interface Rating {
+  /** ここまでに届いた偏差値の平均。まだ無ければ null */
+  avg: number | null;
+  /** 直前の値から、出ている数字が上がったか下がったか */
+  trend: "up" | "down" | null;
+  text: string;
+}
+
+const mean = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+/**
+ * 帯の総合偏差値（hd#A.3）。このランでここまでに応答の届いた偏差値の平均。
+ * 表示だけで、記録にも成績表にも使わない（成績表は `finish` の凍結値。H5）
+ */
+export function ratingOf(deviations: readonly number[]): Rating {
+  if (deviations.length === 0) return { avg: null, trend: null, text: "偏差値 --.-" };
+  const avg = mean(deviations);
+  const shown = avg.toFixed(1);
+  let trend: Rating["trend"] = null;
+  if (deviations.length > 1) {
+    const before = mean(deviations.slice(0, -1)).toFixed(1);
+    if (Number(shown) > Number(before)) trend = "up";
+    else if (Number(shown) < Number(before)) trend = "down";
+  }
+  const arrow = trend === "up" ? " ▲" : trend === "down" ? " ▼" : "";
+  return { avg, trend, text: `偏差値 ${shown}${arrow}` };
+}
+
+/** 一度に流す声の上限（hd#A.6。暫定） */
+export const VOICE_MAX = 26;
+const VOICE_BASE: Record<Word, number> = { kamikai: 14, kouhyou: 8, mazumazu: 4, ok: 8, jiko: 7 };
+
+/** 視聴者の声の数（hd#A.6）。放送事故には連続を足さない */
+export function voiceCount(word: Word, streak: number): number {
+  if (word === "jiko") return VOICE_BASE.jiko;
+  return Math.min(VOICE_MAX, VOICE_BASE[word] + Math.max(0, streak) * 2);
+}
+
+/**
+ * 視聴者の声の文言（hd#A.6、H7）。Host が持つ決まった一覧で、ここに無い文字は流さない。
+ * 未校正の「OK！」は「好評！」と同じ一覧を使う（声で未校正だと気付かせない。run#A.10）
+ */
+const VOICES_GOOD = ["いいね", "ナイス", "888", "うまい", "おおー"] as const;
+export const VOICES: Record<Word, readonly string[]> = {
+  kamikai: [
+    "神回！",
+    "8888888",
+    "うますぎ",
+    "天才か",
+    "すげえ",
+    "きたああ",
+    "拍手！",
+    "もう一回見たい",
+  ],
+  kouhyou: VOICES_GOOD,
+  ok: VOICES_GOOD,
+  mazumazu: ["おしい", "うーん", "まあまあ", "がんばれ"],
+  jiko: ["あー…", "えぇ…", "放送事故", "どんまい", "替えないで…"],
+};
+
+/** 神回のときに降らせる紙吹雪の数（暫定） */
+export const CONFETTI_KAMIKAI = 18;
+
+/** 結果発表のひとこと（hd#A.8。境は暫定）。総合偏差値が無ければ出さない */
+export function finaleWord(avg: number | null): string | null {
+  if (avg === null) return null;
+  if (avg >= 60) return "神回";
+  if (avg >= 52) return "大好評";
+  if (avg >= 45) return "まずまず";
+  return "打ち切り";
+}
+
+export interface ChartPoint {
+  /** 左端が 0、右端が 1 */
+  x: number;
+  /** 偏差値 20 が 0、80 が 1 */
+  y: number;
+  miss: boolean;
+}
+
+/** 成績表の折れ線（hd#A.8）。偏差値の出た手番だけを順に結ぶ。値は凍結値だけを渡す（H5） */
+export function chartPoints(
+  turns: readonly { deviation: number | null; miss: boolean }[],
+): ChartPoint[] {
+  const shown = turns.filter(
+    (t): t is { deviation: number; miss: boolean } => t.deviation !== null,
+  );
+  return shown.map((t, i) => ({
+    x: shown.length > 1 ? i / (shown.length - 1) : 0.5,
+    y: peakAt(t.deviation),
+    miss: t.miss,
+  }));
+}
