@@ -20,12 +20,14 @@ import {
   type RunHostEvent,
   type RunHostState,
   runHostStep,
+  type Tempo,
   turnSeed,
   unsettledTurns,
 } from "@gamefeed/domain";
 import { createHost, type Host, type HostToGuest } from "@gamefeed/sdk";
 import { gameUrl } from "../game-url.ts";
 import type { RunPlan, RunReport, TurnBody, TurnReply } from "./api.ts";
+import { FINALE_HOLD_MS, FINALE_ROLL_MS } from "./channel.ts";
 
 export interface RunEnv {
   /** 単調増加の実時間（ms） */
@@ -81,6 +83,11 @@ export interface RunView {
   current: GameMeta | null;
   flash: FlashView | null;
   report: ReportState;
+  /**
+   * 結果発表を出している（run#A.5 の 3、hd#A.8）。成績表（`report` が ready）の前に出す。
+   * `channel` のランで、`finish` の応答に総合偏差値があり、通信エラーで終わったのでないときだけ true になる
+   */
+  finale: boolean;
   /** 終わった手番のうち、記録に入ったと確かめていない本数（run#A.7） */
   unsettled: number;
   /** 遊んだゲームの題名と動詞（`ready` で届いたもの）。成績表の科目欄に出す */
@@ -101,6 +108,8 @@ export interface RunController {
   abort(): void;
   /** `finish` の応答が取れなかったときの呼び直し */
   retryFinish(): void;
+  /** 結果発表を飛ばして成績表に替える（画面を押した）。出していなければ何もしない */
+  skipFinale(): void;
   /** 画面を離れる。タイマーを止め、iframe をすべて破棄する。以後は何もしない */
   dispose(): void;
 }
@@ -127,6 +136,8 @@ export function createRunController(input: {
   /** 配信オリジン（`VITE_GAMES_ORIGIN`） */
   gamesOrigin: string;
   env: RunEnv;
+  /** 幕間の長さの決め方（run#A.5 の 4）。渡さなければ `steady`（ドリルの進行） */
+  tempo?: Tempo;
   onChange?: () => void;
 }): RunController {
   const { plan, gamesOrigin, env } = input;
@@ -143,6 +154,9 @@ export function createRunController(input: {
   const timers = new Set<unknown>();
   let visible: number | null = null;
   let report: ReportState = { kind: "none" };
+  const tempo: Tempo = input.tempo ?? "steady";
+  /** 結果発表を出している間のタイマー。出していなければ null */
+  let finale: unknown = null;
   let hiddenTimer: unknown = null;
   let disposed = false;
 
@@ -203,6 +217,7 @@ export function createRunController(input: {
       current: metaOf(state.current?.iframe),
       flash: flashOf(),
       report,
+      finale: finale !== null,
       unsettled: unsettledTurns(state),
       titles: { ...titles },
     };
@@ -328,6 +343,13 @@ export function createRunController(input: {
       });
   }
 
+  function endFinale(): void {
+    if (finale === null) return;
+    cancel(finale);
+    finale = null;
+    notify();
+  }
+
   function callFinish(): void {
     report = { kind: "loading" };
     env
@@ -336,6 +358,11 @@ export function createRunController(input: {
       .then((r) => {
         if (disposed) return;
         report = r ? { kind: "ready", report: r } : { kind: "failed" };
+        // 結果発表（run#A.5 の 3）。応答が届いてから始め、数字が止まって少ししたら成績表に替える。
+        // 総合偏差値が無いランと、通信エラーで終わったランには出さない
+        if (r && tempo === "channel" && r.avg_deviation !== null && r.ended !== "error") {
+          finale = later(endFinale, FINALE_ROLL_MS + FINALE_HOLD_MS);
+        }
         notify();
       });
   }
@@ -401,6 +428,7 @@ export function createRunController(input: {
   const initial = initialRunHost({
     mode: "endless",
     missBelow: plan.deck.map((d) => d.miss_below),
+    tempo,
   });
   state = initial.state;
   for (const effect of initial.effects) run(effect);
@@ -447,6 +475,8 @@ export function createRunController(input: {
       callFinish();
       notify();
     },
+
+    skipFinale: endFinale,
 
     dispose() {
       if (disposed) return;

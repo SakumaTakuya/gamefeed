@@ -8,8 +8,8 @@ import {
   type GameMeta,
   HIDDEN_ABORT_MS,
   INTERLUDE_MS,
-  turnSeed,
   type Tempo,
+  turnSeed,
 } from "@gamefeed/domain";
 import { createGuest, type Guest, type HostToGuest } from "@gamefeed/sdk";
 import { describe, expect, it } from "vitest";
@@ -630,18 +630,21 @@ describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
     log.filter((m) => m.type === "start").map((m) => m.at);
 
   it("R-run.A5-9 tempo を渡さなければ、今の本番と同じ: 幕間はいつも 1.0 秒", async () => {
-    const { ctl, log, start, advance, TURN_MS } = setup({ plan: planOf(Array(12).fill(null)) });
+    const { ctl, log, start, advance, TURN_MS } = setup({ plan: planOf(POSTS.map(() => null)) });
     await start();
     await advance(4 * TURN_MS);
     const at = startTimes(log);
-    expect(at.slice(1, 4).map((t, i) => t - (at[i] as number))).toEqual([TURN_MS, TURN_MS, TURN_MS]);
+    // テストの時計は 1/60 秒きざみなので、その幅までのずれは見ない
+    const gaps = at.slice(1, 4).map((t, i) => t - (at[i] as number));
+    expect(gaps).toHaveLength(3);
+    for (const gap of gaps) expect(Math.abs(gap - TURN_MS)).toBeLessThanOrEqual(STEP_MS);
     expect(ctl.view.finale).toBe(false);
   });
 
   it("R-run.A5-9 channel: 進むほど幕間が短くなる。start の時刻は、演出を見る側をつないでもつながなくても同じ（H3）", async () => {
     const run = async (screen?: Options["screen"]) => {
       const s = setup({
-        plan: planOf(Array(12).fill(null)),
+        plan: planOf(POSTS.map(() => null)),
         tempo: "channel",
         ...(screen ? { screen } : {}),
       });
@@ -651,7 +654,12 @@ describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
     };
     const bare = await run();
     // ゲーム 1.0 秒 + 結果 1.0 秒 + 幕間（955 → 910 → 865 ms）
-    expect(bare.slice(1, 4).map((t, i) => t - (bare[i] as number))).toEqual([2955, 2910, 2865]);
+    // テストの時計は 1/60 秒きざみなので、その幅までのずれは見ない
+    const gaps = bare.slice(1, 4).map((t, i) => t - (bare[i] as number));
+    expect(gaps).toHaveLength(3);
+    [2955, 2910, 2865].forEach((want, i) => {
+      expect(Math.abs((gaps[i] as number) - want)).toBeLessThanOrEqual(STEP_MS);
+    });
     // 画面の側が view を読むたびに何かしても、時刻は変わらない
     let reads = 0;
     const watched = await run((ctl) => {
@@ -662,19 +670,20 @@ describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
   });
 
   it("R-run.A5-10 channel: 総合偏差値のある成績表が届いたら結果発表を出し、数字が止まって 1.9 秒で成績表に替える", async () => {
-    const { ctl, start, advance, TURN_MS } = setup({
+    const { ctl, start, advance } = setup({
       plan: planOf([10, 10, 10]),
       score: () => 3,
       tempo: "channel",
       finish: { avg_deviation: 52.1, ended: "lives" },
     });
     await start();
-    await advance(3 * TURN_MS);
+    // 成績表が届く瞬間まで、細かく進める
+    for (let i = 0; i < 400 && ctl.view.report.kind !== "ready"; i++) await advance(25);
     expect(ctl.view.report.kind).toBe("ready");
     expect(ctl.view.finale).toBe(true);
-    await advance(FINALE_ROLL_MS + FINALE_HOLD_MS - 300);
+    await advance(FINALE_ROLL_MS + FINALE_HOLD_MS - 100);
     expect(ctl.view.finale).toBe(true);
-    await advance(400);
+    await advance(200);
     expect(ctl.view.finale).toBe(false);
     expect(ctl.view.report.kind).toBe("ready");
   });
@@ -706,9 +715,9 @@ describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
       expect(s.ctl.view.report.kind).toBe("ready");
       return s.ctl.view.finale;
     };
-    expect(
-      await play({ tempo: "channel", finish: { avg_deviation: null, ended: "lives" } }),
-    ).toBe(false);
+    expect(await play({ tempo: "channel", finish: { avg_deviation: null, ended: "lives" } })).toBe(
+      false,
+    );
     expect(await play({ tempo: "channel", finish: { avg_deviation: 55, ended: "error" } })).toBe(
       false,
     );

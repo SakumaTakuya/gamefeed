@@ -914,13 +914,23 @@ describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
     }
     return sim;
   };
-  const channel = (missBelow?: readonly (number | null)[], second: "inited" | "loading" = "inited") =>
-    Sim.started(missBelow, second, "endless", "channel");
+  /** 同じく 1 手番進めるが、先読みを読み込まない（新しく作られたスロットは LOADING のまま残る） */
+  const nextUnloaded = (sim: Sim): Sim => {
+    sim.end(55).answerAll().fire("flash", FLASH_MS);
+    const t = sim.state.pending[0]?.turn.turn as number;
+    return sim.fire("interlude", interludeMs(t, "channel"));
+  };
+  const channel = (
+    missBelow?: readonly (number | null)[],
+    second: "inited" | "loading" = "inited",
+  ) => Sim.started(missBelow, second, "endless", "channel");
 
   it("R-run.A5-9 幕間の長さ: steady はいつも 1.0 秒。channel は手番の番号で 1.0 秒から 45ms ずつ縮み、0.55 秒まで", () => {
     const turns = [0, 1, 9, 10, 11, 20, 49];
     expect(turns.map((t) => interludeMs(t, "steady"))).toEqual(turns.map(() => INTERLUDE_MS));
-    expect(turns.map((t) => interludeMs(t, "channel"))).toEqual([1000, 955, 595, 550, 550, 550, 550]);
+    expect(turns.map((t) => interludeMs(t, "channel"))).toEqual([
+      1000, 955, 595, 550, 550, 550, 550,
+    ]);
     expect(INTERLUDE_MIN_MS).toBe(550);
     expect([SWAP_EVERY, SWAP_MS]).toEqual([10, 900]);
   });
@@ -948,11 +958,12 @@ describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
     sim.end("timeout").answerAll().loadAll().fire("flash", FLASH_MS).fire("interlude", 865);
     expect(sim.state.current?.turn.turn).toBe(3);
     // 結果フラッシュはいつも 1.0 秒
-    expect(sim.every("timer").filter((e) => e.name === "flash").map((e) => e.ms)).toEqual([
-      FLASH_MS,
-      FLASH_MS,
-      FLASH_MS,
-    ]);
+    expect(
+      sim
+        .every("timer")
+        .filter((e) => e.name === "flash")
+        .map((e) => e.ms),
+    ).toEqual([FLASH_MS, FLASH_MS, FLASH_MS]);
   });
 
   it("R-run.A5-9 channel: 次の手番の番号が 10 の倍数なら、幕間の前に番組替わり 0.9 秒。start はそのあとの幕間の終わり", () => {
@@ -964,7 +975,9 @@ describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
     const starts = sim.every("start").length;
     sim.end(55).answerAll().loadAll().fire("flash", FLASH_MS);
     expect(sim.state.phase).toBe("swap");
-    expect(sim.out).toEqual([{ type: "timer", id: sim.state.timer?.id, name: "swap", ms: SWAP_MS }]);
+    expect(sim.out).toEqual([
+      { type: "timer", id: sim.state.timer?.id, name: "swap", ms: SWAP_MS },
+    ]);
     sim.fire("swap", SWAP_MS);
     expect(sim.state.phase).toBe("interlude");
     expect(sim.every("start")).toHaveLength(starts);
@@ -982,10 +995,14 @@ describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
 
   it("R-run.A5-9 channel: 番組替わりの間は読み込みの skip を決めない。決めるのはそのあとの幕間の終わり", () => {
     const sim = channel();
-    for (let t = 0; t < 9; t++) next(sim, 55);
-    // 手番 10 を読み込めないままにする
-    sim.end(55).answerAll().fire("flash", FLASH_MS);
+    for (let t = 0; t < 7; t++) next(sim, 55);
+    // 手番 8、9 を始める。その間に作られる手番 10、11 のスロットは読み込まない
+    nextUnloaded(sim);
+    nextUnloaded(sim);
+    expect(sim.state.current?.turn.turn).toBe(9);
     expect(sim.state.pending[0]).toMatchObject({ turn: { turn: 10 }, frame: "LOADING" });
+    sim.end(55).answerAll().fire("flash", FLASH_MS);
+    expect(sim.state.phase).toBe("swap");
     sim.fire("swap", SWAP_MS);
     expect(sim.state).toMatchObject({ phase: "interlude", loadSkips: 0 });
     sim.fire("interlude", 550);
@@ -998,12 +1015,17 @@ describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
 
   it("R-run.A5-9 channel: 読み込みの skip で次の手番の番号が 10 の倍数になったら、番組替わりを挟む", () => {
     const sim = channel();
-    for (let t = 0; t < 8; t++) next(sim, 55);
+    for (let t = 0; t < 6; t++) next(sim, 55);
+    // 手番 7、8 を始める。その間に作られる手番 9、10 のスロットのうち、10 だけ読み込む
+    nextUnloaded(sim);
+    nextUnloaded(sim);
     expect(sim.state.current?.turn.turn).toBe(8);
-    // 手番 9 を読み込めないままにして、手番 10 は読み込む
-    sim.end(55).answerAll();
+    expect(sim.state.pending.map((p) => [p.turn.turn, p.frame])).toEqual([
+      [9, "LOADING"],
+      [10, "LOADING"],
+    ]);
     sim.load(sim.state.pending[1]?.iframe as number);
-    sim.fire("flash", FLASH_MS).fire("interlude", 595);
+    sim.end(55).answerAll().fire("flash", FLASH_MS).fire("interlude", 595);
     expect(sim.state).toMatchObject({ phase: "swap", loadSkips: 1 });
     expect(sim.state.pending[0]?.turn.turn).toBe(10);
     sim.fire("swap", SWAP_MS).loadAll().fire("interlude", 550);

@@ -1,7 +1,7 @@
 // チャンネルの絵の計算（host-design#A.2 の色の組、A.3 の帯、A.5 の熱、A.6 のひとこと・山・声、A.8 の結果発表と折れ線）。
 // DOM に触らない。Host は偏差値を推測しない: ここの関数は、手元にある値を絵に直すだけ。
 
-import type { TurnOutcome } from "@gamefeed/domain";
+import { SWAP_EVERY, type TurnOutcome } from "@gamefeed/domain";
 import type { RunReport } from "./api.ts";
 import type { FlashView } from "./controller.ts";
 import { reportView } from "./display.ts";
@@ -102,8 +102,6 @@ export function slotAfter(start: Slot, swaps: number): Slot {
   return SLOT_ORDER[at % SLOT_ORDER.length] as Slot;
 }
 
-/** 番組替わりを挟む間隔（手番。run#A.5 の 4） */
-export const SWAP_EVERY = 10;
 /** 手番 `turn`（0 始まり）を始めるまでに挟んだ番組替わりの回数 */
 export function swapsBefore(turn: number): number {
   return Math.max(0, Math.floor(turn / SWAP_EVERY));
@@ -272,6 +270,8 @@ export function voiceBurst(word: Word, count: number, rand: () => number = Math.
 
 /** 結果発表で、数字が回っている長さ（ms。暫定） */
 export const FINALE_ROLL_MS = 1500;
+/** 結果発表で、数字が止まってから成績表に替えるまで（ms。暫定。run#A.5 の 3） */
+export const FINALE_HOLD_MS = 1900;
 /** 結果発表で降らせる紙吹雪の数（暫定） */
 export const CONFETTI_FINALE = 40;
 
