@@ -464,6 +464,273 @@
   }
 }
 
+/* ---------- 放送終了・結果発表・成績表（hd#A.8） ---------- */
+
+/* 放送終了。カラーバーの地に、黒い札 */
+.ch-bars {
+  background: linear-gradient(
+    90deg,
+    #c8c8c8 0 14.28%,
+    #c8c800 0 28.57%,
+    #00c8c8 0 42.85%,
+    #00c800 0 57.14%,
+    #c800c8 0 71.42%,
+    #c80000 0 85.71%,
+    #0000c8 0
+  );
+}
+.ch-bars > p {
+  background: var(--ink);
+  font-size: 4cqw;
+  padding: 0.6cqw 3cqw;
+}
+.ch-bars > .ch-offair {
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 8cqw;
+  padding: 1cqw 5cqw;
+}
+
+/* 結果発表。画面全体がボタン。光の筋は熱 3 の速さ */
+/* 地と中身を別の層にしてある（視聴者の声をその間に通す。結果と同じ） */
+.ch-finale-bg {
+  --spin: 2s;
+}
+.ch-finale {
+  appearance: none;
+  border: 0;
+  background: none;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  gap: 3cqw;
+  z-index: 3;
+}
+.ch-kicker {
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 6.4cqw;
+  letter-spacing: 0.2em;
+  color: var(--osd);
+  background: var(--ink);
+  padding: 0.4cqw 4cqw;
+}
+.ch-total {
+  display: grid;
+  justify-items: center;
+  font-family: var(--telop);
+  font-weight: 400;
+  color: #ffffff;
+  -webkit-text-stroke: 1.4cqw var(--ink);
+  paint-order: stroke fill;
+}
+/* 小さい字にテロップの縁取りは潰れるので、黒い札に本文の書体で載せる */
+.ch-total > span {
+  font-family: var(--body);
+  font-weight: 900;
+  font-size: 4.6cqw;
+  -webkit-text-stroke: 0;
+  background: var(--ink);
+  padding: 0.2cqw 3cqw;
+  margin-bottom: 1cqw;
+}
+.ch-total > b {
+  font-weight: 400;
+  font-size: 30cqw;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--tel);
+  -webkit-text-stroke: 1.8cqw var(--ink);
+  text-shadow: 0.9cqw 0.9cqw 0 var(--hot);
+}
+.ch-total[data-rolling] > b {
+  animation: ch-shake 0.12s steps(3) infinite;
+}
+/* ひとことの札（結果発表では大きく、成績表では見出しの右上に小さく） */
+.ch-rank {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 13cqw;
+  line-height: 1.2;
+  color: #ffffff;
+  background: var(--hot);
+  padding: 1cqw 6cqw;
+  transform: rotate(-3deg);
+  animation: ch-pop 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+
+/* 成績表。縦に長くなるので、舞台の中で巻く */
+.ch-report {
+  /* `.ch-page` の中央寄せを切る。ブロックの入れ物でも align-content と justify-items は効く */
+  display: block;
+  place-content: normal;
+  justify-items: normal;
+  overflow-y: auto;
+  text-align: left;
+  padding: 5cqw 5cqw 7cqw;
+  background: var(--dark);
+}
+.ch-report-head {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 1cqw;
+  margin-bottom: 3cqw;
+}
+.ch-report-head > p {
+  margin: 0;
+}
+.ch-reached {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 22cqw;
+  line-height: 1;
+  color: var(--tel);
+  -webkit-text-stroke: 1.8cqw var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.9cqw 0.9cqw 0 var(--hot);
+}
+.ch-reached small {
+  font-size: 7cqw;
+  margin-left: 1cqw;
+  -webkit-text-stroke-width: 1cqw;
+  text-shadow: 0.5cqw 0.5cqw 0 var(--hot);
+}
+.ch-report .ch-rank {
+  position: absolute;
+  right: 0;
+  top: 2cqw;
+  font-size: 6cqw;
+  padding: 0.6cqw 3cqw;
+  transform: rotate(6deg);
+  animation: none;
+}
+.ch-warn {
+  margin: 0 0 2cqw;
+  font-size: 3.8cqw;
+  color: var(--down);
+}
+.ch-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 3cqw;
+  background: var(--ink);
+  border: 0.4cqw solid #33335c;
+}
+.ch-chart path {
+  fill: none;
+  stroke: var(--tel);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ch-draw 0.9s ease-out 0.15s forwards;
+}
+.ch-chart-cut {
+  stroke: var(--hot);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 2;
+}
+.ch-chart circle {
+  fill: var(--tel);
+}
+.ch-chart circle[data-miss] {
+  fill: var(--hot);
+}
+.ch-rows {
+  list-style: none;
+  margin: 0 0 5cqw;
+  padding: 0;
+}
+/* 行は上から順に 0.04 秒ずつ遅れて出る（暫定） */
+.ch-rows li {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  padding: 1.7cqw 0;
+  font-size: 4.2cqw;
+  border-bottom: 0.3cqw dashed #33335c;
+  animation: ch-rise 0.25s both;
+  animation-delay: calc(var(--i) * 40ms + 0.3s);
+}
+.ch-row-no {
+  flex: none;
+  font-family: var(--osd-font);
+  font-weight: 400;
+  color: var(--osd);
+}
+.ch-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-row-title small {
+  font-size: 3.2cqw;
+  opacity: 0.65;
+  margin-left: 1.4cqw;
+}
+.ch-row-value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--tel);
+}
+.ch-rows li[data-miss] .ch-row-value {
+  color: var(--down);
+}
+.ch-actions {
+  display: grid;
+  gap: 2.4cqw;
+}
+/* ボタン。主（テロップの色の地に黒い文字）と、従（白い縁） */
+.ch-button {
+  font: inherit;
+  font-weight: 900;
+  font-size: 4.8cqw;
+  border: 0;
+  border-radius: 99px;
+  padding: 2.8cqw 6cqw;
+  background: var(--tel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ch-button[data-quiet] {
+  background: transparent;
+  color: #ffffff;
+  border: 0.5cqw solid #ffffff;
+  font-size: 4.2cqw;
+  padding: 2cqw 4cqw;
+}
+
+@keyframes ch-shake {
+  20% {
+    transform: translate(-2cqw, 1cqw);
+  }
+  40% {
+    transform: translate(2cqw, -1cqw);
+  }
+  60% {
+    transform: translate(-1.4cqw, -1cqw);
+  }
+  80% {
+    transform: translate(1.4cqw, 1cqw);
+  }
+}
+@keyframes ch-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ch-rise {
+  from {
+    transform: translateY(6cqw);
+    opacity: 0;
+  }
+}
+
 @keyframes ch-spin {
   to {
     transform: rotate(360deg);
@@ -521,8 +788,15 @@
   .ch-peak-fill,
   .ch-peak-pin,
   .ch-heart[data-broken],
-  .ch-col[data-punch] {
+  .ch-col[data-punch],
+  .ch-total[data-rolling] > b,
+  .ch-rank,
+  .ch-rows li {
     animation: none;
+  }
+  .ch-chart path {
+    animation: none;
+    stroke-dashoffset: 0;
   }
   /* 声と紙吹雪は流さない（`Voices` が作らない）。念のため、あっても見せない */
   .ch-voices {
