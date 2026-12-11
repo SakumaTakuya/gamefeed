@@ -8,11 +8,16 @@
   - `run.md` A.5: 幕間が進むほど短くなる（1.0 秒から 0.55 秒）。番組替わり 0.9 秒。結果発表。共有の文面とリンクの題から「ドリル」を外した
   - **マージされるまで実装しない。マージ後も、実装は旧仕様（ドリル）のまま**: ラン画面（`apps/web/src/run/drill*`）、表紙、成績表、書体（#237）、リンクの画像（`og.png`）、共有の文面（`share.ts`）、リンクの題（`link-preview.ts`）。`requirements.md` の R-hd.* は todo に戻した。タスクの Issue はマージ後に切る
   - **ラン以外の画面（ホーム #301、fork #320、「作る」#319）は、この見た目で描く**。#319 の状態の言葉（公開中 → 放送中）は #319 がマージされてから直す
-  - **タスクは #323〜#329 の 7 本**。本番は 6/7（#328）までドリルのまま動かし、新しい部品は別のファイルに作って `/dev/host` で見る。1/7（#323）: 表示を決める関数を `apps/web/src/run/channel.ts` に作った（ひとこと、山、連続と熱、色の組、帯の総合偏差値、声の数と文言、結果発表のひとこと、折れ線）。画面はまだ使っていない
+  - **タスクは #323〜#329 の 7 本**。本番は 6/7（#328）までドリルのまま動かし、新しい部品は別のファイルに作って `/dev/channel` で見た。1/7（#323）: 表示を決める関数を `apps/web/src/run/channel.ts` に作った（ひとこと、山、連続と熱、色の組、帯の総合偏差値、声の数と文言、結果発表のひとこと、折れ線）。画面はまだ使っていない
   - 2/7（#324）: 書体（Dela Gothic One・DotGothic16・Zen Kaku Gothic New。`fonts-channel.css`、`loadChannelFonts`）、色の組と熱（`channel.css` の `data-slot`・`data-heat`）、帯（`Band`）、幕間（`ChannelPage`）、番組替わり（`SwapPage`）を `apps/web/src/run/Channel.tsx` に作った。**見本は `/dev/channel`**（開発サーバだけ）。入力のアイコンは `input-icon.tsx` に出してドリルと共有。書体のライセンスを `public/licenses/fonts.txt` に足した
   - 3/7（#325）: 結果の部品を `apps/web/src/run/ChannelResult.tsx` に作った。`Result`（暗い幕 + ひとこと・点数の数え上げ・連続・偏差値の山・割れたハート）、`Voices`（視聴者の声と紙吹雪の層。舞台に置きっぱなしにして、`burstKey` が変わったら流す）。いつ何を出すかは `channel.ts` の `burstOf`・`voiceBurst`・`punchOf`。舞台の弾みと揺れは `ChannelCol` の `punch`。幕と結果を別の層にして、声をその間に通している
   - 4/7（#326）: ランの終わりの 3 つの画面を `apps/web/src/run/ChannelReport.tsx` に作った。`OffAir`（カラーバーと「放送終了」）、`Finale`（結果発表。数字が 1.5 秒回って凍結値で止まり、ひとことの札。全面が「成績表へ進む」ボタン。止まった瞬間に `onSettle`）、`ChannelReportPage`（見出し・ひとことの札・偏差値の折れ線・科目欄）。値は `channel.ts` の `channelReportView`（ドリルの `reportView` から取り、項目は同じ）。**成績表の「この山札の記録」（#304）と、行を押してゲームページへ・リンク 2 つ（#305）は、ドリルにもまだ無いので入れていない**
   - 5/7（#327）: ランの制御。状態機械（`packages/domain/src/run.ts`）に `tempo`（`steady` / `channel`）を足した。`channel` は幕間が `interludeMs(手番, tempo)` で縮み、10 手番ごとに段階 `swap`（番組替わり 0.9 秒）を幕間の前に挟む。幕間に入る処理は `enterInterlude` の 1 か所。ラン画面の制御（`controller.ts`）は `tempo` を受け取り、成績表が届いたら `view.finale`（結果発表）を 3.4 秒立てる（`skipFinale` で飛ばす）。**渡さなければ `steady` で、本番の進行は変わっていない**。Guest SDK の束（`guest-bundle.gen.ts`）は domain を含むので作り直した（変わったのは縮めた変数名だけ）
+  - **6/7（#328）: 本番のラン画面をチャンネルに切り替えた**。`RunPage.tsx` は進行の配線だけになり、絵は `RunScreen.tsx`（`chromeOf`・`voicesFeed` で、帯・色の組・熱・声に渡す値を進行から求める）。制御は `tempo: "channel"`。表紙（`Cover`）、知らせ（`Notice`）、帯の総合偏差値（`view.deviations`）、ゲームが始まったら声を消す（`Voices` の `playing`。#333）を足した
+    - **消したもの**: `Drill.tsx`、`Pages.tsx`（めくり）、`drill.ts`、`drill.css`、`fonts.css`、`loadFonts`、見本 `/dev/host`（`HostSamples.tsx`）、`@fontsource/zen-maru-gothic`・`@fontsource/klee-one`、そのテスト。**下の「現在地」の古い項目にある、これらのファイルの説明は過去のもの**
+    - 共有の文面とリンクの題から「ドリル」を外した（`share.ts`、`apps/api/src/link-preview.ts`、`index.html` の説明）。リンクの画像（`og.png`）を表紙の絵で作り直した（`pnpm --filter @gamefeed/api og-image`）
+    - **手元では 1 ラン通していない**（配信オリジンは https だけを受け付け、手元からは本番の API にも届かない）。見たのは、見本 `/dev/channel` の各画面と、`RunScreen` を進行の値から描くテスト、制御につないだテスト。本番で通すのは #329（オーナー）
+    - 分けたもの: ゲームページと試遊ページの見た目（#337）。成績表の「この山札の記録」（#304）と、行を押してゲームページへ・リンク 2 つ（#305）は、それぞれの Issue でチャンネルの成績表に足す
   - **仕様の追加（#333、PR は `spec/333-clear-voices`。マージはオーナー）**: 次のゲームが始まったら（`start`）、流れ残っている視聴者の声と紙吹雪を消す。実装は #328
   - 決まっていないこと: 応答が遅いときの山の見え方、声の文言、幕間の下限、ゲームページの山に「つくった人」の印を並べるか
 - **ゲームページが結果を送り、「つくった人は n 点」と共有のボタンを出すようにした（#311、R-run.A14-11、2026-12-09）**。これで「作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る」が通しでつながった（サーバ側は #310）

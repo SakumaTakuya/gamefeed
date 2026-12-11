@@ -42,7 +42,7 @@ dbSuite("共有リンクのプレビュー（run#A.14、R-run.A14-8）", () => {
       expect(res.headers.get("content-type")).toMatch(/^text\/html/);
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(content(html, "og:title")).toBe(
-        `エンドレス ドリル 2 本（総合 偏差値 ${(report.avg_deviation as number).toFixed(1)}）`,
+        `エンドレス 2 本（総合 偏差値 ${(report.avg_deviation as number).toFixed(1)}）`,
       );
       expect(content(html, "og:description")).toBe("同じ山札で挑戦する");
       expect(content(html, "og:image")).toBe(`${BASE}/og.png`);
@@ -61,7 +61,7 @@ dbSuite("共有リンクのプレビュー（run#A.14、R-run.A14-8）", () => {
       expect(report.avg_deviation).toBeNull();
 
       const { html } = await get(`/r/${run.run_id}`);
-      expect(content(html, "og:title")).toBe("エンドレス ドリル 1 本");
+      expect(content(html, "og:title")).toBe("エンドレス 1 本");
     });
 
     it("閉じていないラン・無いラン・形の違う ID: `/` と同じ値で、200 で開く", async () => {

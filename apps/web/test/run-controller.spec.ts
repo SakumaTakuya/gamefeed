@@ -14,9 +14,15 @@ import {
 import { createGuest, type Guest, type HostToGuest } from "@gamefeed/sdk";
 import { describe, expect, it } from "vitest";
 import type { RunPlan, RunReport, TurnBody, TurnReply } from "../src/run/api.ts";
-import { FINALE_HOLD_MS, FINALE_ROLL_MS } from "../src/run/channel.ts";
+import {
+  FINALE_HOLD_MS,
+  FINALE_ROLL_MS,
+  type Screen,
+  screenOf,
+  voicesFeed,
+  voicesStep,
+} from "../src/run/channel.ts";
 import { createRunController, type RunController } from "../src/run/controller.ts";
-import { FLIP_MS, type Paper, paperOf, turnsPage } from "../src/run/drill.ts";
 
 const ORIGIN = "https://games.example.workers.dev";
 const POSTS = [
@@ -570,57 +576,74 @@ describe("dispose", () => {
   });
 });
 
-describe("R-hd.A7-2 めくりは進行を変えない（hd#A.7、H3）", () => {
-  /** ラン画面と同じ規則で「紙」を追い、めくった時刻を覚える */
+describe("画面の演出は進行を変えない（hd#A.11 H3、H7）", () => {
+  /** 画面の側の代わり: view が変わるたびに、出す画面と、声の層に渡す値を求める */
   function watcher() {
-    let paper: Paper | null = null;
-    const flips: { at: number; from: Paper; to: Paper }[] = [];
-    const screen = (ctl: RunController, at: number) => {
-      const { run, report } = ctl.view;
-      const next = paperOf({ phase: run.phase, ended: run.ended, report: report.kind === "ready" });
-      if (paper !== null && paper !== next && turnsPage(paper, next)) {
-        flips.push({ at, from: paper, to: next });
+    const screens: Screen[] = [];
+    /** 声の層の中身（`Voices` と同じ順で動かす: 遊んでいる間は消す。鍵が変わったら流す） */
+    let pieces: { id: number }[] = [];
+    let key = "";
+    let bursts = 0;
+    const leaks: string[] = [];
+    const screen = (ctl: RunController) => {
+      const { run, report, finale } = ctl.view;
+      const next = screenOf({
+        phase: run.phase,
+        ended: run.ended,
+        report: report.kind === "ready",
+        finale,
+      });
+      if (screens[screens.length - 1] !== next) screens.push(next);
+      const feed = voicesFeed(ctl.view);
+      if (feed.playing) pieces = voicesStep(pieces, { type: "clear" });
+      else if (feed.burst && feed.key !== key) {
+        bursts += 1;
+        pieces = voicesStep(pieces, {
+          type: "burst",
+          pieces: Array.from({ length: feed.burst.count }, (_, i) => ({ id: bursts * 100 + i })),
+        });
       }
-      paper = next;
+      key = feed.key;
+      if (run.phase === "running" && pieces.length > 0) leaks.push(`${run.outcomes.length}`);
     };
-    return { screen, flips };
+    return { screen, screens, leaks, bursts: () => bursts };
   }
 
-  /** 3 回のミスで終わるラン（成績表まで）を通す */
-  async function play(screen?: Options["screen"]) {
-    const s = setup({ plan: planOf([10, 10, 10]), score: () => 0, ...(screen ? { screen } : {}) });
-    await s.start();
-    await s.advance(3 * s.TURN_MS + 1000);
-    expect(s.ctl.view.report.kind).toBe("ready");
-    return s;
-  }
-
-  it("めくりを見ていても、いなくても、同じ時刻に同じメッセージを送る", async () => {
-    const plain = await play();
+  it("R-hd.A7-2 画面をつないでもつながなくても、Guest へ送るメッセージと時刻が同じ", async () => {
+    const play = async (screen?: Options["screen"]) => {
+      const s = setup({
+        plan: planOf([10, 10, 10]),
+        score: (postId) => (postId === POSTS[0] ? 30 : 3),
+        tempo: "channel",
+        finish: { avg_deviation: 48, ended: "lives" },
+        ...(screen ? { screen } : {}),
+      });
+      await s.start();
+      await s.advance(8 * s.TURN_MS);
+      expect(s.ctl.view.report.kind).toBe("ready");
+      return s.log;
+    };
+    const bare = await play();
     const w = watcher();
     const watched = await play(w.screen);
-    expect(watched.log).toEqual(plain.log);
-    expect(watched.server.puts).toEqual(plain.server.puts);
-    expect(w.flips.length).toBeGreaterThan(0);
+    expect(watched).toEqual(bare);
+    // 画面は、表紙 → 幕間 → ゲーム → 結果 → … → 放送終了 → 結果発表 → 成績表 の順に替わる
+    expect(w.screens.slice(0, 4)).toEqual(["cover", "interlude", "game", "result"]);
+    expect(w.screens.slice(-3)).toEqual(["offair", "finale", "report"]);
   });
 
-  it("めくるのは「はじめる」・幕間の始め・成績表を出すときで、次の start はめくりが終わった後に来る", async () => {
+  it("R-hd.A6-3 ゲームが動いている間は、声も紙吹雪も画面に無い（結果で流した声は、次の start で消える）", async () => {
     const w = watcher();
-    const s = await play(w.screen);
-    expect(w.flips.map((f) => `${f.from} → ${f.to}`)).toEqual([
-      "cover → question",
-      "grading → question",
-      "grading → question",
-      "end → report",
-    ]);
-    const starts = s.log.filter((m) => m.type === "start").map((m) => m.at);
-    const turned = w.flips.filter((f) => f.to === "question").map((f) => f.at);
-    expect(starts).toHaveLength(3);
-    turned.forEach((at, i) => {
-      // 幕間の長さはめくりで変わらない（run#A.5 の 4、5）
-      expect(starts[i] as number).toBeCloseTo(at + INTERLUDE_MS, 6);
-      expect((starts[i] as number) - at).toBeGreaterThan(FLIP_MS);
+    const s = setup({
+      plan: planOf(POSTS.map(() => null)),
+      tempo: "channel",
+      screen: w.screen,
     });
+    await s.start();
+    await s.advance(5 * s.TURN_MS);
+    // 応答は届いている（偏差値 50 →「好評！」の声）ので、手番ごとに 1 回ずつ流れている
+    expect(w.bursts()).toBeGreaterThanOrEqual(4);
+    expect(w.leaks).toEqual([]);
   });
 });
 
@@ -639,6 +662,17 @@ describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
     expect(gaps).toHaveLength(3);
     for (const gap of gaps) expect(Math.abs(gap - TURN_MS)).toBeLessThanOrEqual(STEP_MS);
     expect(ctl.view.finale).toBe(false);
+  });
+
+  it("R-hd.A3-1 帯に出す偏差値: 応答の届いた手番の偏差値を、手番の順に持つ。未校正（null）と、届いていない手番は入れない", async () => {
+    const { ctl, server, start, advance, TURN_MS } = setup({ plan: planOf(POSTS.map(() => null)) });
+    await start();
+    expect(ctl.view.deviations).toEqual([]);
+    await advance(TURN_MS);
+    expect(ctl.view.deviations).toEqual([50]);
+    server.offline = true;
+    await advance(TURN_MS);
+    expect(ctl.view.deviations).toEqual([50]);
   });
 
   it("R-run.A5-9 channel: 進むほど幕間が短くなる。start の時刻は、演出を見る側をつないでもつながなくても同じ（H3）", async () => {

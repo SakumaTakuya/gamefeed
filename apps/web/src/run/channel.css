@@ -1,4 +1,4 @@
-/* チャンネルの絵（host-design.md）。ラン画面の Host の層の見た目。大きさは舞台の幅に対する比（cqw）で決める。 */
+/* チャンネルの絵（host-design.md）。ラン画面の Host の層の見た目（部品は Channel*.tsx、組み立ては RunScreen.tsx）。大きさは舞台の幅に対する比（cqw）で決める。 */
 .ch-col {
   container-type: inline-size;
   /* 縦長 9:16 を基準に、帯を除いた画面に収まる最大の幅（gc#A.2） */
@@ -134,6 +134,53 @@
   margin: -130cqw 0 0 -130cqw;
   background: repeating-conic-gradient(var(--ray-a) 0 9deg, var(--ray-b) 9deg 18deg);
   animation: ch-spin var(--spin) linear infinite;
+}
+
+/* 知らせの地 */
+.ch-dark {
+  background: var(--dark);
+}
+.ch-dark > p:not(.ch-telop) {
+  font-size: 4.4cqw;
+  line-height: 1.7;
+}
+.ch-dark > .ch-warn {
+  margin: 0;
+}
+
+/* 表紙（hd#A.4）。全面がボタン */
+.ch-cover {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  gap: 4cqw;
+}
+.ch-cover:disabled {
+  cursor: default;
+}
+.ch-title {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 12.5cqw;
+  line-height: 1.2;
+  color: var(--tel);
+  -webkit-text-stroke: 2cqw var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 1cqw 1cqw 0 var(--hot);
+  transform: rotate(-3deg);
+}
+/* 朝の組は地が明るいので、読み込み中の文字は黒い地に載せる */
+.ch-cover .ch-osd {
+  margin-top: 6cqw;
+  background: var(--ink);
+  padding: 0.6cqw 4cqw;
+}
+.ch-cover .ch-button {
+  margin-top: 6cqw;
+  font-size: 5.6cqw;
+  padding: 3cqw 12cqw;
 }
 
 /* 砂嵐。幕間と番組替わりの始めの 0.16 秒（暫定） */
@@ -703,6 +750,36 @@
   border: 0.5cqw solid #ffffff;
   font-size: 4.2cqw;
   padding: 2cqw 4cqw;
+}
+
+/* 共有の 2 つ（X と「共有する」）。「もう一回」の下に、白い縁で小さく並べる */
+.ch-share {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2.4cqw;
+}
+.ch-share > a,
+.ch-share > button {
+  font: inherit;
+  font-weight: 900;
+  font-size: 4.2cqw;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  color: #ffffff;
+  background: transparent;
+  border: 0.5cqw solid #ffffff;
+  border-radius: 99px;
+  padding: 2cqw 4cqw;
+  cursor: pointer;
+}
+.ch-share > a {
+  min-width: 14cqw;
+  box-sizing: border-box;
+}
+.ch-button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 @keyframes ch-shake {
