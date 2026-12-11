@@ -4,6 +4,8 @@
 // 校正済みのゲームは、結果の点数の「今の偏差値」も読む（product#5.3）。
 import type { ReportCategory } from "@gamefeed/domain";
 import { useEffect, useRef, useState } from "react";
+import { LOOK, primaryButton, quietButton, telop } from "../channel-look.ts";
+import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { gameUrl } from "../game-url.ts";
 import { HOST_STAGE } from "../host-stage.ts";
@@ -38,6 +40,7 @@ function device(): string {
 }
 
 export function GamePage({ postId }: { postId: string }) {
+  useEffect(loadChannelFonts, []);
   if (!GAMES_ORIGIN) {
     return (
       <main style={styles.stage}>
@@ -327,7 +330,7 @@ function Histogram({ histogram }: { histogram: HistogramView }) {
               ...styles.bar,
               // 0 件の区間も細い線で残す（区間があることは見せる）
               height: `${Math.max(2, bar.ratio * 100)}%`,
-              background: bar.mine ? "#ffd166" : "rgba(255, 255, 255, 0.55)",
+              background: bar.mine ? LOOK.tel : "rgba(255, 255, 255, 0.55)",
             }}
           />
         ))}
@@ -350,7 +353,8 @@ const styles = {
     placeItems: "center",
     background: "#000",
     color: "#fff",
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: LOOK.bodyFont,
+    fontWeight: 700,
   },
   note: { padding: "0 1.5rem", textAlign: "center", lineHeight: 1.7 },
   // 縦長 9:16 を基準に、画面に収まる最大の大きさ（gc#A.2）
@@ -373,7 +377,8 @@ const styles = {
     padding: "1.5rem",
     textAlign: "center",
     color: "#fff",
-    background: "rgba(0, 0, 0, 0.72)",
+    // 暗い幕（hd#A.6 と同じ濃さ）
+    background: "rgba(0, 0, 0, 0.74)",
     // 結果の幕は項目が多い。低い画面で収まらないときは、この中を縦に送る
     overflowY: "auto",
   },
@@ -389,9 +394,16 @@ const styles = {
     cursor: "pointer",
     color: "#fff",
   },
-  verb: { fontSize: "2.5rem", fontWeight: 700, margin: 0 },
+  verb: telop("2.5rem"),
   title: { fontSize: "1rem", opacity: 0.8 },
-  stats: { display: "flex", gap: "1rem", fontSize: "0.9rem", opacity: 0.8 },
+  stats: {
+    display: "flex",
+    gap: "1rem",
+    fontFamily: LOOK.osdFont,
+    fontWeight: 400,
+    fontSize: "0.9rem",
+    color: LOOK.osd,
+  },
   histogram: { width: "min(100%, 16rem)" },
   bars: {
     display: "flex",
@@ -412,58 +424,34 @@ const styles = {
   },
   author: { fontSize: "1rem", margin: 0, opacity: 0.9 },
   // 共有の 2 つ（run#A.14）。「もう一回」といいねより小さく
-  share: {
-    font: "inherit",
-    fontSize: "0.9rem",
-    padding: "0.5rem 1rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #888",
-    background: "transparent",
-    color: "#fff",
-    cursor: "pointer",
-  },
+  share: { ...quietButton, fontSize: "0.9rem", padding: "0.5rem 1rem" },
   shareX: {
+    ...quietButton,
     fontSize: "0.9rem",
-    fontWeight: 700,
-    padding: "0.5rem 1rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #fff",
-    background: "#fff",
-    color: "#000",
+    padding: "0.5rem 1.2rem",
     textDecoration: "none",
     display: "inline-flex",
     alignItems: "center",
   },
-  deviation: { fontSize: "1rem", margin: 0 },
-  deviationValue: { fontSize: "1.6rem", fontVariantNumeric: "tabular-nums" },
-  button: {
-    font: "inherit",
-    padding: "0.7rem 1.4rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #888",
-    background: "#fff",
-    color: "#111",
-    cursor: "pointer",
+  deviation: {
+    fontFamily: LOOK.osdFont,
+    fontWeight: 400,
+    fontSize: "1rem",
+    margin: 0,
+    color: LOOK.osd,
   },
-  like: {
-    font: "inherit",
-    padding: "0.7rem 1.4rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #888",
-    background: "transparent",
-    color: "#fff",
-    cursor: "pointer",
+  deviationValue: {
+    ...telop("1.8rem"),
+    color: "#ffffff",
+    textShadow: "none",
+    marginLeft: "0.3rem",
+    fontVariantNumeric: "tabular-nums",
   },
-  liked: {
-    font: "inherit",
-    padding: "0.7rem 1.4rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #ff6b8b",
-    background: "transparent",
-    color: "#ff6b8b",
-  },
+  button: primaryButton,
+  like: quietButton,
+  liked: { ...quietButton, cursor: "default", borderColor: LOOK.down, color: LOOK.down },
   small: { fontSize: "0.8rem", opacity: 0.7, margin: 0 },
-  over: { fontSize: "0.8rem", color: "#ff6b8b", margin: 0 },
+  over: { fontSize: "0.8rem", color: LOOK.down, margin: 0 },
   reportLink: {
     all: "unset",
     fontSize: "0.8rem",
