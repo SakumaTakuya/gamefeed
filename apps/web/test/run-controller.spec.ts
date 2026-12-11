@@ -9,10 +9,12 @@ import {
   HIDDEN_ABORT_MS,
   INTERLUDE_MS,
   turnSeed,
+  type Tempo,
 } from "@gamefeed/domain";
 import { createGuest, type Guest, type HostToGuest } from "@gamefeed/sdk";
 import { describe, expect, it } from "vitest";
 import type { RunPlan, RunReport, TurnBody, TurnReply } from "../src/run/api.ts";
+import { FINALE_HOLD_MS, FINALE_ROLL_MS } from "../src/run/channel.ts";
 import { createRunController, type RunController } from "../src/run/controller.ts";
 import { FLIP_MS, type Paper, paperOf, turnsPage } from "../src/run/drill.ts";
 
@@ -49,6 +51,10 @@ function planOf(missBelow: (number | null)[] = [null, null, null]): RunPlan {
 
 interface Options {
   plan?: RunPlan;
+  /** 幕間の長さの決め方（run#A.5 の 4）。既定は今の本番（steady） */
+  tempo?: Tempo;
+  /** `finish` が返す総合偏差値と終わり方。既定は偏差値なしの中断 */
+  finish?: Partial<Pick<RunReport, "avg_deviation" | "ended">>;
   /** ゲームが出す点。既定は 5 */
   score?: (postId: string) => number;
   /** 読み込めない投稿（`ready` が届かない） */
@@ -81,6 +87,7 @@ function setup(opts: Options = {}) {
 
   const ctl: RunController = createRunController({
     plan,
+    ...(opts.tempo ? { tempo: opts.tempo } : {}),
     gamesOrigin: ORIGIN,
     env: {
       now: () => clock.t,
@@ -121,6 +128,7 @@ function setup(opts: Options = {}) {
           avg_deviation: null,
           symbols: null,
           turns: [],
+          ...opts.finish,
         };
         return server.report;
       },
@@ -613,5 +621,117 @@ describe("R-hd.A7-2 めくりは進行を変えない（hd#A.7、H3）", () => {
       expect(starts[i] as number).toBeCloseTo(at + INTERLUDE_MS, 6);
       expect((starts[i] as number) - at).toBeGreaterThan(FLIP_MS);
     });
+  });
+});
+
+describe("テンポと結果発表（run#A.5 の 3・4、#321）", () => {
+  /** `start` を送った時刻。最初の 1 回は、スタートの操作の後の幕間の終わり */
+  const startTimes = (log: { at: number; type: string }[]) =>
+    log.filter((m) => m.type === "start").map((m) => m.at);
+
+  it("R-run.A5-9 tempo を渡さなければ、今の本番と同じ: 幕間はいつも 1.0 秒", async () => {
+    const { ctl, log, start, advance, TURN_MS } = setup({ plan: planOf(Array(12).fill(null)) });
+    await start();
+    await advance(4 * TURN_MS);
+    const at = startTimes(log);
+    expect(at.slice(1, 4).map((t, i) => t - (at[i] as number))).toEqual([TURN_MS, TURN_MS, TURN_MS]);
+    expect(ctl.view.finale).toBe(false);
+  });
+
+  it("R-run.A5-9 channel: 進むほど幕間が短くなる。start の時刻は、演出を見る側をつないでもつながなくても同じ（H3）", async () => {
+    const run = async (screen?: Options["screen"]) => {
+      const s = setup({
+        plan: planOf(Array(12).fill(null)),
+        tempo: "channel",
+        ...(screen ? { screen } : {}),
+      });
+      await s.start();
+      await s.advance(4 * s.TURN_MS);
+      return startTimes(s.log);
+    };
+    const bare = await run();
+    // ゲーム 1.0 秒 + 結果 1.0 秒 + 幕間（955 → 910 → 865 ms）
+    expect(bare.slice(1, 4).map((t, i) => t - (bare[i] as number))).toEqual([2955, 2910, 2865]);
+    // 画面の側が view を読むたびに何かしても、時刻は変わらない
+    let reads = 0;
+    const watched = await run((ctl) => {
+      reads += ctl.view.run.outcomes.length;
+    });
+    expect(watched).toEqual(bare);
+    expect(reads).toBeGreaterThan(0);
+  });
+
+  it("R-run.A5-10 channel: 総合偏差値のある成績表が届いたら結果発表を出し、数字が止まって 1.9 秒で成績表に替える", async () => {
+    const { ctl, start, advance, TURN_MS } = setup({
+      plan: planOf([10, 10, 10]),
+      score: () => 3,
+      tempo: "channel",
+      finish: { avg_deviation: 52.1, ended: "lives" },
+    });
+    await start();
+    await advance(3 * TURN_MS);
+    expect(ctl.view.report.kind).toBe("ready");
+    expect(ctl.view.finale).toBe(true);
+    await advance(FINALE_ROLL_MS + FINALE_HOLD_MS - 300);
+    expect(ctl.view.finale).toBe(true);
+    await advance(400);
+    expect(ctl.view.finale).toBe(false);
+    expect(ctl.view.report.kind).toBe("ready");
+  });
+
+  it("R-run.A5-10 channel: 結果発表の途中で画面を押すと、すぐ成績表に替わる。そのあとは何も起きない", async () => {
+    const { ctl, start, advance, TURN_MS } = setup({
+      plan: planOf([10, 10, 10]),
+      score: () => 3,
+      tempo: "channel",
+      finish: { avg_deviation: 40, ended: "lives" },
+    });
+    await start();
+    await advance(3 * TURN_MS);
+    expect(ctl.view.finale).toBe(true);
+    ctl.skipFinale();
+    expect(ctl.view.finale).toBe(false);
+    await advance(FINALE_ROLL_MS + FINALE_HOLD_MS + 100);
+    expect(ctl.view.finale).toBe(false);
+    // 成績表が出た後に押しても変わらない
+    ctl.skipFinale();
+    expect(ctl.view.finale).toBe(false);
+  });
+
+  it("R-run.A5-10 総合偏差値が無いラン、通信エラーで終わったラン、steady のランには結果発表を出さない", async () => {
+    const play = async (over: Options) => {
+      const s = setup({ plan: planOf([10, 10, 10]), score: () => 3, ...over });
+      await s.start();
+      await s.advance(3 * s.TURN_MS);
+      expect(s.ctl.view.report.kind).toBe("ready");
+      return s.ctl.view.finale;
+    };
+    expect(
+      await play({ tempo: "channel", finish: { avg_deviation: null, ended: "lives" } }),
+    ).toBe(false);
+    expect(await play({ tempo: "channel", finish: { avg_deviation: 55, ended: "error" } })).toBe(
+      false,
+    );
+    expect(await play({ finish: { avg_deviation: 55, ended: "lives" } })).toBe(false);
+  });
+
+  it("R-run.A5-10 成績表を受け取れなかったら結果発表は出さない。呼び直して届いたら出す", async () => {
+    const { ctl, server, start, advance, TURN_MS } = setup({
+      plan: planOf([10, 10, 10]),
+      score: () => 3,
+      tempo: "channel",
+      finish: { avg_deviation: 61, ended: "lives" },
+    });
+    await start();
+    await advance(2 * TURN_MS + 1000 + 50);
+    server.offline = true;
+    await advance(FLASH_MS + 11_000);
+    expect(ctl.view.report).toEqual({ kind: "failed" });
+    expect(ctl.view.finale).toBe(false);
+    server.offline = false;
+    ctl.retryFinish();
+    await advance(0);
+    expect(ctl.view.report.kind).toBe("ready");
+    expect(ctl.view.finale).toBe(true);
   });
 });
