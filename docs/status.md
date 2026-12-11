@@ -12,6 +12,7 @@
   - 2/7（#324）: 書体（Dela Gothic One・DotGothic16・Zen Kaku Gothic New。`fonts-channel.css`、`loadChannelFonts`）、色の組と熱（`channel.css` の `data-slot`・`data-heat`）、帯（`Band`）、幕間（`ChannelPage`）、番組替わり（`SwapPage`）を `apps/web/src/run/Channel.tsx` に作った。**見本は `/dev/channel`**（開発サーバだけ）。入力のアイコンは `input-icon.tsx` に出してドリルと共有。書体のライセンスを `public/licenses/fonts.txt` に足した
   - 3/7（#325）: 結果の部品を `apps/web/src/run/ChannelResult.tsx` に作った。`Result`（暗い幕 + ひとこと・点数の数え上げ・連続・偏差値の山・割れたハート）、`Voices`（視聴者の声と紙吹雪の層。舞台に置きっぱなしにして、`burstKey` が変わったら流す）。いつ何を出すかは `channel.ts` の `burstOf`・`voiceBurst`・`punchOf`。舞台の弾みと揺れは `ChannelCol` の `punch`。幕と結果を別の層にして、声をその間に通している
   - 4/7（#326）: ランの終わりの 3 つの画面を `apps/web/src/run/ChannelReport.tsx` に作った。`OffAir`（カラーバーと「放送終了」）、`Finale`（結果発表。数字が 1.5 秒回って凍結値で止まり、ひとことの札。全面が「成績表へ進む」ボタン。止まった瞬間に `onSettle`）、`ChannelReportPage`（見出し・ひとことの札・偏差値の折れ線・科目欄）。値は `channel.ts` の `channelReportView`（ドリルの `reportView` から取り、項目は同じ）。**成績表の「この山札の記録」（#304）と、行を押してゲームページへ・リンク 2 つ（#305）は、ドリルにもまだ無いので入れていない**
+  - **仕様の追加（#333、PR は `spec/333-clear-voices`。マージはオーナー）**: 次のゲームが始まったら（`start`）、流れ残っている視聴者の声と紙吹雪を消す。実装は #328
   - 決まっていないこと: 応答が遅いときの山の見え方、声の文言、幕間の下限、ゲームページの山に「つくった人」の印を並べるか
 - **ゲームページが結果を送り、「つくった人は n 点」と共有のボタンを出すようにした（#311、R-run.A14-11、2026-12-09）**。これで「作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る」が通しでつながった（サーバ側は #310）
   - 遊んだ結果が出るたびに `POST /api/posts/{id}/plays` へ送る（`apps/web/src/game/single-play.ts`）。「もう一回」の結果も送る。満了と error は送らない。1 つの結果につき 1 回（再描画で送り直さない）。送れなくても結果の幕は出す。ページを離れても送り切る（`keepalive`）
