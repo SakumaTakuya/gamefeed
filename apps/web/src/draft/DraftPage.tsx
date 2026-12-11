@@ -3,6 +3,8 @@
 // 公開後の自分の投稿も開ける（トークンなし。等速で遊び切ると作者の点が置き換わる。#267）。
 import { SPEEDS } from "@gamefeed/domain";
 import { useEffect, useMemo, useState } from "react";
+import { LOOK, primaryButton, quietButton, telop } from "../channel-look.ts";
+import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
 import { deviceId } from "../run/device-id.ts";
@@ -54,6 +56,7 @@ async function loadAccess(postId: string): Promise<Access> {
 }
 
 export function DraftPage({ postId }: { postId: string }) {
+  useEffect(loadChannelFonts, []);
   const [access, setAccess] = useState<Access>({ kind: "loading" });
 
   useEffect(() => {
@@ -293,19 +296,11 @@ const styles = {
     margin: "3rem auto",
     padding: "0 1rem",
     lineHeight: 1.7,
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: LOOK.bodyFont,
   },
   h1: { fontSize: "1.25rem" },
-  error: { color: "#ff6b6b" },
-  button: {
-    font: "inherit",
-    padding: "0.7rem 1.4rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #888",
-    background: "#fff",
-    color: "#111",
-    cursor: "pointer",
-  },
+  error: { color: LOOK.down },
+  button: primaryButton,
   stage: {
     ...HOST_STAGE,
     position: "fixed",
@@ -313,7 +308,7 @@ const styles = {
     display: "grid",
     placeItems: "center",
     background: "#000",
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: LOOK.bodyFont,
   },
   // 縦長 9:16 を基準に、画面に収まる最大の大きさ（gc#A.2）
   frameBox: {
@@ -350,27 +345,14 @@ const styles = {
     color: "#fff",
   },
   speeds: { display: "flex", gap: "0.4rem", flexWrap: "wrap", justifyContent: "center" },
-  speed: {
-    font: "inherit",
-    fontSize: "0.85rem",
-    padding: "0.45rem 0.6rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #888",
-    background: "transparent",
-    color: "#fff",
-    cursor: "pointer",
-  },
+  speed: { ...quietButton, fontSize: "0.85rem", padding: "0.4rem 0.7rem", borderWidth: "1px" },
   speedOn: {
-    font: "inherit",
+    ...primaryButton,
     fontSize: "0.85rem",
-    padding: "0.45rem 0.6rem",
-    borderRadius: "0.6rem",
-    border: "1px solid #ffd400",
-    background: "#ffd400",
-    color: "#111",
-    cursor: "pointer",
+    padding: "0.4rem 0.7rem",
+    border: `1px solid ${LOOK.tel}`,
   },
-  verb: { fontSize: "2.5rem", fontWeight: 700, margin: 0 },
+  verb: telop("2.5rem"),
   hint: { display: "block", fontSize: "0.85rem", opacity: 0.8, marginTop: "0.3rem" },
   title: { fontSize: "1rem", opacity: 0.8 },
 } satisfies Record<string, React.CSSProperties>;
