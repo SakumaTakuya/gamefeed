@@ -2,6 +2,7 @@
 // DOM に触らない。Host は偏差値を推測しない: ここの関数は、手元にある値を絵に直すだけ。
 
 import type { TurnOutcome } from "@gamefeed/domain";
+import type { FlashView } from "./controller.ts";
 
 /** 結果のひとこと（hd#A.6）。放送事故・神回！・好評！・まずまず・OK！ */
 export type Word = "jiko" | "kamikai" | "kouhyou" | "mazumazu" | "ok";
@@ -200,5 +201,67 @@ export function chartPoints(
     x: shown.length > 1 ? i / (shown.length - 1) : 0.5,
     y: peakAt(t.deviation),
     miss: t.miss,
+  }));
+}
+
+/* ---------- 結果の演出を、いつ・どれだけ出すか（hd#A.6） ---------- */
+
+/** 舞台全体の動き。弾み（ミスでない）か、揺れ（ミス） */
+export type Punch = "bump" | "quake";
+
+/** 遊んだ結果の舞台の動き。`end` の瞬間に決まり、応答を待たない。skip は動かさない */
+export function punchOf(f: FlashView | null): Punch | null {
+  if (!f || f.via !== "guest") return null;
+  return f.miss ? "quake" : "bump";
+}
+
+export interface Burst {
+  word: Word;
+  /** 流す声の数 */
+  count: number;
+  /** 降らせる紙吹雪の数 */
+  confetti: number;
+}
+
+/**
+ * いまの結果で流す声（hd#A.6）。放送事故は `end` の瞬間、ほかは応答が届いてから。届かなければ流さない（null）。
+ * 同じ手番で同じ答えを返し続けるので、呼ぶ側は「手番とひとこと」が変わったときに 1 回だけ流す
+ */
+export function burstOf(f: FlashView, streak: number): Burst | null {
+  if (f.via !== "guest") return null;
+  const word = wordOf(f);
+  if (!word) return null;
+  return {
+    word,
+    count: voiceCount(word, streak),
+    confetti: word === "kamikai" ? CONFETTI_KAMIKAI : 0,
+  };
+}
+
+export interface Voice {
+  text: string;
+  /** 縦の位置（舞台の高さに対する %） */
+  top: number;
+  /** 字の大きさ（舞台の幅に対する比。cqw） */
+  size: number;
+  /** 右から左へ流れ切るまで（ms） */
+  ms: number;
+  /** 流れ始めるまでの遅れ（ms） */
+  delay: number;
+  tone: "gold" | "boo" | null;
+}
+
+/**
+ * 声を `count` 個、決まった一覧から選んで並べる（H7）。位置と速さは絵のための乱数で、進行にも記録にも関わらない
+ */
+export function voiceBurst(word: Word, count: number, rand: () => number = Math.random): Voice[] {
+  const list = VOICES[word];
+  return Array.from({ length: Math.max(0, count) }, (_, i) => ({
+    text: list[Math.min(list.length - 1, Math.floor(rand() * list.length))] as string,
+    top: 6 + rand() * 80,
+    size: 4 + rand() * 3.4,
+    ms: 900 + rand() * 800,
+    delay: rand() * 450,
+    tone: word === "jiko" ? "boo" : word === "kamikai" && i % 3 === 0 ? "gold" : null,
   }));
 }

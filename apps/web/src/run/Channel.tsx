@@ -2,7 +2,7 @@
 // 見た目は `channel.css`（読み込むのはページの側）。ひとこと・熱・色の組の計算は `channel.ts`。
 import { ENDLESS_LIVES, type InputKind } from "@gamefeed/domain";
 import { type ReactNode, useEffect, useRef } from "react";
-import { channelLabel, type Heat, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
+import { channelLabel, type Heat, type Punch, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
 import { inputLabel, lapLabel } from "./display.ts";
 import { InputIcon } from "./input-icon.tsx";
 
@@ -40,6 +40,8 @@ function noiseImage(): string | null {
 export function ChannelCol(props: {
   slot: Slot;
   heat: Heat;
+  /** 結果の瞬間の舞台の動き（弾み・揺れ。hd#A.6）。結果が出ていない間は渡さない（次の結果でもう一度動かすため） */
+  punch?: Punch | null;
   children: ReactNode;
   style?: React.CSSProperties;
 }) {
@@ -54,6 +56,7 @@ export function ChannelCol(props: {
       className="ch-col"
       data-slot={props.slot}
       data-heat={props.heat}
+      data-punch={props.punch ?? undefined}
       style={props.style}
     >
       {props.children}

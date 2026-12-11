@@ -4,7 +4,18 @@ import "../run/channel.css";
 import { type ReactNode, useEffect, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import { Band, ChannelCol, ChannelPage, SwapPage } from "../run/Channel.tsx";
-import { type Heat, heatOf, type Slot, slotAfter, swapsBefore } from "../run/channel.ts";
+import { Result, Voices } from "../run/ChannelResult.tsx";
+import {
+  burstOf,
+  type Heat,
+  heatOf,
+  type Punch,
+  punchOf,
+  type Slot,
+  slotAfter,
+  swapsBefore,
+} from "../run/channel.ts";
+import type { FlashView } from "../run/controller.ts";
 
 /** ゲームの画面の代わり。本番では配信オリジンの iframe（`GameFrame`）がここに来る */
 function Screen({ n }: { n: number }) {
@@ -28,8 +39,9 @@ function Screen({ n }: { n: number }) {
 
 function Frame(props: {
   name: string;
-  slot?: Slot;
+  slot?: Slot | undefined;
   heat?: Heat;
+  punch?: Punch | null;
   band: ReactNode;
   children?: ReactNode;
 }) {
@@ -38,7 +50,12 @@ function Frame(props: {
       <figcaption style={{ font: "13px system-ui", color: "#ccc", marginBottom: 6 }}>
         {props.name}
       </figcaption>
-      <ChannelCol slot={props.slot ?? "gold"} heat={props.heat ?? 0} style={{ width: 300 }}>
+      <ChannelCol
+        slot={props.slot ?? "gold"}
+        heat={props.heat ?? 0}
+        punch={props.punch ?? null}
+        style={{ width: 300 }}
+      >
         {props.band}
         <div className="ch-box" data-sample={props.name}>
           {props.children}
@@ -91,6 +108,90 @@ function Flow() {
   );
 }
 
+const flash = (over: Partial<FlashView>): FlashView => ({
+  via: "guest",
+  score: 72,
+  miss: false,
+  // 偏差値を渡した見本は、応答が届いた後の絵
+  replied: over.deviation != null,
+  deviation: null,
+  ...over,
+});
+
+/** 止まった結果の見本。声は 1 回流れて消える */
+function ResultStill(props: {
+  name: string;
+  flash: FlashView;
+  lives?: number | null;
+  streak?: number;
+  slot?: Slot;
+}) {
+  const { flash: f, streak = 0 } = props;
+  const lives = props.lives === undefined ? 3 : props.lives;
+  return (
+    <Frame
+      name={props.name}
+      slot={props.slot}
+      band={
+        <Band
+          turn={7}
+          lives={lives}
+          deviations={f.deviation === null ? [52] : [52, f.deviation]}
+          lost={f.miss}
+        />
+      }
+    >
+      <Screen n={7} />
+      <Result flash={f} lives={lives} streak={streak} />
+      <Voices burst={burstOf(f, streak)} burstKey={props.name} front={false} />
+    </Frame>
+  );
+}
+
+/** 結果 → 幕間を繰り返す。点数はすぐ、ひとことと山は応答が届いてから（見本では 0.25 秒後） */
+const RESULTS: { score: number; miss: boolean; deviation: number | null }[] = [
+  { score: 14, miss: false, deviation: 66 },
+  { score: 9, miss: false, deviation: 55 },
+  { score: 31, miss: false, deviation: null },
+  { score: 6, miss: false, deviation: 44 },
+  { score: 2, miss: true, deviation: 33 },
+];
+function ResultFlow() {
+  const [step, setStep] = useState(0);
+  const i = Math.floor(step / 3) % RESULTS.length;
+  const part = step % 3; // 0: 結果（応答の前）、1: 結果（応答の後）、2: 幕間
+  const ms = part === 0 ? 250 : part === 1 ? 750 : 1000;
+  useEffect(() => {
+    const h = window.setTimeout(() => setStep((s) => s + 1), ms);
+    return () => window.clearTimeout(h);
+  }, [ms, step]);
+  const r = RESULTS[i] as (typeof RESULTS)[number];
+  const streak = r.miss ? 0 : i + 1;
+  const f = flash({ ...r, replied: part >= 1, deviation: part >= 1 ? r.deviation : null });
+  const shown = part < 2 ? f : null;
+  const burst = shown ? burstOf(shown, streak) : null;
+  const lives = i === RESULTS.length - 1 ? 2 : 3;
+  return (
+    <Frame
+      name="流れ: 結果 → 幕間（繰り返し。応答は 0.25 秒後）"
+      heat={heatOf(streak)}
+      punch={punchOf(shown)}
+      band={<Band turn={i + 1} lives={lives} deviations={[50, 54]} lost={r.miss} />}
+    >
+      <Screen n={i + 1} />
+      {shown && <Result key={i} flash={shown} lives={lives} streak={streak} />}
+      {part === 2 && (
+        <ChannelPage
+          turn={i + 2}
+          meta={META[(i + 1) % META.length] as (typeof META)[number]}
+          lap={0}
+        />
+      )}
+      <Voices burst={burst} burstKey={burst ? `${i}:${burst.word}` : ""} front={part === 2} />
+    </Frame>
+  );
+}
+
 export function ChannelSamples() {
   useEffect(loadChannelFonts, []);
   const band = <Band turn={7} lives={3} deviations={[52, 58, 61]} />;
@@ -107,6 +208,34 @@ export function ChannelSamples() {
       }}
     >
       <Flow />
+      <ResultFlow />
+      <ResultStill name="結果: 応答の前（点数だけ）" flash={flash({})} />
+      <ResultStill name="結果: 神回！" flash={flash({ deviation: 71.3 })} streak={5} />
+      <ResultStill name="結果: 好評！" flash={flash({ deviation: 56 })} streak={2} />
+      <ResultStill name="結果: まずまず" flash={flash({ score: 8, deviation: 43.2 })} />
+      <ResultStill
+        name="結果: 未校正（OK！）"
+        flash={flash({ replied: true, deviation: null })}
+        streak={1}
+      />
+      <ResultStill
+        name="結果: ミス（応答の前）"
+        flash={flash({ score: 3, miss: true })}
+        lives={2}
+      />
+      <ResultStill
+        name="結果: ミス（偏差値が届いた）"
+        flash={flash({ score: 3, miss: true, deviation: 31.4 })}
+        lives={0}
+      />
+      <ResultStill name="結果: 時間切れ" flash={flash({ via: "timeout", score: null })} />
+      <ResultStill name="結果: 端（偏差値 22）" flash={flash({ score: 1, deviation: 22 })} />
+      <ResultStill name="結果: 端（偏差値 79）、朝" flash={flash({ deviation: 79 })} slot="asa" />
+      <ResultStill
+        name="結果: 4 桁の点数、深夜"
+        flash={flash({ score: 2400, deviation: 60 })}
+        slot="yoru"
+      />
       <Frame name="帯: ランの外" band={<Band turn={null} lives={null} deviations={[]} />}>
         <Screen n={0} />
       </Frame>
