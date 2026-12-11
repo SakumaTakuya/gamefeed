@@ -13,7 +13,19 @@ const HostSamples = import.meta.env.DEV
   ? lazy(() => import("./dev/HostSamples.tsx").then((m) => ({ default: m.HostSamples })))
   : null;
 
+// チャンネルの絵の見本（#321。開発サーバだけ）
+const ChannelSamples = import.meta.env.DEV
+  ? lazy(() => import("./dev/ChannelSamples.tsx").then((m) => ({ default: m.ChannelSamples })))
+  : null;
+
 export function App() {
+  if (ChannelSamples && location.pathname === "/dev/channel") {
+    return (
+      <Suspense fallback={null}>
+        <ChannelSamples />
+      </Suspense>
+    );
+  }
   if (HostSamples && location.pathname === "/dev/host") {
     return (
       <Suspense fallback={null}>

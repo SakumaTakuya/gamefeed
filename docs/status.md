@@ -9,6 +9,7 @@
   - **マージされるまで実装しない。マージ後も、実装は旧仕様（ドリル）のまま**: ラン画面（`apps/web/src/run/drill*`）、表紙、成績表、書体（#237）、リンクの画像（`og.png`）、共有の文面（`share.ts`）、リンクの題（`link-preview.ts`）。`requirements.md` の R-hd.* は todo に戻した。タスクの Issue はマージ後に切る
   - **ラン以外の画面（ホーム #301、fork #320、「作る」#319）は、この見た目で描く**。#319 の状態の言葉（公開中 → 放送中）は #319 がマージされてから直す
   - **タスクは #323〜#329 の 7 本**。本番は 6/7（#328）までドリルのまま動かし、新しい部品は別のファイルに作って `/dev/host` で見る。1/7（#323）: 表示を決める関数を `apps/web/src/run/channel.ts` に作った（ひとこと、山、連続と熱、色の組、帯の総合偏差値、声の数と文言、結果発表のひとこと、折れ線）。画面はまだ使っていない
+  - 2/7（#324）: 書体（Dela Gothic One・DotGothic16・Zen Kaku Gothic New。`fonts-channel.css`、`loadChannelFonts`）、色の組と熱（`channel.css` の `data-slot`・`data-heat`）、帯（`Band`）、幕間（`ChannelPage`）、番組替わり（`SwapPage`）を `apps/web/src/run/Channel.tsx` に作った。**見本は `/dev/channel`**（開発サーバだけ）。入力のアイコンは `input-icon.tsx` に出してドリルと共有。書体のライセンスを `public/licenses/fonts.txt` に足した
   - 決まっていないこと: 応答が遅いときの山の見え方、声の文言、幕間の下限、ゲームページの山に「つくった人」の印を並べるか
 - **ゲームページが結果を送り、「つくった人は n 点」と共有のボタンを出すようにした（#311、R-run.A14-11、2026-12-09）**。これで「作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る」が通しでつながった（サーバ側は #310）
   - 遊んだ結果が出るたびに `POST /api/posts/{id}/plays` へ送る（`apps/web/src/game/single-play.ts`）。「もう一回」の結果も送る。満了と error は送らない。1 つの結果につき 1 回（再描画で送り直さない）。送れなくても結果の幕は出す。ページを離れても送り切る（`keepalive`）

@@ -42,7 +42,9 @@ describe("R-hd.A3-1 帯（hd#A.3）", () => {
     const lost = renderToStaticMarkup(<Band turn={5} lives={2} deviations={[]} lost />);
     expect(count(lost, 'data-lost=""')).toBe(1);
     // 失ったのは、残っている 2 つの次の 1 つ
-    expect(lost).toMatch(/data-on=""[^>]*><\/i><i class="ch-life" data-on=""[^>]*><\/i><i class="ch-life" data-lost=""/);
+    expect(lost).toMatch(
+      /data-on=""[^>]*><\/i><i class="ch-life" data-on=""[^>]*><\/i><i class="ch-life" data-lost=""/,
+    );
     const kept = renderToStaticMarkup(<Band turn={5} lives={2} deviations={[]} />);
     expect(kept).not.toContain("data-lost");
   });
