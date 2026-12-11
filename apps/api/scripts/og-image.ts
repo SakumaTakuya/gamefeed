@@ -7,23 +7,27 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
-const woff2 = (subset: string): string =>
+const woff2 = (family: string, subset: string, weight: number): string =>
   readFileSync(
-    require.resolve(`@fontsource/zen-maru-gothic/files/zen-maru-gothic-${subset}-900-normal.woff2`),
+    require.resolve(`@fontsource/${family}/files/${family}-${subset}-${weight}-normal.woff2`),
   ).toString("base64");
+const face = (name: string, family: string, weight: number): string =>
+  `@font-face { font-family: "${name}"; font-weight: ${weight}; src: url(data:font/woff2;base64,${woff2(family, "latin", weight)}) format("woff2"); unicode-range: U+0000-00FF; }
+@font-face { font-family: "${name}"; font-weight: ${weight}; src: url(data:font/woff2;base64,${woff2(family, "japanese", weight)}) format("woff2"); }`;
 const out = fileURLToPath(new URL("../../web/public/og.png", import.meta.url));
 
-// 色は apps/web/src/run/drill.css の --blue / --yel / --pen と表紙の傾いた帯
+// 色と形は apps/web/src/run/channel.css のゴールデンの組（--tel / --hot / --ray-a / --ray-b）と、表紙の題字・赤い帯の札
 const html = `<!doctype html><meta charset="utf-8"><style>
-@font-face { font-family: "Zen Maru Gothic"; font-weight: 900; src: url(data:font/woff2;base64,${woff2("latin")}) format("woff2"); unicode-range: U+0000-00FF; }
-@font-face { font-family: "Zen Maru Gothic"; font-weight: 900; src: url(data:font/woff2;base64,${woff2("japanese")}) format("woff2"); }
+${face("Dela Gothic One", "dela-gothic-one", 400)}
+${face("Zen Kaku Gothic New", "zen-kaku-gothic-new", 900)}
 html, body { margin: 0; }
-body { width: 1200px; height: 630px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px;
-  background: linear-gradient(160deg, #2b6fd6 0 60%, #ffd84d 60% 64%, #1f57b0 64%);
-  font-family: "Zen Maru Gothic", sans-serif; font-weight: 900; }
-.plate { background: #fff; color: #1d2b4f; border-radius: 28px; padding: 28px 84px; font-size: 136px; line-height: 1.1; }
-.band { background: #ffd84d; color: #1d2b4f; border-radius: 99px; padding: 8px 56px; font-size: 44px; }
-</style><div class="plate">GameFeed</div><div class="band">エンドレス ドリル</div>`;
+body { width: 1200px; height: 630px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px;
+  overflow: hidden; background: repeating-conic-gradient(from 0deg at 50% 46%, #15153a 0 9deg, #1e1e52 9deg 18deg); }
+.title { font-family: "Dela Gothic One", sans-serif; font-size: 168px; line-height: 1.1; color: #ffe600;
+  -webkit-text-stroke: 26px #000; paint-order: stroke fill; text-shadow: 12px 12px 0 #e6002d; transform: rotate(-3deg); }
+.tag { font-family: "Zen Kaku Gothic New", sans-serif; font-weight: 900; font-size: 52px; color: #fff; background: #e6002d;
+  padding: 8px 64px; transform: skewX(-8deg); }
+</style><div class="title">GameFeed</div><div class="tag">エンドレス</div>`;
 
 const browser = await chromium.launch();
 try {

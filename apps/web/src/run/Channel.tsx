@@ -1,6 +1,6 @@
 // チャンネルの絵（host-design.md）。ラン画面の Host の層の部品。値を受け取って描くだけで、進行は知らない。
 // 見た目は `channel.css`（読み込むのはページの側）。ひとこと・熱・色の組の計算は `channel.ts`。
-import { ENDLESS_LIVES, type InputKind } from "@gamefeed/domain";
+import { ENDLESS_LIVES, ENDLESS_TURN_LIMIT, type InputKind } from "@gamefeed/domain";
 import { type ReactNode, useEffect, useRef } from "react";
 import { channelLabel, type Heat, type Punch, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
 import { inputLabel, lapLabel } from "./display.ts";
@@ -162,4 +162,37 @@ export function SwapPage(props: { next: Slot }) {
       </p>
     </div>
   );
+}
+
+/* ---------- 表紙（hd#A.4） ---------- */
+
+/**
+ * 表紙。全面がボタンで、`onStart` が無い間（最初のゲームを読み込むまで）は押せない。
+ * ルール（偏差値、残機、ミス）は説明しない（B.6）
+ */
+export function Cover(props: { onStart: (() => void) | null; waiting: string | null }) {
+  const { onStart, waiting } = props;
+  return (
+    <button
+      type="button"
+      className="ch-page ch-rays ch-cover"
+      disabled={!onStart}
+      onClick={onStart ?? undefined}
+    >
+      <span className="ch-title">GameFeed</span>
+      <span className="ch-tag">エンドレス　ぜんぶで {ENDLESS_TURN_LIMIT} 本</span>
+      {onStart ? (
+        <span className="ch-button">はじめる</span>
+      ) : (
+        <span className="ch-osd">{waiting}</span>
+      )}
+    </button>
+  );
+}
+
+/* ---------- 知らせ ---------- */
+
+/** 知らせ（読み込み中、遊べるゲームが無い、通信エラー）。暗い地に、渡された中身を出す */
+export function Notice(props: { children?: ReactNode }) {
+  return <div className="ch-page ch-dark">{props.children}</div>;
 }

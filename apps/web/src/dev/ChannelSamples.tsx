@@ -1,10 +1,10 @@
 // 開発用の見本（`/dev/channel`。`vite` の開発サーバでだけ出る）。サーバなしで、チャンネルの絵の各状態を並べて見る。
-// 本番のラン画面は切り替え（#328）までドリルのまま。チャンネルの絵（host-design.md）を直したら、ここをブラウザで開いて確かめる。
+// チャンネルの絵（host-design.md）を直したら、ここをブラウザで開いて確かめる。
 import "../run/channel.css";
 import { type ReactNode, useEffect, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import type { RunReport } from "../run/api.ts";
-import { Band, ChannelCol, ChannelPage, SwapPage } from "../run/Channel.tsx";
+import { Band, ChannelCol, ChannelPage, Cover, Notice, SwapPage } from "../run/Channel.tsx";
 import { ChannelReportPage, Finale, OffAir } from "../run/ChannelReport.tsx";
 import { Result, Voices } from "../run/ChannelResult.tsx";
 import {
@@ -306,6 +306,21 @@ export function ChannelSamples() {
       }}
     >
       <Flow />
+      <Frame name="表紙" band={outside}>
+        <Cover onStart={() => {}} waiting={null} />
+      </Frame>
+      <Frame name="表紙: 読み込み中、朝" slot="asa" band={outside}>
+        <Cover onStart={null} waiting="読み込んでいます…" />
+      </Frame>
+      <Frame name="知らせ: 通信エラー、深夜" slot="yoru" band={outside}>
+        <Notice>
+          <p className="ch-telop">通信エラー</p>
+          <p>ゲームを読み込めませんでした。通信の状態を確かめて、もう一度試してください。</p>
+          <button type="button" className="ch-button">
+            もう一回
+          </button>
+        </Notice>
+      </Frame>
       <ResultFlow />
       <ResultStill name="結果: 応答の前（点数だけ）" flash={flash({})} />
       <ResultStill name="結果: 神回！" flash={flash({ deviation: 71.3 })} streak={5} />

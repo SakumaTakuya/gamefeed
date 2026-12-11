@@ -1,4 +1,4 @@
-// 入力の種類のアイコン（run#A.5 の 4）。ドリルとチャンネルの幕間が使う。
+// 入力の種類のアイコン（run#A.5 の 4）。幕間に出す。
 import type { InputKind } from "@gamefeed/domain";
 import type { ReactNode } from "react";
 

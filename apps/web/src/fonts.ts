@@ -23,24 +23,13 @@ function once(defaultLoad: Load): { load: (load?: Load) => void; reset: () => vo
   };
 }
 
-const drill = once(() => import("./fonts.css"));
-// チャンネルの絵（#321）。本番のラン画面が使うのは切り替え（#328）から。それまでは見本ページだけ
 const channel = once(() => import("./fonts-channel.css"));
-
-/** ドリルの書体の CSS を読み込み始める。何度呼んでも 1 回だけ */
-export function loadFonts(load?: Load): void {
-  drill.load(load);
-}
 
 /** チャンネルの書体の CSS を読み込み始める。何度呼んでも 1 回だけ */
 export function loadChannelFonts(load?: Load): void {
   channel.load(load);
 }
 
-/** テスト用 */
-export function resetFontsForTest(): void {
-  drill.reset();
-}
 /** テスト用 */
 export function resetChannelFontsForTest(): void {
   channel.reset();

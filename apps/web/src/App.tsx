@@ -8,11 +8,6 @@ import { RestorePage } from "./mod/RestorePage.tsx";
 import { routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
 
-// Host の層の見本（開発サーバだけ。本番の束には入らない）
-const HostSamples = import.meta.env.DEV
-  ? lazy(() => import("./dev/HostSamples.tsx").then((m) => ({ default: m.HostSamples })))
-  : null;
-
 // チャンネルの絵の見本（#321。開発サーバだけ）
 const ChannelSamples = import.meta.env.DEV
   ? lazy(() => import("./dev/ChannelSamples.tsx").then((m) => ({ default: m.ChannelSamples })))
@@ -23,13 +18,6 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <ChannelSamples />
-      </Suspense>
-    );
-  }
-  if (HostSamples && location.pathname === "/dev/host") {
-    return (
-      <Suspense fallback={null}>
-        <HostSamples />
       </Suspense>
     );
   }

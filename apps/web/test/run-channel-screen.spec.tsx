@@ -82,7 +82,7 @@ const draw = (v: RunView, more: { busy?: boolean } = {}) =>
     <RunScreen
       view={v}
       startSlot="asa"
-      runId={report.run_id}
+      shareUrl={`https://gamefeed.example/r/${report.run_id}`}
       busy={more.busy ?? false}
       onBegin={noop}
       onAgain={noop}
@@ -122,7 +122,9 @@ describe("R-hd.A3-1 chromeOf（帯・色の組・熱・舞台の動き。hd#A.2�
       punch: null,
       lost: false,
     });
-    const done = view(run({ phase: "finished", ended: "lives", outcomes: ["ok", "miss"], lives: 0 }));
+    const done = view(
+      run({ phase: "finished", ended: "lives", outcomes: ["ok", "miss"], lives: 0 }),
+    );
     expect(chromeOf(done, "asa")).toMatchObject({ turn: null, lives: null, heat: 0, lost: false });
   });
 
@@ -138,8 +140,11 @@ describe("R-hd.A3-1 chromeOf（帯・色の組・熱・舞台の動き。hd#A.2�
   });
 
   it("色の組は、始めの組と、番組替わりの回数で決まる。番組替わりを出した時点で次の組へ移る（H8）", () => {
-    const at = (phase: RunHostState["phase"], n: number, more: Partial<Parameters<typeof run>[0]>) =>
-      chromeOf(view(run({ phase, outcomes: Array(n).fill("ok"), ...more })), "asa").slot;
+    const at = (
+      phase: RunHostState["phase"],
+      n: number,
+      more: Partial<Parameters<typeof run>[0]>,
+    ) => chromeOf(view(run({ phase, outcomes: Array(n).fill("ok"), ...more })), "asa").slot;
     // 10 本目の結果までは始めの組
     expect(at("running", 9, { current: { turn: 9 } })).toBe("asa");
     expect(at("flash", 10, { current: { turn: 9 }, next: { turn: 10 } })).toBe("asa");
@@ -155,7 +160,8 @@ describe("R-hd.A3-1 chromeOf（帯・色の組・熱・舞台の動き。hd#A.2�
 
   it("熱は連続から。ミスで 0 に戻る", () => {
     const heat = (outcomes: Outcome[]) =>
-      chromeOf(view(run({ phase: "interlude", outcomes, next: { turn: outcomes.length } })), "asa").heat;
+      chromeOf(view(run({ phase: "interlude", outcomes, next: { turn: outcomes.length } })), "asa")
+        .heat;
     expect(heat(["ok", "ok", "ok", "ok"])).toBe(2);
     expect(heat(["ok", "ok", "ok", "miss"])).toBe(0);
     expect(heat(["miss", "ok", "skip", "ok"])).toBe(1);
@@ -168,7 +174,12 @@ describe("R-hd.A3-1 chromeOf（帯・色の組・熱・舞台の動き。hd#A.2�
       lost: true,
       streak: 0,
     });
-    const after = run({ phase: "interlude", outcomes: ["ok", "miss"], lives: 2, next: { turn: 2 } });
+    const after = run({
+      phase: "interlude",
+      outcomes: ["ok", "miss"],
+      lives: 2,
+      next: { turn: 2 },
+    });
     expect(chromeOf(view(after, { flash: flash({ miss: true }) }), "asa")).toMatchObject({
       punch: null,
       lost: true,
@@ -208,10 +219,12 @@ describe("R-hd.A6-3 視聴者の声の層に渡す値（hd#A.6、A.9、H7）", (
   it("ゲームが動いている間（と「続きから」の間）は playing。声を流さず、残りも消す", () => {
     for (const phase of ["running", "resuming"] as const) {
       const r = run({ phase, outcomes: ["ok"], current: { turn: 1 } });
-      expect(voicesFeed(view(r, { flash: flash({ replied: true, deviation: 70 }) }))).toMatchObject({
-        burst: null,
-        playing: true,
-      });
+      expect(voicesFeed(view(r, { flash: flash({ replied: true, deviation: 70 }) }))).toMatchObject(
+        {
+          burst: null,
+          playing: true,
+        },
+      );
     }
   });
 
@@ -299,7 +312,12 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
   });
 
   it("結果発表 → 成績表。成績表には「もう一回」と共有の 2 つ", () => {
-    const r = run({ phase: "finished", ended: "lives", outcomes: ["ok", "miss", "miss"], lives: 0 });
+    const r = run({
+      phase: "finished",
+      ended: "lives",
+      outcomes: ["ok", "miss", "miss"],
+      lives: 0,
+    });
     const ready = { report: { kind: "ready", report } } as const;
     expect(text(draw(view(r, { ...ready, finale: true })))).toBe(
       "GameFeed エンドレス 結果発表 3 本 放送 総合 偏差値 --.-",

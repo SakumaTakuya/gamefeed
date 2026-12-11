@@ -1,8 +1,0 @@
-/*
- * 書体（host-design.md A.2）。見出しは Zen Maru Gothic 900、本文は Klee One 600。
- * アプリのオリジンから配る（security.md A.6）。字の範囲ごとに分かれたファイルのうち、ページに出た字のぶんだけを取りに行く。
- * font-display: swap なので、読み込めるまでは端末の書体で出る（ランの進行を待たせない）。
- * どちらも SIL Open Font License 1.1（apps/web/public/licenses/fonts.txt）。
- */
-@import "@fontsource/zen-maru-gothic/900.css";
-@import "@fontsource/klee-one/600.css";

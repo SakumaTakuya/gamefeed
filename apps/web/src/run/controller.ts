@@ -88,6 +88,11 @@ export interface RunView {
    * `channel` のランで、`finish` の応答に総合偏差値があり、通信エラーで終わったのでないときだけ true になる
    */
   finale: boolean;
+  /**
+   * このランでここまでに応答の届いた偏差値（手番の順）。帯の総合偏差値に出す（hd#A.3）。
+   * 表示だけで、進行にも記録にも使わない。未校正の手番（応答の偏差値が null）と、応答の届いていない手番は入らない
+   */
+  deviations: readonly number[];
   /** 終わった手番のうち、記録に入ったと確かめていない本数（run#A.7） */
   unsettled: number;
   /** 遊んだゲームの題名と動詞（`ready` で届いたもの）。成績表の科目欄に出す */
@@ -136,7 +141,7 @@ export function createRunController(input: {
   /** 配信オリジン（`VITE_GAMES_ORIGIN`） */
   gamesOrigin: string;
   env: RunEnv;
-  /** 幕間の長さの決め方（run#A.5 の 4）。渡さなければ `steady`（ドリルの進行） */
+  /** 幕間の長さの決め方（run#A.5 の 4）。渡さなければ `steady`（いつも 1.0 秒、番組替わりなし） */
   tempo?: Tempo;
   onChange?: () => void;
 }): RunController {
@@ -218,6 +223,9 @@ export function createRunController(input: {
       flash: flashOf(),
       report,
       finale: finale !== null,
+      deviations: [...replies.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .flatMap(([, r]) => (r.deviation === null ? [] : [r.deviation])),
       unsettled: unsettledTurns(state),
       titles: { ...titles },
     };

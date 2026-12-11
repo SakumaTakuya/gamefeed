@@ -1,7 +1,7 @@
 // チャンネルの絵の結果（結果フラッシュ。host-design.md A.6）。値を受け取って描くだけで、進行は知らない。
 // 何をいつ出すかの計算は `channel.ts`（ひとこと、山の位置、声）。見た目は `channel.css`。
 import { ENDLESS_LIVES } from "@gamefeed/domain";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import {
   AXIS_MAX,
   AXIS_MIN,
@@ -11,7 +11,9 @@ import {
   CUT_DEVIATION,
   peakAt,
   type Voice,
+  type VoicesAction,
   voiceBurst,
+  voicesStep,
   WORD_TEXT,
   wordOf,
 } from "./channel.ts";
@@ -181,16 +183,27 @@ let pieceId = 0;
 /**
  * 視聴者の声と紙吹雪の層（hd#A.6）。舞台にずっと置いておき、`burstKey` が変わったときに `burst` のぶんを流し始める。
  * 流れ終わったものから消す。結果が出ている間は幕と結果の間を通り、`front` の間（幕間など）は手前を通る。
+ * - `playing`（ゲームが動いている）の間は流し始めず、流れ残りも消す（hd#A.6、A.9。#333）
  * - 文言は `voiceBurst` が決まった一覧から選ぶ（H7）。入力は受けない
  * - 動きを減らす設定では流さない（hd#A.10）
- * - ゲームが動いている間に流し始めない、は呼ぶ側が守る（結果のときにだけ `burstKey` を変える。hd#A.9）
  */
-export function Voices(props: { burst: Burst | null; burstKey: string; front: boolean }) {
-  const { burst, burstKey, front } = props;
-  const [pieces, setPieces] = useState<Piece[]>([]);
+export function Voices(props: {
+  burst: Burst | null;
+  burstKey: string;
+  front: boolean;
+  playing?: boolean;
+}) {
+  const { burst, burstKey, front, playing = false } = props;
+  const [pieces, dispatch] = useReducer(
+    (old: Piece[], action: VoicesAction<Piece>) => voicesStep(old, action),
+    [],
+  );
+  useEffect(() => {
+    if (playing) dispatch({ type: "clear" });
+  }, [playing]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 流し始めるのは burstKey が変わったときだけ。burst は毎回作り直される
   useEffect(() => {
-    if (!burst || reducedMotion()) return;
+    if (!burst || playing || reducedMotion()) return;
     const voices: Piece[] = voiceBurst(burst.word, burst.count).map((v) => ({
       ...v,
       id: ++pieceId,
@@ -204,9 +217,9 @@ export function Voices(props: { burst: Burst | null; burstKey: string; front: bo
       ms: 900 + Math.random() * 900,
       delay: Math.random() * 400,
     }));
-    setPieces((old) => [...old, ...voices, ...bits]);
+    dispatch({ type: "burst", pieces: [...voices, ...bits] });
   }, [burstKey]);
-  const done = (id: number) => setPieces((old) => old.filter((p) => p.id !== id));
+  const done = (id: number) => dispatch({ type: "done", id });
   return (
     <div className="ch-voices" data-front={front ? "" : undefined} aria-hidden="true">
       {pieces.map((p) =>

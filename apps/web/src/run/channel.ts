@@ -3,8 +3,8 @@
 
 import { SWAP_EVERY, type TurnOutcome } from "@gamefeed/domain";
 import type { RunReport } from "./api.ts";
-import type { FlashView } from "./controller.ts";
-import { reportView } from "./display.ts";
+import type { FlashView, RunView } from "./controller.ts";
+import { lostLife, reportView } from "./display.ts";
 
 /** 結果のひとこと（hd#A.6）。放送事故・神回！・好評！・まずまず・OK！ */
 export type Word = "jiko" | "kamikai" | "kouhyou" | "mazumazu" | "ok";
@@ -321,7 +321,7 @@ export interface ChannelReportView {
 
 /**
  * 成績表（hd#A.8）。項目は run#A.11 のとおりで、`finish` が返した凍結値を絵に直すだけ（H5）。
- * 見出し・状態・総合偏差値・知らせ・行の値は、ドリルと同じ `reportView` から取る（項目を足しも引きもしない）
+ * 見出し・状態・総合偏差値・知らせ・行の値は `reportView` から取る（項目を足しも引きもしない）
  */
 export function channelReportView(
   report: RunReport,
@@ -348,4 +348,139 @@ export function channelReportView(
       speed: r.speed,
     })),
   };
+}
+
+/* ---------- ラン画面の組み立て（hd#A.1〜A.9）。進行は読むだけで、変えない（H3） ---------- */
+
+/** 舞台に出す画面。`game` は Host の層が無い（ゲームが見えている） */
+export type Screen =
+  | "cover"
+  | "swap"
+  | "interlude"
+  | "game"
+  | "result"
+  | "offair"
+  | "finale"
+  | "report"
+  | "notice";
+
+/** ランの状態から、出す画面を決める */
+export function screenOf(v: {
+  phase: string;
+  ended: string | null;
+  /** 成績表を受け取った */
+  report: boolean;
+  /** 結果発表を出している（`RunView.finale`） */
+  finale: boolean;
+}): Screen {
+  if (v.phase === "idle") return "cover";
+  if (v.phase === "swap") return "swap";
+  if (v.phase === "interlude" || v.phase === "resuming") return "interlude";
+  if (v.phase === "running") return "game";
+  if (v.phase === "flash") return "result";
+  // ここからはランが終わった後（closing / finished）。通信エラーは成績表を出さない（run#A.6）
+  if (v.ended === "error") return "notice";
+  if (!v.report) return "offair";
+  return v.finale ? "finale" : "report";
+}
+
+const IN_RUN = new Set(["swap", "interlude", "running", "flash", "resuming"]);
+
+export interface Chrome {
+  screen: Screen;
+  /** 帯に出す手番（1 始まり）。ランの外は null */
+  turn: number | null;
+  /** 帯に出す残機。ランの外とデイリーは null */
+  lives: number | null;
+  /** 幕間に出す周回（0 始まり） */
+  lap: number;
+  slot: Slot;
+  heat: Heat;
+  /** この手番までの連続 */
+  streak: number;
+  punch: Punch | null;
+  /** 直前の手番で残機を失ったところ（帯のハートを点滅させる） */
+  lost: boolean;
+}
+
+/**
+ * 帯・色の組・熱・舞台の動き（hd#A.2、A.3、A.5、A.6）を、進行から求める。
+ * `startSlot` はランを始めたときの色の組。そこから番組替わりの回数だけ進める（H8）
+ */
+export function chromeOf(view: RunView, startSlot: Slot): Chrome {
+  const { run } = view;
+  const { phase, outcomes } = run;
+  const inRun = IN_RUN.has(phase);
+  // いま関わっている手番の番号（0 始まり）。結果の間は終わった手番、番組替わりと幕間は次の手番
+  const index =
+    phase === "idle"
+      ? 0
+      : phase === "swap" || phase === "interlude"
+        ? (view.next?.turn ?? outcomes.length)
+        : phase === "running" || phase === "resuming"
+          ? (run.current?.turn.turn ?? outcomes.length)
+          : Math.max(0, outcomes.length - 1);
+  const streak = streakOf(outcomes);
+  return {
+    screen: screenOf({
+      phase,
+      ended: run.ended,
+      report: view.report.kind === "ready",
+      finale: view.finale,
+    }),
+    turn: inRun ? outcomes.length + (phase === "flash" ? 0 : 1) : null,
+    lives: inRun ? run.lives : null,
+    lap:
+      phase === "swap" || phase === "interlude"
+        ? (view.next?.lap ?? 0)
+        : (run.current?.turn.lap ?? 0),
+    slot: slotAfter(startSlot, swapsBefore(index)),
+    heat: inRun ? heatOf(streak) : 0,
+    streak,
+    punch: phase === "flash" ? punchOf(view.flash) : null,
+    lost: lostLife(phase, outcomes),
+  };
+}
+
+export interface VoicesFeed {
+  /** いまの結果で流す声。流さないなら null */
+  burst: Burst | null;
+  /** 「手番:ひとこと」。これが変わったときに 1 回だけ流す */
+  key: string;
+  /** 結果より手前を通す（幕間と番組替わりの間）。結果の間は、幕と結果の間を通す */
+  front: boolean;
+  /** ゲームが動いている。声を流さず、流れ残りも消す（hd#A.6、A.9） */
+  playing: boolean;
+}
+
+/** 視聴者の声の層（`Voices`）に渡す値を、進行から求める。結果発表の声は別（`finaleBurst`） */
+export function voicesFeed(view: RunView): VoicesFeed {
+  const { phase, outcomes } = view.run;
+  const playing = phase === "running" || phase === "resuming";
+  const shown = phase === "flash" || phase === "swap" || phase === "interlude";
+  const burst = shown && view.flash ? burstOf(view.flash, streakOf(outcomes)) : null;
+  return {
+    burst,
+    key: burst ? `${outcomes.length - 1}:${burst.word}` : "",
+    front: phase !== "flash",
+    playing,
+  };
+}
+
+export type VoicesAction<T> =
+  /** 流し始める */
+  | { type: "burst"; pieces: readonly T[] }
+  /** 1 つ流れ終わった */
+  | { type: "done"; id: number }
+  /** ゲームが始まった。残りを消す */
+  | { type: "clear" };
+
+/** 声の層に出ているものの移り変わり */
+export function voicesStep<T extends { id: number }>(
+  pieces: readonly T[],
+  action: VoicesAction<T>,
+): T[] {
+  if (action.type === "clear") return [];
+  if (action.type === "done") return pieces.filter((p) => p.id !== action.id);
+  return [...pieces, ...action.pieces];
 }
