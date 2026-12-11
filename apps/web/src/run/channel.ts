@@ -275,10 +275,13 @@ export const FINALE_ROLL_MS = 1500;
 /** 結果発表で降らせる紙吹雪の数（暫定） */
 export const CONFETTI_FINALE = 40;
 
-/** 結果発表で数字が止まった瞬間の声。偏差値の段（60 / 50 / 40）の数に 12 を足す。52 以上なら紙吹雪 */
+/**
+ * 結果発表で数字が止まった瞬間の声。段は、出ているひとこと（`finaleWord`）と同じ 60 / 52 / 45 の境で分ける
+ * （神回 → 神回！の声、大好評 → 好評！の声、まずまず → まずまずの声、打ち切り → 放送事故の声）。数は段の数に 12 を足す。52 以上なら紙吹雪
+ */
 export function finaleBurst(avg: number): Burst {
   const word: Word =
-    avg >= 60 ? "kamikai" : avg >= 50 ? "kouhyou" : avg >= 40 ? "mazumazu" : "jiko";
+    avg >= 60 ? "kamikai" : avg >= 52 ? "kouhyou" : avg >= 45 ? "mazumazu" : "jiko";
   return {
     word,
     count: Math.min(VOICE_MAX, VOICE_BASE[word] + 12),

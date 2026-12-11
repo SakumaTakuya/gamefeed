@@ -154,12 +154,15 @@ describe("R-run.A5-10 結果発表（hd#A.8）", () => {
   });
 
   it("止まった瞬間の声と舞台の動きは、総合偏差値だけで決まる", () => {
-    // 声は偏差値の段（60 / 50 / 40）の数に 12 を足す。52 以上なら紙吹雪 40 枚
-    expect(finaleBurst(66)).toEqual({ word: "kamikai", count: 26, confetti: 40 });
-    expect(finaleBurst(55)).toEqual({ word: "kouhyou", count: 20, confetti: 40 });
-    expect(finaleBurst(51)).toEqual({ word: "kouhyou", count: 20, confetti: 0 });
-    expect(finaleBurst(44)).toEqual({ word: "mazumazu", count: 16, confetti: 0 });
-    expect(finaleBurst(39.9)).toEqual({ word: "jiko", count: 19, confetti: 0 });
+    // 声の段は、出ているひとこと（神回 / 大好評 / まずまず / 打ち切り）と同じ 60 / 52 / 45 の境。数は段の数に 12 を足す。
+    // 大好評から上は紙吹雪 40 枚
+    expect(finaleBurst(60)).toEqual({ word: "kamikai", count: 26, confetti: 40 });
+    expect(finaleBurst(59.9)).toEqual({ word: "kouhyou", count: 20, confetti: 40 });
+    expect(finaleBurst(52)).toEqual({ word: "kouhyou", count: 20, confetti: 40 });
+    expect(finaleBurst(51.9)).toEqual({ word: "mazumazu", count: 16, confetti: 0 });
+    expect(finaleBurst(45)).toEqual({ word: "mazumazu", count: 16, confetti: 0 });
+    // 「打ち切り」には、放送事故の声（青い声）
+    expect(finaleBurst(44.9)).toEqual({ word: "jiko", count: 19, confetti: 0 });
     // 45 以上は弾ませ、それ未満は揺らす
     expect(finalePunch(45)).toBe("bump");
     expect(finalePunch(44.9)).toBe("quake");
