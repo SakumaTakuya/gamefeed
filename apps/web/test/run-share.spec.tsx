@@ -11,16 +11,16 @@ const LINK = "https://app.example.test/r/01JABCDEFGHJKMNPQRSTVWXYZ0";
 describe("R-run.A11-1 文面（run#A.11）", () => {
   it("本数と総合偏差値を入れる。偏差値は成績表と同じ小数 1 桁", () => {
     expect(runShareText({ reached: 23, avg_deviation: 52 })).toBe(
-      "エンドレス ドリル 23 本（総合 偏差値 52.0）。同じ山札で挑戦 →",
+      "エンドレス 23 本（総合 偏差値 52.0）。同じ山札で挑戦 →",
     );
     expect(runShareText({ reached: 7, avg_deviation: 48.26 })).toBe(
-      "エンドレス ドリル 7 本（総合 偏差値 48.3）。同じ山札で挑戦 →",
+      "エンドレス 7 本（総合 偏差値 48.3）。同じ山札で挑戦 →",
     );
   });
 
   it("総合偏差値が出ないランは括弧ごと出さない", () => {
     expect(runShareText({ reached: 3, avg_deviation: null })).toBe(
-      "エンドレス ドリル 3 本。同じ山札で挑戦 →",
+      "エンドレス 3 本。同じ山札で挑戦 →",
     );
   });
 });
