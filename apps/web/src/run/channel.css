@@ -207,6 +207,263 @@
   height: 7cqw;
 }
 
+/* ---------- 結果（hd#A.6） ---------- */
+
+/* 舞台の中の重なり: ゲームの画面 < 幕（1）< 視聴者の声（2）< 結果（3）。幕間などの層は 1 で、声は `data-front` の間 6 */
+.ch-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(0, 0, 0, 0.74);
+}
+.ch-veil[data-miss] {
+  background: rgba(120, 0, 25, 0.78);
+}
+.ch-result {
+  z-index: 3;
+}
+
+/* ひとこと */
+.ch-word {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 13cqw;
+  line-height: 1.1;
+  color: var(--tel);
+  -webkit-text-stroke: 1.8cqw var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.9cqw 0.9cqw 0 var(--hot);
+  transform: rotate(-3deg);
+  animation: ch-pop 0.22s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+.ch-word[data-word="jiko"] {
+  color: #ffffff;
+  -webkit-text-stroke-color: var(--hot);
+  text-shadow: 0.9cqw 0.9cqw 0 var(--ink);
+}
+
+/* 点数 */
+.ch-points {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 22cqw;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--tel);
+  -webkit-text-stroke: 1.8cqw var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.9cqw 0.9cqw 0 var(--hot);
+}
+.ch-points small {
+  font-size: 7cqw;
+  margin-left: 1cqw;
+  -webkit-text-stroke-width: 1cqw;
+  text-shadow: 0.5cqw 0.5cqw 0 var(--hot);
+}
+
+/* 偏差値の山。線が左端から走って --p で止まり、線より左が塗られる（0.38 秒、暫定） */
+.ch-peak {
+  position: relative;
+  width: 82cqw;
+  padding-top: 10cqw;
+}
+.ch-peak svg {
+  display: block;
+  width: 82cqw;
+  height: auto;
+}
+.ch-peak-area {
+  fill: rgba(255, 255, 255, 0.14);
+}
+.ch-peak-edge {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+.ch-peak-cut {
+  stroke: var(--hot);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+.ch-peak-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: calc(82cqw * 0.38);
+  width: var(--p);
+  overflow: hidden;
+  animation: ch-peak-fill 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ch-peak-fill path {
+  fill: var(--tel);
+}
+.ch-peak[data-miss] .ch-peak-fill path {
+  fill: var(--down);
+}
+.ch-peak-pin {
+  position: absolute;
+  left: var(--p);
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 0.7cqw solid #ffffff;
+  animation: ch-peak-pin 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* 札は線の真上に置き、舞台の端からはみ出さないよう、線の位置に合わせて左右へずらす（--p が 0% なら左寄せ、100% なら右寄せ） */
+.ch-peak-pin span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateX(calc(var(--p) * -1));
+  white-space: nowrap;
+  background: var(--ink);
+  border: 0.5cqw solid var(--osd);
+  color: var(--osd);
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 4cqw;
+  line-height: 1.5;
+  padding: 0.2cqw 2cqw;
+}
+.ch-peak-pin b {
+  font-family: var(--telop);
+  font-weight: 400;
+  font-size: 7cqw;
+  color: #ffffff;
+  margin-left: 1cqw;
+}
+
+/* 失った残機。ハートを大きく 3 つ並べ、いま失った 1 つを割る */
+.ch-lost {
+  display: flex;
+  gap: 3cqw;
+}
+.ch-heart {
+  width: 12cqw;
+  height: 12cqw;
+  fill: #3a3a44;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  paint-order: stroke fill;
+}
+.ch-heart[data-on] {
+  fill: var(--hot);
+}
+.ch-heart[data-broken] {
+  fill: #6a2030;
+  animation: ch-break 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.ch-crack {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 舞台全体の動き。ミスでなければ弾ませ、ミスなら揺らす */
+.ch-col[data-punch="bump"] {
+  animation: ch-bump 0.22s ease-out;
+}
+.ch-col[data-punch="quake"] {
+  animation: ch-quake 0.38s steps(8);
+}
+
+/* 視聴者の声と紙吹雪 */
+.ch-voices {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ch-voices[data-front] {
+  z-index: 6;
+}
+.ch-say {
+  position: absolute;
+  left: 100%;
+  white-space: nowrap;
+  font-family: var(--body);
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 0.9cqw var(--ink);
+  paint-order: stroke fill;
+  animation: ch-fly linear both;
+}
+.ch-say[data-tone="gold"] {
+  color: var(--tel);
+}
+.ch-say[data-tone="boo"] {
+  color: #9fb6ff;
+}
+.ch-bit {
+  position: absolute;
+  top: -5cqw;
+  width: 2.4cqw;
+  height: 3.6cqw;
+  animation: ch-fall ease-in both;
+}
+
+@keyframes ch-peak-fill {
+  from {
+    width: 0%;
+  }
+}
+@keyframes ch-peak-pin {
+  from {
+    left: 0%;
+  }
+}
+@keyframes ch-break {
+  from {
+    transform: scale(1.5);
+    fill: var(--hot);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes ch-bump {
+  35% {
+    transform: scale(1.035);
+  }
+}
+@keyframes ch-quake {
+  12% {
+    transform: translate(-3%, 1.5%) rotate(-1.2deg);
+  }
+  25% {
+    transform: translate(3%, -1.5%) rotate(1.2deg);
+  }
+  37% {
+    transform: translate(-2.4%, -1%) rotate(-0.8deg);
+  }
+  50% {
+    transform: translate(2.4%, 1%) rotate(0.8deg);
+  }
+  62% {
+    transform: translate(-1.4%, 0.6%);
+  }
+  75% {
+    transform: translate(1.4%, -0.6%);
+  }
+  87% {
+    transform: translate(-0.6%, 0);
+  }
+}
+@keyframes ch-fly {
+  to {
+    transform: translateX(calc(-100cqw - 100%));
+  }
+}
+@keyframes ch-fall {
+  to {
+    transform: translateY(190cqw) rotate(720deg);
+  }
+}
+
 @keyframes ch-spin {
   to {
     transform: rotate(360deg);
@@ -250,7 +507,8 @@
   }
 }
 
-/* 動きを減らす設定（hd#A.10）: 砂嵐を出さない。光の筋を回さない（色は熱で替わる）。弾ませない。点滅させない */
+/* 動きを減らす設定（hd#A.10）: 砂嵐を出さない。光の筋を回さない（色は熱で替わる）。弾ませない・揺らさない。点滅させない。
+   山の線は止まった位置に出す。ミスの赤い幕と割れたハート、ひとこと、山は出す */
 @media (prefers-reduced-motion: reduce) {
   .ch-noise {
     display: none;
@@ -258,7 +516,16 @@
   .ch-rays::before,
   .ch-verb,
   .ch-telop,
-  .ch-life[data-lost] {
+  .ch-life[data-lost],
+  .ch-word,
+  .ch-peak-fill,
+  .ch-peak-pin,
+  .ch-heart[data-broken],
+  .ch-col[data-punch] {
     animation: none;
+  }
+  /* 声と紙吹雪は流さない（`Voices` が作らない）。念のため、あっても見せない */
+  .ch-voices {
+    display: none;
   }
 }

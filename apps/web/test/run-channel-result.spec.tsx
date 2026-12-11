@@ -2,8 +2,8 @@
 // 見た目と動き（数え上げ、山の線、揺れ、声）は `/dev/channel` の見本をブラウザで見る。
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { burstOf, CONFETTI_KAMIKAI, punchOf, VOICES, voiceBurst } from "../src/run/channel.ts";
 import { Result } from "../src/run/ChannelResult.tsx";
+import { burstOf, CONFETTI_KAMIKAI, punchOf, VOICES, voiceBurst } from "../src/run/channel.ts";
 import type { FlashView } from "../src/run/controller.ts";
 
 const text = (html: string) =>
@@ -22,7 +22,9 @@ const flash = (over: Partial<FlashView>): FlashView => ({
   ...over,
 });
 const draw = (f: FlashView | null, more: { lives?: number | null; streak?: number } = {}) =>
-  renderToStaticMarkup(<Result flash={f} lives={more.lives ?? 3} streak={more.streak ?? 0} />);
+  renderToStaticMarkup(
+    <Result flash={f} lives={"lives" in more ? more.lives : 3} streak={more.streak ?? 0} />,
+  );
 
 describe("R-hd.A6-1 結果のひとことと山（hd#A.6、H1、H2）", () => {
   it("ミスでない手番は、応答が届くまで点数だけ。ひとことも山も出さない", () => {
@@ -33,10 +35,12 @@ describe("R-hd.A6-1 結果のひとことと山（hd#A.6、H1、H2）", () => {
   });
 
   it("応答の偏差値が届いたら、ひとことと山を出す。札の数字は偏差値を整数に丸めたもの", () => {
-    expect(text(draw(flash({ replied: true, deviation: 62.4 })))).toBe(
-      "好評！ 12 点 あなたはここ！ 62",
+    expect(text(draw(flash({ replied: true, deviation: 58.4 })))).toBe(
+      "好評！ 12 点 あなたはここ！ 58",
     );
-    expect(text(draw(flash({ replied: true, deviation: 71 })))).toBe("神回！ 12 点 あなたはここ！ 71");
+    expect(text(draw(flash({ replied: true, deviation: 71 })))).toBe(
+      "神回！ 12 点 あなたはここ！ 71",
+    );
     expect(text(draw(flash({ replied: true, deviation: 41.6 })))).toBe(
       "まずまず 12 点 あなたはここ！ 42",
     );
@@ -152,7 +156,9 @@ describe("R-hd.A6-3 視聴者の声を流す時点と中身（hd#A.6、H7）", (
 
   it("skip には流さない", () => {
     expect(burstOf(flash({ via: "timeout", score: null }), 5)).toBeNull();
-    expect(burstOf(flash({ via: "error", score: null, replied: true, deviation: 70 }), 5)).toBeNull();
+    expect(
+      burstOf(flash({ via: "error", score: null, replied: true, deviation: 70 }), 5),
+    ).toBeNull();
   });
 
   it("声の文言は、決まった一覧からだけ選ぶ。数は頼んだ数", () => {
