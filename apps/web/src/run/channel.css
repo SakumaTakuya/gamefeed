@@ -1,0 +1,264 @@
+/* チャンネルの絵（host-design.md）。ラン画面の Host の層の見た目。大きさは舞台の幅に対する比（cqw）で決める。 */
+.ch-col {
+  container-type: inline-size;
+  /* 縦長 9:16 を基準に、帯を除いた画面に収まる最大の幅（gc#A.2） */
+  width: min(100vw, calc((100dvh - 2.5rem) * 9 / 16));
+  display: flex;
+  flex-direction: column;
+  /* 色の組（hd#A.2）。既定はゴールデン。`data-slot` で替える */
+  --osd: #3dff7f;
+  --tel: #ffe600;
+  --hot: #e6002d;
+  --ray-a: #15153a;
+  --ray-b: #1e1e52;
+  /* 光の筋が 1 回りする時間（hd#A.5）。`data-heat` で替える */
+  --spin: 16s;
+  --ink: #000000;
+  --dark: #0d0d1d;
+  --down: #ff5a78;
+  --telop: "Dela Gothic One", "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  --osd-font: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  --body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+}
+.ch-col[data-slot="asa"] {
+  --osd: #7df2ff;
+  --tel: #ffffff;
+  --hot: #ff6a00;
+  --ray-a: #2aa7e8;
+  --ray-b: #58c1f5;
+}
+.ch-col[data-slot="yoru"] {
+  --osd: #ff5cf4;
+  --tel: #7dfbff;
+  --hot: #7a2cff;
+  --ray-a: #07070f;
+  --ray-b: #15102e;
+}
+/* 熱（hd#A.5）。色の組より後ろに書く（熱 2 から光の筋の色を上書きする） */
+.ch-col[data-heat="1"] {
+  --spin: 8s;
+}
+.ch-col[data-heat="2"] {
+  --spin: 4s;
+  --ray-b: var(--hot);
+}
+.ch-col[data-heat="3"] {
+  --spin: 2s;
+  --ray-b: var(--hot);
+  --ray-a: #2a0010;
+}
+
+/* 帯（hd#A.3）。動かない */
+.ch-band {
+  box-sizing: border-box;
+  height: 2.5rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 3.4cqw;
+  background: var(--ink);
+  color: var(--osd);
+  font-family: var(--osd-font);
+  font-size: clamp(13px, 3.9cqw, 17px);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ch-rating[data-trend="down"] {
+  color: var(--down);
+}
+.ch-lives {
+  justify-self: end;
+  display: flex;
+  gap: 1.4cqw;
+}
+.ch-life {
+  font-style: normal;
+  font-size: clamp(14px, 4.6cqw, 20px);
+  line-height: 1;
+  color: #333333;
+}
+.ch-life::before {
+  content: "♥";
+}
+.ch-life[data-on] {
+  color: var(--hot);
+}
+/* いま失った 1 つ。結果から次の幕間にかけて 4 回点滅（2.0 秒、暫定。hd#A.6） */
+.ch-life[data-lost] {
+  animation: ch-blink 0.5s steps(2, jump-none) 4;
+}
+
+/* 舞台。ゲームの画面（iframe）と、その上の Host の層 */
+.ch-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: var(--ink);
+  overflow: hidden;
+}
+
+/* Host の層 1 枚 */
+.ch-page {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 2.4cqw;
+  padding: 6cqw;
+  overflow: hidden;
+  color: #ffffff;
+  font-family: var(--body);
+  font-weight: 700;
+}
+.ch-page > * {
+  z-index: 1;
+  margin: 0;
+}
+
+/* 地: 回る光の筋（hd#A.5）。中心は舞台の上から 46% */
+.ch-rays {
+  background: var(--ray-a);
+}
+.ch-rays::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 260cqw;
+  height: 260cqw;
+  margin: -130cqw 0 0 -130cqw;
+  background: repeating-conic-gradient(var(--ray-a) 0 9deg, var(--ray-b) 9deg 18deg);
+  animation: ch-spin var(--spin) linear infinite;
+}
+
+/* 砂嵐。幕間と番組替わりの始めの 0.16 秒（暫定） */
+.ch-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background-image: var(
+    --noise,
+    repeating-linear-gradient(0deg, #bbbbbb 0 1px, #444444 1px 2px, #888888 2px 3px)
+  );
+  background-size: 40cqw 40cqw;
+  animation: ch-noise 0.16s steps(4) both;
+}
+
+/* 画面表示（CH、周回） */
+.ch-ghost {
+  position: absolute;
+  right: 4cqw;
+  top: 3cqw;
+  font-family: var(--osd-font);
+  font-size: 5.6cqw;
+  color: var(--osd);
+  /* 朝の組は地が明るいので、帯と同じ黒い地に載せる */
+  background: var(--ink);
+  padding: 0 2cqw;
+}
+.ch-osd {
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 4.4cqw;
+  color: var(--osd);
+}
+
+/* テロップ（動詞）。黒い縁取りと、赤い帯の色の影 */
+.ch-verb,
+.ch-telop {
+  font-family: var(--telop);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--tel);
+  -webkit-text-stroke: 1.8cqw var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.9cqw 0.9cqw 0 var(--hot);
+}
+.ch-verb {
+  font-size: 13cqw;
+  transform: rotate(-3deg);
+  animation: ch-pop 0.26s cubic-bezier(0.2, 1.7, 0.4, 1) 0.12s both;
+}
+.ch-telop {
+  font-size: 9.5cqw;
+  transform: rotate(-3deg);
+  animation: ch-pop 0.26s cubic-bezier(0.2, 1.7, 0.4, 1) 0.12s both;
+}
+
+/* 赤い帯の札（入力、番組替わりの「このあとは」） */
+.ch-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.6cqw;
+  background: var(--hot);
+  color: #ffffff;
+  font-size: 4.6cqw;
+  padding: 0.8cqw 4cqw;
+  transform: skewX(-8deg);
+}
+.ch-tag svg {
+  width: 7cqw;
+  height: 7cqw;
+}
+
+@keyframes ch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ch-noise {
+  0% {
+    opacity: 1;
+    background-position: 0 0;
+  }
+  33% {
+    background-position: 13cqw 7cqw;
+  }
+  66% {
+    background-position: -9cqw 21cqw;
+  }
+  99% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 5cqw -11cqw;
+  }
+}
+@keyframes ch-pop {
+  from {
+    transform: rotate(-3deg) scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(-3deg) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes ch-blink {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.15;
+  }
+}
+
+/* 動きを減らす設定（hd#A.10）: 砂嵐を出さない。光の筋を回さない（色は熱で替わる）。弾ませない。点滅させない */
+@media (prefers-reduced-motion: reduce) {
+  .ch-noise {
+    display: none;
+  }
+  .ch-rays::before,
+  .ch-verb,
+  .ch-telop,
+  .ch-life[data-lost] {
+    animation: none;
+  }
+}
