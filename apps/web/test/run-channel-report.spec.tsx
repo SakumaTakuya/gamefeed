@@ -39,7 +39,11 @@ const report = (over: Partial<RunReport> = {}): RunReport => ({
   ],
   ...over,
 });
-const titles = { P0: { title: "もぐらたたき" }, P2: { title: "スパッと" }, P4: { title: "ハードル" } };
+const titles = {
+  P0: { title: "もぐらたたき" },
+  P2: { title: "スパッと" },
+  P4: { title: "ハードル" },
+};
 const view = (r: RunReport, unsettled = 0) => channelReportView(r, { unsettled, titles });
 
 describe("R-hd.A8-1 成績表の中身（hd#A.8、H5、run#A.11）", () => {
@@ -142,7 +146,10 @@ describe("R-run.A5-10 結果発表（hd#A.8）", () => {
 
   it("画面全体が、押すと飛ばせるボタン。地は回る光の筋", () => {
     const html = renderToStaticMarkup(<Finale reached={3} avg={40} onSkip={() => {}} still />);
-    expect(html).toMatch(/^<button type="button" class="ch-page ch-rays ch-finale"/);
+    // 地と中身は別の層（声をその間に通す）
+    expect(html).toMatch(
+      /^<div class="ch-page ch-rays ch-finale-bg"><\/div><button type="button" class="ch-page ch-finale"/,
+    );
     expect(html).toContain('aria-label="成績表へ進む"');
   });
 

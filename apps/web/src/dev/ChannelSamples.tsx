@@ -3,10 +3,16 @@
 import "../run/channel.css";
 import { type ReactNode, useEffect, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
+import type { RunReport } from "../run/api.ts";
 import { Band, ChannelCol, ChannelPage, SwapPage } from "../run/Channel.tsx";
+import { ChannelReportPage, Finale, OffAir } from "../run/ChannelReport.tsx";
 import { Result, Voices } from "../run/ChannelResult.tsx";
 import {
+  type Burst,
   burstOf,
+  channelReportView,
+  finaleBurst,
+  finalePunch,
   type Heat,
   heatOf,
   type Punch,
@@ -192,6 +198,98 @@ function ResultFlow() {
   );
 }
 
+const TITLES = [
+  "もぐらたたき",
+  "スパッと",
+  "ためジャンプ",
+  "ながおし",
+  "ハードル",
+  "やじるしフリック",
+];
+const DEVS: (number | null)[] = [
+  58.2,
+  63.4,
+  47.1,
+  null,
+  71.0,
+  38.3,
+  55.5,
+  49.9,
+  61.2,
+  null,
+  57.3,
+  36.4,
+];
+const report: RunReport = {
+  run_id: "01M782MV00TMYMTHTGG5C6KS3A",
+  mode: "endless",
+  ended: "lives",
+  reached: DEVS.length,
+  avg_deviation: 52.1,
+  symbols: null,
+  turns: DEVS.map((d, i) => ({
+    turn: i,
+    post_id: `P${i % TITLES.length}`,
+    kind: i === 9 ? "skip" : d !== null && d < 40 ? "miss" : "ok",
+    deviation: d,
+    ratio: i === 3 ? 0.62 : null,
+    is_new: i === 3,
+    speed: i >= 6 ? 1.125 : 1,
+  })),
+};
+const titles = Object.fromEntries(TITLES.map((t, i) => [`P${i}`, { title: t }]));
+const outside = <Band turn={null} lives={null} deviations={[]} />;
+
+/** 本番では `ShareButtons` などが入る。ここでは形だけ */
+const actions = (
+  <>
+    <button type="button" className="ch-button">
+      もう一回
+    </button>
+    <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2.4cqw" }}>
+      <button type="button" className="ch-button" data-quiet="">
+        X
+      </button>
+      <button type="button" className="ch-button" data-quiet="">
+        共有する
+      </button>
+    </div>
+  </>
+);
+
+/** 結果発表を繰り返す。数字が回って止まり、声が流れ、舞台が弾む（45 未満は揺れる） */
+const FINALES = [66.3, 53.8, 47.2, 41.5];
+function FinaleFlow() {
+  const [round, setRound] = useState(0);
+  const [burst, setBurst] = useState<{ key: string; burst: Burst; punch: Punch } | null>(null);
+  const avg = FINALES[round % FINALES.length] as number;
+  useEffect(() => {
+    const h = window.setTimeout(() => {
+      setBurst(null);
+      setRound((r) => r + 1);
+    }, 3400);
+    return () => window.clearTimeout(h);
+  }, [round]);
+  return (
+    <Frame
+      name="流れ: 結果発表（繰り返し）"
+      punch={burst?.punch ?? null}
+      band={<Band turn={12} lives={0} deviations={[avg]} />}
+    >
+      <Finale
+        key={round}
+        reached={12}
+        avg={avg}
+        onSkip={() => setRound((r) => r + 1)}
+        onSettle={() =>
+          setBurst({ key: `f${round}`, burst: finaleBurst(avg), punch: finalePunch(avg) })
+        }
+      />
+      <Voices burst={burst?.burst ?? null} burstKey={burst?.key ?? ""} front={false} />
+    </Frame>
+  );
+}
+
 export function ChannelSamples() {
   useEffect(loadChannelFonts, []);
   const band = <Band turn={7} lives={3} deviations={[52, 58, 61]} />;
@@ -236,6 +334,66 @@ export function ChannelSamples() {
         flash={flash({ score: 2400, deviation: 60 })}
         slot="yoru"
       />
+      <FinaleFlow />
+      <Frame
+        name="放送終了（成績表を待つ間）"
+        band={<Band turn={12} lives={0} deviations={[52.1]} />}
+      >
+        <Screen n={12} />
+        <OffAir word="放送終了">
+          <p>成績表を読み込んでいます…</p>
+        </OffAir>
+      </Frame>
+      <Frame
+        name="放送終了（成績表を受け取れなかった）"
+        band={<Band turn={12} lives={0} deviations={[]} />}
+      >
+        <OffAir word="放送終了">
+          <p>成績表を受け取れませんでした。</p>
+          <button type="button" className="ch-button">
+            もう一度受け取る
+          </button>
+        </OffAir>
+      </Frame>
+      {[66.3, 53.8, 47.2, 41.5].map((avg) => (
+        <Frame
+          key={avg}
+          name={`結果発表: 止まった後（${avg}）`}
+          band={<Band turn={12} lives={0} deviations={[avg]} />}
+        >
+          <Finale reached={12} avg={avg} onSkip={() => {}} still />
+        </Frame>
+      ))}
+      <Frame name="成績表" band={<Band turn={null} lives={null} deviations={[]} label="結果" />}>
+        <ChannelReportPage report={channelReportView(report, { unsettled: 0, titles })}>
+          {actions}
+        </ChannelReportPage>
+      </Frame>
+      <Frame
+        name="成績表: 朝、通信できなかった手番あり"
+        slot="asa"
+        band={<Band turn={null} lives={null} deviations={[]} label="結果" />}
+      >
+        <ChannelReportPage report={channelReportView(report, { unsettled: 2, titles })}>
+          {actions}
+        </ChannelReportPage>
+      </Frame>
+      <Frame name="成績表: 偏差値なし（中断）" slot="yoru" band={outside}>
+        <ChannelReportPage
+          report={channelReportView(
+            {
+              ...report,
+              ended: "abandoned",
+              reached: 2,
+              avg_deviation: null,
+              turns: report.turns.slice(3, 4),
+            },
+            { unsettled: 0, titles },
+          )}
+        >
+          {actions}
+        </ChannelReportPage>
+      </Frame>
       <Frame name="帯: ランの外" band={<Band turn={null} lives={null} deviations={[]} />}>
         <Screen n={0} />
       </Frame>

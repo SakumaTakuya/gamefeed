@@ -2,7 +2,9 @@
 // DOM に触らない。Host は偏差値を推測しない: ここの関数は、手元にある値を絵に直すだけ。
 
 import type { TurnOutcome } from "@gamefeed/domain";
+import type { RunReport } from "./api.ts";
 import type { FlashView } from "./controller.ts";
+import { reportView } from "./display.ts";
 
 /** 結果のひとこと（hd#A.6）。放送事故・神回！・好評！・まずまず・OK！ */
 export type Word = "jiko" | "kamikai" | "kouhyou" | "mazumazu" | "ok";
@@ -264,4 +266,83 @@ export function voiceBurst(word: Word, count: number, rand: () => number = Math.
     delay: rand() * 450,
     tone: word === "jiko" ? "boo" : word === "kamikai" && i % 3 === 0 ? "gold" : null,
   }));
+}
+
+/* ---------- 結果発表と成績表（hd#A.8） ---------- */
+
+/** 結果発表で、数字が回っている長さ（ms。暫定） */
+export const FINALE_ROLL_MS = 1500;
+/** 結果発表で降らせる紙吹雪の数（暫定） */
+export const CONFETTI_FINALE = 40;
+
+/** 結果発表で数字が止まった瞬間の声。偏差値の段（60 / 50 / 40）の数に 12 を足す。52 以上なら紙吹雪 */
+export function finaleBurst(avg: number): Burst {
+  const word: Word =
+    avg >= 60 ? "kamikai" : avg >= 50 ? "kouhyou" : avg >= 40 ? "mazumazu" : "jiko";
+  return {
+    word,
+    count: Math.min(VOICE_MAX, VOICE_BASE[word] + 12),
+    confetti: avg >= 52 ? CONFETTI_FINALE : 0,
+  };
+}
+
+/** 結果発表で数字が止まった瞬間の舞台の動き。45 以上は弾ませ、それ未満は揺らす */
+export function finalePunch(avg: number): Punch {
+  return avg >= 45 ? "bump" : "quake";
+}
+
+export interface ChannelReportRow {
+  /** 「CH nn」 */
+  label: string;
+  /** ゲームの題名。この端末で `ready` を受けていなければ null */
+  title: string | null;
+  /** 偏差値。未校正の手番と skip は「—」 */
+  value: string;
+  miss: boolean;
+  /** 等速より速い手番の倍率 */
+  speed: string | null;
+}
+
+export interface ChannelReportView {
+  heading: string;
+  status: string;
+  overall: string;
+  /** 総合偏差値に応じたひとことの札。総合偏差値が無ければ null */
+  word: string | null;
+  /** 記録に入らなかった手番の知らせ（run#A.7） */
+  notice: string | null;
+  /** 偏差値の折れ線の点。偏差値の出た手番だけ */
+  chart: ChartPoint[];
+  rows: ChannelReportRow[];
+}
+
+/**
+ * 成績表（hd#A.8）。項目は run#A.11 のとおりで、`finish` が返した凍結値を絵に直すだけ（H5）。
+ * 見出し・状態・総合偏差値・知らせ・行の値は、ドリルと同じ `reportView` から取る（項目を足しも引きもしない）
+ */
+export function channelReportView(
+  report: RunReport,
+  opts: { unsettled: number; titles: Readonly<Record<string, { title: string }>> },
+): ChannelReportView {
+  const base = reportView(report, opts);
+  return {
+    heading: base.heading,
+    status: base.status,
+    overall: base.overall,
+    word: finaleWord(report.avg_deviation),
+    notice: base.notice,
+    chart: chartPoints(
+      report.turns.map((t) => ({
+        deviation: t.kind === "skip" ? null : t.deviation,
+        miss: t.kind === "miss",
+      })),
+    ),
+    rows: base.rows.map((r) => ({
+      label: channelLabel(r.no),
+      title: r.title,
+      value: r.value,
+      miss: r.miss,
+      speed: r.speed,
+    })),
+  };
 }
