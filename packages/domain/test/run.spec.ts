@@ -7,8 +7,10 @@ import {
   FIRST_LOAD_WAIT_MS,
   FLASH_MS,
   HIDDEN_ABORT_MS,
+  INTERLUDE_MIN_MS,
   INTERLUDE_MS,
   initialRunHost,
+  interludeMs,
   LOAD_SKIP_LIMIT,
   logState,
   PREFETCH_SLOTS,
@@ -19,6 +21,9 @@ import {
   type RunHostState,
   type RunMode,
   runHostStep,
+  SWAP_EVERY,
+  SWAP_MS,
+  type Tempo,
   type TurnOutcome,
   turnAt,
   unsettledTurns,
@@ -52,10 +57,11 @@ class Sim {
   constructor(
     missBelow: readonly (number | null)[] = Array(12).fill(30),
     mode: RunMode = "endless",
+    tempo?: Tempo,
   ) {
     this.mode = mode;
     this.deck = missBelow.length;
-    const init = initialRunHost({ mode, missBelow });
+    const init = initialRunHost(tempo ? { mode, missBelow, tempo } : { mode, missBelow });
     this.state = init.state;
     this.record(init.effects);
     this.check();
@@ -220,8 +226,9 @@ class Sim {
     missBelow?: readonly (number | null)[],
     second: "inited" | "loading" = "inited",
     mode: RunMode = "endless",
+    tempo?: Tempo,
   ): Sim {
-    const sim = new Sim(missBelow, mode);
+    const sim = new Sim(missBelow, mode, tempo);
     if (second === "inited") sim.loadAll();
     else sim.load(sim.state.pending[0]?.iframe as number);
     sim.send({ type: "begin" }).fire("interlude", INTERLUDE_MS);
@@ -893,5 +900,151 @@ describe("中断と再開（run#A.9）", () => {
       { type: "finish" },
     ]);
     expect(sim.state).toMatchObject({ phase: "finished", ended: "abandoned" });
+  });
+});
+
+describe("テンポ（run#A.5 の 4、B.11。#321）", () => {
+  /** channel のランで、手番を 1 つ遊んで次の手番が動くところまで。番組替わりがあれば通す */
+  const next = (sim: Sim, score: number | "timeout" | "error"): Sim => {
+    sim.end(score).answerAll().loadAll().fire("flash", FLASH_MS);
+    if (sim.state.phase === "swap") sim.fire("swap", SWAP_MS);
+    if (sim.state.phase === "interlude") {
+      const t = sim.state.pending[0]?.turn.turn as number;
+      sim.fire("interlude", interludeMs(t, "channel")).loadAll();
+    }
+    return sim;
+  };
+  const channel = (missBelow?: readonly (number | null)[], second: "inited" | "loading" = "inited") =>
+    Sim.started(missBelow, second, "endless", "channel");
+
+  it("R-run.A5-9 幕間の長さ: steady はいつも 1.0 秒。channel は手番の番号で 1.0 秒から 45ms ずつ縮み、0.55 秒まで", () => {
+    const turns = [0, 1, 9, 10, 11, 20, 49];
+    expect(turns.map((t) => interludeMs(t, "steady"))).toEqual(turns.map(() => INTERLUDE_MS));
+    expect(turns.map((t) => interludeMs(t, "channel"))).toEqual([1000, 955, 595, 550, 550, 550, 550]);
+    expect(INTERLUDE_MIN_MS).toBe(550);
+    expect([SWAP_EVERY, SWAP_MS]).toEqual([10, 900]);
+  });
+
+  it("R-run.A5-9 tempo を渡さなければ steady: 何本目でも幕間は 1.0 秒で、番組替わりを挟まない", () => {
+    const sim = Sim.started();
+    for (let t = 0; t < 21; t++) {
+      sim.end(55).answerAll().loadAll().fire("flash", FLASH_MS);
+      expect(sim.state.phase).toBe("interlude");
+      sim.fire("interlude", INTERLUDE_MS).loadAll();
+    }
+    expect(sim.state.current?.turn.turn).toBe(21);
+    expect(sim.every("timer").some((e) => e.name === "swap")).toBe(false);
+  });
+
+  it("R-run.A5-9 channel: 幕間の長さは次に始める手番の番号だけで決まる。ミスの後でも、skip の後でも同じ", () => {
+    const sim = channel(Array(12).fill(30));
+    // 手番 0 → 1: ミスでない
+    sim.end(55).answerAll().loadAll().fire("flash", FLASH_MS).fire("interlude", 955).loadAll();
+    // 手番 1 → 2: ミス
+    sim.end(3).answerAll().loadAll();
+    expect(sim.state.lives).toBe(2);
+    sim.fire("flash", FLASH_MS).fire("interlude", 910).loadAll();
+    // 手番 2 → 3: 満了（skip）
+    sim.end("timeout").answerAll().loadAll().fire("flash", FLASH_MS).fire("interlude", 865);
+    expect(sim.state.current?.turn.turn).toBe(3);
+    // 結果フラッシュはいつも 1.0 秒
+    expect(sim.every("timer").filter((e) => e.name === "flash").map((e) => e.ms)).toEqual([
+      FLASH_MS,
+      FLASH_MS,
+      FLASH_MS,
+    ]);
+  });
+
+  it("R-run.A5-9 channel: 次の手番の番号が 10 の倍数なら、幕間の前に番組替わり 0.9 秒。start はそのあとの幕間の終わり", () => {
+    const sim = channel();
+    for (let t = 0; t < 9; t++) next(sim, 55);
+    expect(sim.state.current?.turn.turn).toBe(9);
+    expect(sim.every("timer").some((e) => e.name === "swap")).toBe(false);
+
+    const starts = sim.every("start").length;
+    sim.end(55).answerAll().loadAll().fire("flash", FLASH_MS);
+    expect(sim.state.phase).toBe("swap");
+    expect(sim.out).toEqual([{ type: "timer", id: sim.state.timer?.id, name: "swap", ms: SWAP_MS }]);
+    sim.fire("swap", SWAP_MS);
+    expect(sim.state.phase).toBe("interlude");
+    expect(sim.every("start")).toHaveLength(starts);
+    sim.fire("interlude", 550).loadAll();
+    expect(sim.every("start")).toHaveLength(starts + 1);
+    expect(sim.state).toMatchObject({ phase: "running", current: { turn: { turn: 10 } } });
+
+    // 11 本目には挟まない。20 本目にはまた挟む
+    for (let t = 10; t < 19; t++) next(sim, 55);
+    expect(sim.every("timer").filter((e) => e.name === "swap")).toHaveLength(1);
+    next(sim, 55);
+    expect(sim.state.current?.turn.turn).toBe(20);
+    expect(sim.every("timer").filter((e) => e.name === "swap")).toHaveLength(2);
+  });
+
+  it("R-run.A5-9 channel: 番組替わりの間は読み込みの skip を決めない。決めるのはそのあとの幕間の終わり", () => {
+    const sim = channel();
+    for (let t = 0; t < 9; t++) next(sim, 55);
+    // 手番 10 を読み込めないままにする
+    sim.end(55).answerAll().fire("flash", FLASH_MS);
+    expect(sim.state.pending[0]).toMatchObject({ turn: { turn: 10 }, frame: "LOADING" });
+    sim.fire("swap", SWAP_MS);
+    expect(sim.state).toMatchObject({ phase: "interlude", loadSkips: 0 });
+    sim.fire("interlude", 550);
+    // 読み込みの skip。幕間からやり直す。次は手番 11 なので番組替わりは挟まない
+    expect(sim.state).toMatchObject({ phase: "interlude", loadSkips: 1 });
+    expect(sim.effects("timer")).toEqual([
+      { type: "timer", id: sim.state.timer?.id, name: "interlude", ms: 550 },
+    ]);
+  });
+
+  it("R-run.A5-9 channel: 読み込みの skip で次の手番の番号が 10 の倍数になったら、番組替わりを挟む", () => {
+    const sim = channel();
+    for (let t = 0; t < 8; t++) next(sim, 55);
+    expect(sim.state.current?.turn.turn).toBe(8);
+    // 手番 9 を読み込めないままにして、手番 10 は読み込む
+    sim.end(55).answerAll();
+    sim.load(sim.state.pending[1]?.iframe as number);
+    sim.fire("flash", FLASH_MS).fire("interlude", 595);
+    expect(sim.state).toMatchObject({ phase: "swap", loadSkips: 1 });
+    expect(sim.state.pending[0]?.turn.turn).toBe(10);
+    sim.fire("swap", SWAP_MS).loadAll().fire("interlude", 550);
+    expect(sim.state).toMatchObject({ phase: "running", current: { turn: { turn: 10 } } });
+  });
+
+  it("R-run.A5-9 channel: ランが終わっていれば、番組替わりにも幕間にも進まない", () => {
+    const sim = channel(Array(12).fill(30));
+    for (let t = 0; t < 7; t++) next(sim, 55);
+    next(sim, 3);
+    next(sim, 3);
+    expect(sim.state).toMatchObject({ lives: 1, current: { turn: { turn: 9 } } });
+    // 手番 9 で 3 回目のミス。次は 10 本目だが、番組替わりは出さない
+    sim.end(3).answerAll().fire("flash", FLASH_MS);
+    expect(sim.state.ended).toBe("lives");
+    expect(sim.every("timer").some((e) => e.name === "swap")).toBe(false);
+    expect(sim.startedAfterEnd).toBe(false);
+  });
+
+  it("R-run.A5-9 channel: 非表示の間に番組替わりと幕間が終わっても始めない。表示に戻ったら、同じ長さの幕間を出し直す", () => {
+    const sim = channel();
+    for (let t = 0; t < 9; t++) next(sim, 55);
+    const starts = sim.every("start").length;
+    sim.end(55).answerAll().loadAll().fire("flash", FLASH_MS);
+    sim.send({ type: "hide" }).fire("swap", SWAP_MS).fire("interlude", 550);
+    expect(sim.state).toMatchObject({ phase: "interlude", timer: null });
+    expect(sim.every("start")).toHaveLength(starts);
+    sim.send({ type: "show" });
+    expect(sim.effects("timer")).toEqual([
+      { type: "timer", id: sim.state.timer?.id, name: "interlude", ms: 550 },
+    ]);
+    sim.fire("interlude", 550);
+    expect(sim.state.current?.turn.turn).toBe(10);
+  });
+
+  it("R-run.A5-9 channel: 「続きから」の幕間は 1.0 秒のまま（run#A.9）", () => {
+    const sim = channel();
+    for (let t = 0; t < 12; t++) next(sim, 55);
+    sim.send({ type: "hide" }).send({ type: "show" });
+    expect(sim.state.phase).toBe("resuming");
+    sim.fire("resume", INTERLUDE_MS);
+    expect(sim.state.phase).toBe("running");
   });
 });
