@@ -13,7 +13,7 @@ import {
 import { recordAuthorPlay } from "./author-play.ts";
 import { type ApiConfig, configFromEnv, KV_VARS } from "./config.ts";
 import { createDb } from "./db/client.ts";
-import { finishRun } from "./finish.ts";
+import { finishRun, readRun } from "./finish.ts";
 import { createServeKv } from "./kv.ts";
 import { likePost } from "./likes.ts";
 import {
@@ -53,6 +53,7 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/moderation/posts/:id/restore  運営の復帰（POST。MODERATOR_IDS のユーザーだけ。mo#A.7、se#A.8）
 //   /api/runs              ランの作成（匿名可。主体は X-Device-Id。run#A.3）
 //   /api/runs/:id/turns/:t 手番 t の結果を記録に足す（そのランの主体だけ。run#A.3、sc#A.2）
+//   /api/runs/:id          閉じたランの成績表を読む（誰でも。返す範囲が主体で変わる。run#A.3）
 //   /api/runs/:id/finish   ランを閉じて成績表を凍結する（そのランの主体だけ。run#A.3、sc#A.9）
 //   /api/posts/:id/plays   ゲームページの結果（sc#A.13）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
@@ -440,6 +441,17 @@ export function createApp(input: AppInput): Hono {
       return c.json({ error: result.error, settled: result.settled }, status);
     }
     return c.json({ error: result.error }, status);
+  });
+
+  // 閉じたランの成績表を読む（run#A.3）。作った主体には全部、ほかの主体には本数と総合偏差値だけ
+  app.get("/api/runs/:id", async (c) => {
+    c.header("cache-control", "no-store");
+    const deviceId = parseDeviceId(c.req.header(DEVICE_ID_HEADER));
+    if (!deviceId) return c.json({ error: "invalid_device" }, 400);
+    const result = await readRun({ db: publish.db }, { runId: c.req.param("id"), deviceId });
+    return result.ok
+      ? c.json(result.value)
+      : c.json({ error: result.error }, RUN_ERROR_STATUS[result.error]);
   });
 
   // ランを閉じる（run#A.3）。凍結した成績表を返す。2 回目以降も同じ値

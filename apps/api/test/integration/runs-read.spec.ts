@@ -8,7 +8,8 @@ import * as s from "../../src/db/schema.ts";
 import { device, expectError, guest, useRunHarness } from "../helpers/run-harness.ts";
 
 const url = process.env.DATABASE_URL;
-if (!url) console.warn("DATABASE_URL が未設定なので GET /runs/{id} の integration テストを skip します");
+if (!url)
+  console.warn("DATABASE_URL が未設定なので GET /runs/{id} の integration テストを skip します");
 const dbSuite = url ? describe : describe.skip;
 
 const OTHER = { device: device(7) };
@@ -69,8 +70,8 @@ dbSuite("GET /api/runs/{id}（run#A.3）", () => {
     await h.seedCalibrated(4);
     const run = await h.createRun();
     await h.settle(run.run_id, 0, guest({ score: 55 }));
-    await expectError(await h.getRun(run.run_id), 404, "run_not_found");
-    await expectError(await h.getRun(run.run_id, OTHER), 404, "run_not_found");
+    await expectError(await h.getRun(run.run_id), 404, { error: "run_not_found" });
+    await expectError(await h.getRun(run.run_id, OTHER), 404, { error: "run_not_found" });
     expect((await h.runRow(run.run_id))?.endedAt).toBeNull();
     // 続きを遊べる
     await h.settle(run.run_id, 1, guest({ score: 55 }));
@@ -81,18 +82,22 @@ dbSuite("GET /api/runs/{id}（run#A.3）", () => {
     const run = await h.createRun();
     for (const t of [0, 1, 2]) await h.settle(run.run_id, t, { via: "noload" });
     expect((await h.finish(run.run_id)).ended).toBe("error");
-    await expectError(await h.getRun(run.run_id), 404, "run_not_found");
-    await expectError(await h.getRun(run.run_id, OTHER), 404, "run_not_found");
+    await expectError(await h.getRun(run.run_id), 404, { error: "run_not_found" });
+    await expectError(await h.getRun(run.run_id, OTHER), 404, { error: "run_not_found" });
   });
 
   it("R-run.A3-5 無いラン、形の違う ID は 404 run_not_found（区別しない）", async () => {
-    await expectError(await h.getRun("01M782MV00TMYMTHTGG5C6KS3A"), 404, "run_not_found");
-    await expectError(await h.getRun("not-a-run"), 404, "run_not_found");
+    await expectError(await h.getRun("01M782MV00TMYMTHTGG5C6KS3A"), 404, {
+      error: "run_not_found",
+    });
+    await expectError(await h.getRun("not-a-run"), 404, { error: "run_not_found" });
   });
 
   it("R-run.A3-5 端末の ID が無い・形が違うと 400 invalid_device", async () => {
     const { run } = await closedRun();
-    await expectError(await h.getRun(run.run_id, { device: null }), 400, "invalid_device");
+    await expectError(await h.getRun(run.run_id, { device: null }), 400, {
+      error: "invalid_device",
+    });
   });
 
   it("R-run.A3-5 はじめて来た主体が読んでも、ランも記録も増えない", async () => {
