@@ -116,6 +116,20 @@ describe("R-run.A14-10 自分のランを開く（run#A.14）", () => {
     expect(await opened.record).toBeNull();
   });
 
+  it("覚えていなかった自分のランで、新しいランを作れなかったら（no_games など）、届いた成績表を出す", async () => {
+    const { d } = deps({
+      fetchRun: async () => ({ kind: "report", report }),
+      createRun: async () => ({ ok: false, error: "no_games" }),
+    });
+    expect(await openRun(RUN, d)).toEqual({ kind: "report", report });
+    // ほかの人のランなら、作れなかったことをそのまま返す
+    const other = await openRun(
+      RUN,
+      deps({ createRun: async () => ({ ok: false, error: "no_games" }) }).d,
+    );
+    expect(other).toMatchObject({ kind: "play", created: { ok: false, error: "no_games" } });
+  });
+
   it("ほかの人のラン・`/` では `own` は null", async () => {
     for (const from of [RUN, null]) {
       const opened = await openRun(from, deps().d);
