@@ -49,6 +49,7 @@ export function livesText(lives: number | null): string {
 export interface ReportRow {
   /** 何本目か（1 始まり） */
   no: number;
+  postId: string;
   /** ゲームの題名。この端末で `ready` を受けていなければ null */
   title: string | null;
   /** 偏差値。未校正の手番と skip は「—」（hd#A.8） */
@@ -91,6 +92,7 @@ export function reportView(
       const scored = t.kind !== "skip";
       return {
         no: t.turn + 1,
+        postId: t.post_id,
         title: opts.titles[t.post_id]?.title ?? null,
         // 未校正の手番の比（`t.ratio`）は出さない。見せ方は未決（run の未解決、#254）
         value: scored && t.deviation !== null ? t.deviation.toFixed(1) : "—",

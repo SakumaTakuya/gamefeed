@@ -152,12 +152,18 @@ export function ChannelReportPage(props: { report: ChannelReportView; children?:
             // biome-ignore lint/suspicious/noExplicitAny: CSS の変数（--i）は React の型に無い
             style={{ "--i": i } as any}
           >
-            <span className="ch-row-no">{row.label}</span>
-            <span className="ch-row-title">
-              {row.title ?? "—"}
-              {row.speed && <small>{row.speed}</small>}
-            </span>
-            <span className="ch-row-value">{row.value}</span>
+            {/* 行を押すとゲームページへ（run#A.11）。ページを開き直す: 戻ると `/r/<run_id>` から同じ成績表が出る（run#A.14） */}
+            <a className="ch-row" href={row.href}>
+              <span className="ch-row-no">{row.label}</span>
+              <span className="ch-row-title">
+                {row.title ?? "—"}
+                {row.speed && <small>{row.speed}</small>}
+              </span>
+              <span className="ch-row-value">{row.value}</span>
+              <span className="ch-row-go" aria-hidden="true">
+                ›
+              </span>
+            </a>
           </li>
         ))}
       </ol>
