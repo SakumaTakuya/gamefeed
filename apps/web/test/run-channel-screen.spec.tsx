@@ -246,6 +246,12 @@ describe("R-hd.A3-1 表紙と知らせ（hd#A.4、A.9）", () => {
     expect(html).toMatch(/^<button type="button" class="ch-page ch-rays ch-cover"/);
     expect(html).not.toMatch(/偏差値|残機|ミス|ドリル/);
   });
+  it("表紙: 元のランの記録が読めたら、札を「この山札の記録 n 本に挑戦」に替える（run#A.14）", () => {
+    const html = renderToStaticMarkup(
+      <Cover onStart={noop} waiting={null} record="この山札の記録 23 本に挑戦" />,
+    );
+    expect(text(html)).toBe("GameFeed この山札の記録 23 本に挑戦 はじめる");
+  });
   it("表紙: 最初のゲームを読み込むまでは押せない", () => {
     const html = renderToStaticMarkup(<Cover onStart={null} waiting="読み込んでいます…" />);
     expect(text(html)).toBe("GameFeed エンドレス ぜんぶで 50 本 読み込んでいます…");
@@ -327,6 +333,37 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
       "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 もう一回 X 共有する",
     );
     expect(text(draw(view(r, ready), { busy: true }))).toContain("読み込んでいます…");
+    // `/r/` から来たランは、見出しの下に元のランの記録を 1 行
+    const withRecord = renderToStaticMarkup(
+      <RunScreen
+        view={view(r, ready)}
+        startSlot="asa"
+        shareUrl="https://gamefeed.example/r/x"
+        busy={false}
+        record={{ reached: 23, avg: 52.04 }}
+        onBegin={noop}
+        onAgain={noop}
+        onRetryFinish={noop}
+        onSkipFinale={noop}
+      />,
+    );
+    expect(text(withRecord)).toBe(
+      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 この山札の記録 23 本（総合 偏差値 52.0） もう一回 X 共有する",
+    );
+    const cover = renderToStaticMarkup(
+      <RunScreen
+        view={view(run({ phase: "idle", next: { turn: 0 } }), { startable: true })}
+        startSlot="asa"
+        shareUrl="https://gamefeed.example/r/x"
+        busy={false}
+        record={{ reached: 23, avg: null }}
+        onBegin={noop}
+        onAgain={noop}
+        onRetryFinish={noop}
+        onSkipFinale={noop}
+      />,
+    );
+    expect(text(cover)).toContain("この山札の記録 23 本に挑戦");
   });
 
   it("通信エラーで終わったランは、成績表を出さずに知らせる（run#A.6）", () => {
