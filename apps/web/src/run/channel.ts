@@ -304,6 +304,8 @@ export interface ChannelReportRow {
   miss: boolean;
   /** 等速より速い手番の倍率 */
   speed: string | null;
+  /** そのゲームのゲームページ（`/g/<post_id>`。run#A.11）。skip の行にも付く */
+  href: string;
 }
 
 export interface ChannelReportView {
@@ -354,6 +356,7 @@ export function channelReportView(
       value: r.value,
       miss: r.miss,
       speed: r.speed,
+      href: `/g/${encodeURIComponent(r.postId)}`,
     })),
   };
 }

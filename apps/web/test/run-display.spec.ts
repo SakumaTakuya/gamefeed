@@ -116,6 +116,7 @@ describe("reportView（成績表。run#A.11）", () => {
       rows: [
         {
           no: 1,
+          postId: A,
           title: "まるタップ",
           value: "55.5",
           miss: false,
@@ -123,6 +124,7 @@ describe("reportView（成績表。run#A.11）", () => {
         },
         {
           no: 2,
+          postId: B,
           title: null,
           value: "—",
           miss: false,
@@ -130,6 +132,7 @@ describe("reportView（成績表。run#A.11）", () => {
         },
         {
           no: 3,
+          postId: A,
           title: "まるタップ",
           value: "39.0",
           miss: true,
@@ -137,6 +140,7 @@ describe("reportView（成績表。run#A.11）", () => {
         },
         {
           no: 4,
+          postId: B,
           title: null,
           value: "—",
           miss: false,
@@ -144,6 +148,7 @@ describe("reportView（成績表。run#A.11）", () => {
         },
         {
           no: 5,
+          postId: B,
           title: null,
           value: "—",
           miss: true,

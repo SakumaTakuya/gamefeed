@@ -696,14 +696,26 @@
 }
 /* 行は上から順に 0.04 秒ずつ遅れて出る（暫定） */
 .ch-rows li {
-  display: flex;
-  align-items: center;
-  gap: 2.4cqw;
-  padding: 1.7cqw 0;
   font-size: 4.2cqw;
   border-bottom: 0.3cqw dashed #33335c;
   animation: ch-rise 0.25s both;
   animation-delay: calc(var(--i) * 40ms + 0.3s);
+}
+/* 行の全体が、ゲームページへのリンク（run#A.11）。押せることは右端の「›」で示す（暫定） */
+.ch-row {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  padding: 1.7cqw 0;
+  color: inherit;
+  text-decoration: none;
+}
+.ch-row:active {
+  background: #ffffff1a;
+}
+.ch-row-go {
+  flex: none;
+  color: var(--osd);
 }
 .ch-row-no {
   flex: none;
