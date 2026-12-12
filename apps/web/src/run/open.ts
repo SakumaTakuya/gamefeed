@@ -55,12 +55,14 @@ export async function openRun(fromRun: string | null, deps: OpenDeps): Promise<O
     return { kind: "play", created: await deps.createRun(fromRun), record: NONE, own: NONE };
   }
   const found = lookup();
-  return {
-    kind: "play",
-    created: await deps.createRun(fromRun),
-    record: found.then(recordOf),
-    own: found.then((f) => (f.kind === "report" ? f.report : null)),
-  };
+  const own = found.then((f) => (f.kind === "report" ? f.report : null));
+  const created = await deps.createRun(fromRun);
+  if (!created.ok) {
+    // ランを作れなかった。自分のランなら、読めた成績表を出す（エラーの画面にしない）
+    const report = await own;
+    if (report) return { kind: "report", report };
+  }
+  return { kind: "play", created, record: found.then(recordOf), own };
 }
 
 /** 表紙の札（hd#A.4） */
