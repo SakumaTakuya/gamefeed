@@ -119,6 +119,46 @@ describe("R-hd.A8-1 成績表の部品（hd#A.8）", () => {
   });
 });
 
+describe("R-hd.A8-2 科目欄の行からゲームページへ（run#A.11、hd#A.8）", () => {
+  const hrefs = (html: string) =>
+    [...html.matchAll(/<a class="ch-row" href="([^"]+)"/g)].map((m) => m[1]);
+
+  it("どの行も、そのゲームのゲームページへのリンク。skip の行も、題名を受け取っていない行も", () => {
+    const v = view(report());
+    expect(v.rows.map((r) => r.href)).toEqual(["/g/P0", "/g/P1", "/g/P2", "/g/P3", "/g/P4"]);
+    const html = renderToStaticMarkup(<ChannelReportPage report={v} />);
+    expect(hrefs(html)).toEqual(["/g/P0", "/g/P1", "/g/P2", "/g/P3", "/g/P4"]);
+    // 押せることは、行の右端の「›」で示す
+    expect(count(html, "›")).toBe(5);
+    expect(html).toContain('<span class="ch-row-go" aria-hidden="true">›</span></a>');
+  });
+
+  it("同じゲームが周回で 2 行あれば、どちらも同じゲームページへ", () => {
+    const v = view(
+      report({ turns: [turn(0, {}), turn(1, { post_id: "P0", speed: 1.125 })], reached: 2 }),
+    );
+    expect(v.rows.map((r) => r.href)).toEqual(["/g/P0", "/g/P0"]);
+    const html = renderToStaticMarkup(<ChannelReportPage report={v} />);
+    expect(hrefs(html)).toEqual(["/g/P0", "/g/P0"]);
+  });
+
+  it("投稿の ID はパスの 1 区切りとして入れる", () => {
+    const v = view(report({ turns: [turn(0, { post_id: "a/b?c" })], reached: 1 }));
+    expect(v.rows[0]?.href).toBe("/g/a%2Fb%3Fc");
+  });
+
+  it("「ゲームをつくる」「今日のお題」のリンクは、まだ出さない（`/me` とデイリーができるまで）", () => {
+    const html = renderToStaticMarkup(
+      <ChannelReportPage report={view(report())}>
+        <button type="button">もう一回</button>
+      </ChannelReportPage>,
+    );
+    expect(html).not.toContain("ゲームをつくる");
+    expect(html).not.toContain("今日のお題");
+    expect(html).not.toContain('href="/me"');
+  });
+});
+
 describe("R-hd.A8-1 放送終了（hd#A.8）", () => {
   it("カラーバーの地に、言葉と、渡された中身を出す", () => {
     const html = renderToStaticMarkup(
