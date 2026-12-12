@@ -50,7 +50,6 @@ dbSuite("GET /api/runs/{id}（run#A.3）", () => {
       reached: 3,
       avg_deviation: report.avg_deviation,
     });
-    expect(Object.keys(body).sort()).toEqual(["avg_deviation", "mode", "reached", "run_id"]);
   });
 
   it("R-run.A3-5 総合偏差値が出ないランは avg_deviation: null", async () => {

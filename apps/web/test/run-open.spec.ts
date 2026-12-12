@@ -80,7 +80,9 @@ describe("R-run.A14-9 元のランの記録を読む（run#A.14、hd#A.4）", ()
 
   it("表紙の札と、成績表の 1 行。総合偏差値が無ければ括弧ごと出さない", () => {
     expect(recordTag({ reached: 23, avg: 52.04 })).toBe("この山札の記録 23 本に挑戦");
-    expect(recordLine({ reached: 23, avg: 52.04 })).toBe("この山札の記録 23 本（総合 偏差値 52.0）");
+    expect(recordLine({ reached: 23, avg: 52.04 })).toBe(
+      "この山札の記録 23 本（総合 偏差値 52.0）",
+    );
     expect(recordLine({ reached: 4, avg: null })).toBe("この山札の記録 4 本");
   });
 });
@@ -105,11 +107,21 @@ describe("R-run.A14-10 自分のランを開く（run#A.14）", () => {
     expect(calls).toEqual(["POST"]);
   });
 
-  it("覚えていない端末で成績表が全部返ってきたら（保存が消えた本人）、記録として使う", async () => {
+  it("覚えていなかった自分のラン（11 本より前など）は、後から届いた成績表を `own` で渡す。記録としては出さない", async () => {
     const { d } = deps({ fetchRun: async () => ({ kind: "report", report }) });
     const opened = await openRun(RUN, d);
     expect(opened.kind).toBe("play");
-    if (opened.kind === "play") expect(await opened.record).toEqual({ reached: 23, avg: 52.04 });
+    if (opened.kind !== "play") throw new Error("unreachable");
+    expect(await opened.own).toEqual(report);
+    expect(await opened.record).toBeNull();
+  });
+
+  it("ほかの人のラン・`/` では `own` は null", async () => {
+    for (const from of [RUN, null]) {
+      const opened = await openRun(from, deps().d);
+      if (opened.kind !== "play") throw new Error("unreachable");
+      expect(await opened.own).toBeNull();
+    }
   });
 
   it("ownRuns: 閉じた自分のランと、そのゲームの題名を覚える。新しい順に 10 本まで", () => {
@@ -149,7 +161,9 @@ describe("R-run.A14-10 自分のランを開く（run#A.14）", () => {
 describe("R-run.A3-5 GET /runs/{id} の応答を読む", () => {
   it("作った主体への成績表、ほかの主体への本数と総合偏差値、404 と壊れた応答", () => {
     expect(readRunLookup(200, report)).toEqual({ kind: "report", report });
-    expect(readRunLookup(200, { run_id: RUN, mode: "endless", reached: 23, avg_deviation: null })).toEqual({
+    expect(
+      readRunLookup(200, { run_id: RUN, mode: "endless", reached: 23, avg_deviation: null }),
+    ).toEqual({
       kind: "brief",
       reached: 23,
       avg: null,

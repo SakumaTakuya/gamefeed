@@ -6,12 +6,13 @@ import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
-import { createRun, finishRun, putTurn, type RunPlan } from "./api.ts";
+import { createRun, fetchRun, finishRun, putTurn, type RunPlan, type RunReport } from "./api.ts";
 import { Band, Notice } from "./Channel.tsx";
-import { type Slot, slotAt } from "./channel.ts";
+import { type Slot, screenOf, slotAfter, slotAt, swapsBefore } from "./channel.ts";
 import { createRunController, type RunController } from "./controller.ts";
 import { deviceId } from "./device-id.ts";
-import { RunScreen, Stage } from "./RunScreen.tsx";
+import { openRun, ownRuns, type RunRecord } from "./open.ts";
+import { OwnReportScreen, RunScreen, Stage } from "./RunScreen.tsx";
 
 /**
  * 前のランの最後の画面（成績表など）。「もう一回」で次のランを作って読み込む間、出したままにする（hd#A.8、#243）
@@ -22,7 +23,16 @@ const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
 type Loaded =
   | { kind: "loading" }
-  | { kind: "ok"; plan: RunPlan }
+  /** `record` は `/r/` の元のランの記録。後から届く（表紙を待たせない） */
+  | {
+      kind: "ok";
+      plan: RunPlan;
+      record: Promise<RunRecord | null>;
+      /** 端末が覚えていなかった自分のランの成績表。届いたとき表紙のままなら、成績表に替える */
+      own: Promise<RunReport | null>;
+    }
+  /** 自分の閉じたランを開いた。新しいランは作らず、成績表を出す（run#A.14） */
+  | { kind: "report"; report: RunReport }
   | { kind: "no_games" }
   | { kind: "run_not_found" }
   | { kind: "failed"; message: string };
@@ -40,12 +50,26 @@ function device(): string {
   return cachedDevice;
 }
 
+/** この端末で閉じたラン。読み込み直しや「戻る」で、新しいランを作らずに成績表を出すために覚える */
+const mine = ownRuns({
+  getItem: (k) => window.localStorage.getItem(k),
+  setItem: (k, v) => window.localStorage.setItem(k, v),
+});
+
 async function loadPlan(fromRun: string | null): Promise<Loaded> {
   if (!GAMES_ORIGIN) {
     return { kind: "failed", message: "配信オリジン（VITE_GAMES_ORIGIN）が設定されていません。" };
   }
-  const result = await createRun(device(), fromRun);
-  if (result.ok) return { kind: "ok", plan: result.plan };
+  const opened = await openRun(fromRun, {
+    fetchRun: (id) => fetchRun(device(), id),
+    createRun: (from) => createRun(device(), from),
+    isOwn: (id) => mine.has(id),
+  });
+  if (opened.kind === "report") return opened;
+  const result = opened.created;
+  if (result.ok) {
+    return { kind: "ok", plan: result.plan, record: opened.record, own: opened.own };
+  }
   if (result.error === "failed") {
     return { kind: "failed", message: `ランを作れませんでした（${result.status}）。` };
   }
@@ -127,16 +151,52 @@ function Attempt(props: {
     };
   }, [fromRun, preloaded]);
 
+  // 覚えていなかった自分のラン: 成績表が届いたとき、まだ始めていなければ成績表に替える（run#A.14）
+  const begun = useRef(false);
+  const own = loaded.kind === "ok" ? loaded.own : null;
+  useEffect(() => {
+    if (!own) return;
+    let cancelled = false;
+    own.then((report) => {
+      if (report && !cancelled && !begun.current) setLoaded({ kind: "report", report });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [own]);
+
   if (loaded.kind === "ok" && GAMES_ORIGIN) {
     return (
       <Player
         plan={loaded.plan}
+        record={loaded.record}
+        onBegun={() => {
+          begun.current = true;
+        }}
         gamesOrigin={GAMES_ORIGIN}
         previous={props.previous}
         busy={props.busy}
         onAgain={onAgain}
       />
     );
+  }
+  if (loaded.kind === "report") {
+    const { report } = loaded;
+    const own = (busy: boolean, onAgainPressed: () => void) => (
+      <OwnReportScreen
+        report={report}
+        titles={mine.titles(report.run_id)}
+        // 遊び終えたときと同じ色の組（始めた枠から、番組替わりの回数だけ進める。hd#A.2）
+        slot={slotAfter(
+          slotAt(new Date().getHours()),
+          swapsBefore(Math.max(0, report.reached - 1)),
+        )}
+        shareUrl={`${location.origin}/r/${report.run_id}`}
+        busy={busy}
+        onAgain={onAgainPressed}
+      />
+    );
+    return <Frame>{own(props.busy, () => onAgain(own(true, () => {})))}</Frame>;
   }
   return (
     <Frame>
@@ -171,6 +231,10 @@ function Attempt(props: {
 
 function Player(props: {
   plan: RunPlan;
+  /** `/r/` の元のランの記録。届いたら表紙の札と成績表に出す */
+  record: Promise<RunRecord | null>;
+  /** 「はじめる」を押した */
+  onBegun?: () => void;
   gamesOrigin: string;
   /** 前のランの最後の画面。このランの制御ができるまで出しておく */
   previous?: Previous | undefined;
@@ -232,6 +296,37 @@ function Player(props: {
     };
   }, [plan, gamesOrigin]);
 
+  // 元のランの記録は、届いたところで出す。届かなくても表紙は出ている
+  const [record, setRecord] = useState<RunRecord | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    props.record.then((r) => !cancelled && setRecord(r));
+    return () => {
+      cancelled = true;
+    };
+  }, [props.record]);
+
+  // 成績表を出したら、URL をこのランのものに替える（履歴は足さない）。読み込み直しても、ゲームページから戻っても、
+  // 同じ成績表が出る（run#A.14、#299）。題名はサーバの成績表に無いので、端末が一緒に覚える
+  const view0 = ctl?.view;
+  const shown =
+    view0 !== undefined &&
+    view0.report.kind === "ready" &&
+    screenOf({
+      phase: view0.run.phase,
+      ended: view0.run.ended,
+      report: true,
+      finale: view0.finale,
+    }) === "report";
+  // 題名は描くたびに新しい値なので、effect の依存にせず ref で渡す（成績表を出した 1 回だけ動かす）
+  const titles = useRef(view0?.titles ?? {});
+  titles.current = view0?.titles ?? {};
+  useEffect(() => {
+    if (!shown) return;
+    mine.remember(plan.runId, titles.current);
+    history.replaceState(null, "", `/r/${plan.runId}`);
+  }, [shown, plan.runId]);
+
   const outside = <Band turn={null} lives={null} deviations={[]} />;
   if (broken) {
     return (
@@ -256,7 +351,11 @@ function Player(props: {
       startSlot={startSlot}
       shareUrl={`${location.origin}/r/${plan.runId}`}
       busy={busy}
-      onBegin={() => ctl.begin()}
+      record={record}
+      onBegin={() => {
+        props.onBegun?.();
+        ctl.begin();
+      }}
       onAgain={onAgainPressed}
       onRetryFinish={() => ctl.retryFinish()}
       onSkipFinale={() => ctl.skipFinale()}

@@ -141,6 +141,7 @@ export function ChannelReportPage(props: { report: ChannelReportView; children?:
         <p className="ch-osd">{r.overall}</p>
         {r.word && <p className="ch-rank">{r.word}</p>}
       </div>
+      {r.record && <p className="ch-osd ch-record">{r.record}</p>}
       {r.notice && <p className="ch-warn">{r.notice}</p>}
       {r.chart.length > 0 && <Chart points={r.chart} />}
       <ol className="ch-rows">

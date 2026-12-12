@@ -7,7 +7,7 @@ import type { RunReport } from "../src/run/api.ts";
 import { Cover, Notice } from "../src/run/Channel.tsx";
 import { chromeOf, screenOf, voicesFeed, voicesStep } from "../src/run/channel.ts";
 import type { FlashView, RunView } from "../src/run/controller.ts";
-import { RunScreen } from "../src/run/RunScreen.tsx";
+import { OwnReportScreen, RunScreen } from "../src/run/RunScreen.tsx";
 
 const text = (html: string) =>
   html
@@ -315,6 +315,32 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
     expect(text(draw(view(abandoned, { report: { kind: "loading" } })))).toBe(
       "GameFeed エンドレス 中断 成績表を読み込んでいます…",
     );
+  });
+
+  it("R-run.A14-10 自分のランを開いたときの成績表。結果発表は挟まず、遊び終えたときと同じ成績表を出す", () => {
+    const own = (busy: boolean) =>
+      renderToStaticMarkup(
+        <OwnReportScreen
+          report={report}
+          titles={{}}
+          slot="asa"
+          shareUrl={`https://gamefeed.example/r/${report.run_id}`}
+          busy={busy}
+          onAgain={noop}
+        />,
+      );
+    // 遊び終えたときの成績表と、帯も中身も同じ
+    const r = run({
+      phase: "finished",
+      ended: "lives",
+      outcomes: ["ok", "miss", "miss"],
+      lives: 0,
+    });
+    // （遊び終えたときの画面には、流し終えた声を置く空の層が残る。それ以外は同じ）
+    const played = draw(view(r, { report: { kind: "ready", report } }));
+    expect(text(own(false))).toBe(text(played));
+    expect(played.startsWith(own(false).replace(/<\/div><\/div>$/, ""))).toBe(true);
+    expect(text(own(true))).toContain("読み込んでいます…");
   });
 
   it("結果発表 → 成績表。成績表には「もう一回」と共有の 2 つ", () => {

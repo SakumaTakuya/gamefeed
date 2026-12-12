@@ -170,8 +170,13 @@ export function SwapPage(props: { next: Slot }) {
  * 表紙。全面がボタンで、`onStart` が無い間（最初のゲームを読み込むまで）は押せない。
  * ルール（偏差値、残機、ミス）は説明しない（B.6）
  */
-export function Cover(props: { onStart: (() => void) | null; waiting: string | null }) {
-  const { onStart, waiting } = props;
+export function Cover(props: {
+  onStart: (() => void) | null;
+  waiting: string | null;
+  /** `/r/<run_id>` で、元のランの記録が読めたときの札（「この山札の記録 n 本に挑戦」。run#A.14） */
+  record?: string | null;
+}) {
+  const { onStart, waiting, record } = props;
   return (
     <button
       type="button"
@@ -180,7 +185,7 @@ export function Cover(props: { onStart: (() => void) | null; waiting: string | n
       onClick={onStart ?? undefined}
     >
       <span className="ch-title">GameFeed</span>
-      <span className="ch-tag">エンドレス　ぜんぶで {ENDLESS_TURN_LIMIT} 本</span>
+      <span className="ch-tag">{record ?? `エンドレス　ぜんぶで ${ENDLESS_TURN_LIMIT} 本`}</span>
       {onStart ? (
         <span className="ch-button">はじめる</span>
       ) : (

@@ -2,6 +2,7 @@
 // 何を出すかの計算は `channel.ts`（`chromeOf`、`voicesFeed`）。部品は `Channel*.tsx`。
 // iframe（ゲームの画面）は呼ぶ側が `children` で渡す。Host の層はその上に重ねる（se#A.3、run#A.5、hd#A.9）。
 import { type ReactNode, useEffect, useState } from "react";
+import type { RunReport } from "./api.ts";
 import { Band, ChannelCol, ChannelPage, Cover, Notice, SwapPage } from "./Channel.tsx";
 import { ChannelReportPage, Finale, OffAir } from "./ChannelReport.tsx";
 import { Result, Voices } from "./ChannelResult.tsx";
@@ -16,8 +17,46 @@ import {
   voicesFeed,
 } from "./channel.ts";
 import type { RunView } from "./controller.ts";
+import { type RunRecord, recordLine, recordTag } from "./open.ts";
 import { ShareButtons } from "./ShareButtons.tsx";
 import { runShareText } from "./share.ts";
+
+/**
+ * 自分の閉じたランを開いたときの成績表（run#A.14、#299）。進行は無い。`GET /runs/{id}` の成績表をそのまま出す。
+ * 結果発表は挟まない（読み直すたびに演出をやり直さない）
+ */
+export function OwnReportScreen(props: {
+  report: RunReport;
+  /** 遊んだときに端末が覚えた題名。覚えていなければ空 */
+  titles: Readonly<Record<string, { title: string }>>;
+  slot: Slot;
+  shareUrl: string;
+  /** 次のランを作っている間 */
+  busy: boolean;
+  onAgain: () => void;
+}) {
+  const { report, busy } = props;
+  return (
+    <Stage
+      slot={props.slot}
+      band={
+        <Band
+          turn={null}
+          lives={null}
+          deviations={report.turns.flatMap((t) => (t.deviation === null ? [] : [t.deviation]))}
+          label="結果"
+        />
+      }
+    >
+      <ChannelReportPage report={channelReportView(report, { unsettled: 0, titles: props.titles })}>
+        <button type="button" className="ch-button" onClick={props.onAgain} disabled={busy}>
+          {busy ? "読み込んでいます…" : "もう一回"}
+        </button>
+        <ShareButtons target={{ text: runShareText(report), url: props.shareUrl }} />
+      </ChannelReportPage>
+    </Stage>
+  );
+}
 
 /** 画面の枠。上に帯、その下に縦長 9:16 の舞台（gc#A.2、hd#A.3） */
 export function Stage(props: {
@@ -43,6 +82,8 @@ export function RunScreen(props: {
   shareUrl: string;
   /** 次のランを作っている間。「もう一回」を押せなくする */
   busy: boolean;
+  /** `/r/<run_id>` から来たランの、元のランの記録（run#A.14）。読めていなければ null */
+  record?: RunRecord | null;
   onBegin: () => void;
   onAgain: () => void;
   onRetryFinish: () => void;
@@ -73,6 +114,7 @@ export function RunScreen(props: {
       <Cover
         onStart={view.startable ? props.onBegin : null}
         waiting={run.loadSkips > 0 ? "読み込みに時間がかかっています…" : "読み込んでいます…"}
+        record={props.record ? recordTag(props.record) : null}
       />
     );
   } else if (screen === "swap") {
@@ -128,7 +170,11 @@ export function RunScreen(props: {
       const target = { text: runShareText(report), url: props.shareUrl };
       layer = (
         <ChannelReportPage
-          report={channelReportView(report, { unsettled: view.unsettled, titles: view.titles })}
+          report={channelReportView(report, {
+            unsettled: view.unsettled,
+            titles: view.titles,
+            record: props.record ? recordLine(props.record) : null,
+          })}
         >
           {again}
           <ShareButtons target={target} />
