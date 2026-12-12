@@ -14,7 +14,7 @@ export interface ShareTarget {
 export function runShareText(report: { reached: number; avg_deviation: number | null }): string {
   const avg =
     report.avg_deviation === null ? "" : `（総合 偏差値 ${report.avg_deviation.toFixed(1)}）`;
-  return `エンドレス ドリル ${report.reached} 本${avg}。同じ山札で挑戦 →`;
+  return `エンドレス ${report.reached} 本${avg}。同じ山札で挑戦 →`;
 }
 
 /**

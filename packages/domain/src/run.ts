@@ -24,8 +24,34 @@ import type { TurnVia } from "./turn-result.ts";
 
 /** 結果フラッシュの長さ（run#A.5 の 2。暫定） */
 export const FLASH_MS = 1000;
-/** 幕間の長さ（run#A.5 の 4。暫定） */
+/** 幕間の長さ（run#A.5 の 4。暫定）。テンポが `channel` のランでは、最初の手番の前の長さ */
 export const INTERLUDE_MS = 1000;
+/** `channel` のランで、幕間が 1 手番ごとに縮む長さと、下限（run#A.5 の 4、B.11。暫定） */
+export const INTERLUDE_STEP_MS = 45;
+export const INTERLUDE_MIN_MS = 550;
+/** `channel` のランで、番組替わりを挟む間隔（手番）と、その長さ（run#A.5 の 4。暫定） */
+export const SWAP_EVERY = 10;
+export const SWAP_MS = 900;
+
+/**
+ * 幕間の長さの決め方（run#A.5 の 4）。
+ * - `steady`: いつも 1.0 秒。番組替わりなし（ドリルの絵。#321 より前の進行）
+ * - `channel`: 手番が進むほど短くなり、10 手番ごとに番組替わりを挟む
+ */
+export type Tempo = "steady" | "channel";
+
+/**
+ * 手番 `turn`（0 始まり）を始める前の幕間の長さ。手番の番号だけで決まり、結果（ミスか、点数、偏差値）では変わらない
+ */
+export function interludeMs(turn: number, tempo: Tempo): number {
+  if (tempo === "steady") return INTERLUDE_MS;
+  return Math.max(INTERLUDE_MIN_MS, INTERLUDE_MS - INTERLUDE_STEP_MS * Math.max(0, turn));
+}
+
+/** 手番 `turn` を始める前に番組替わりを挟むか。`channel` のランで、番号が 10 の倍数（0 を除く）のとき */
+export function hasSwapBefore(turn: number, tempo: Tempo): boolean {
+  return tempo === "channel" && turn > 0 && turn % SWAP_EVERY === 0;
+}
 /** スタート画面で最初の手番の INITED を待つ長さ（run#A.6。暫定） */
 export const FIRST_LOAD_WAIT_MS = 10 * 1000;
 /** 結果の送り直しの間隔。1 秒から倍にして最大 8 秒（run#A.7。暫定） */
@@ -42,6 +68,8 @@ export const PREFETCH_SLOTS = 2;
 export interface RunHostPlan {
   mode: RunMode;
   missBelow: readonly (number | null)[];
+  /** 幕間の長さの決め方。渡さなければ `steady`（いつも 1.0 秒、番組替わりなし） */
+  tempo?: Tempo;
 }
 
 /** 計画から決まる手番の値。seed・`post_id`・`time_limit` はラン画面が `turn` と `index` から引く */
@@ -80,6 +108,8 @@ export type RunPhase =
   | "running"
   /** 結果フラッシュ */
   | "flash"
+  /** 番組替わり（`channel` のランだけ。幕間の前。run#A.5 の 4） */
+  | "swap"
   /** 幕間 */
   | "interlude"
   /** 表示に戻った後の「続きから」の幕間 */
@@ -89,7 +119,7 @@ export type RunPhase =
   /** `finish` を出した */
   | "finished";
 
-export type TimerName = "first" | "flash" | "interlude" | "resume" | "finish";
+export type TimerName = "first" | "flash" | "swap" | "interlude" | "resume" | "finish";
 
 /** Host から見たランの終わり方。abandoned は中断（run#A.9） */
 export type HostEnd = LogEnd | "abandoned";
@@ -317,6 +347,19 @@ function awaitFirst(s: RunHostState, effects: RunHostEffect[]): RunHostState {
 }
 
 /**
+ * 幕間に入る（run#A.5 の 4）。長さは、次に始める手番の番号で決まる。
+ * `channel` のランで、その番号が 10 の倍数なら、先に番組替わりを出す（`swap` を false にすると出さない: 番組替わりの後と、出し直し）
+ */
+function enterInterlude(s: RunHostState, effects: RunHostEffect[], swap = true): RunHostState {
+  const tempo = s.plan.tempo ?? "steady";
+  // 続いているランには次の手番がある。無いときは幕間の終わりで終える（`advance`）ので、長さは何でもよい
+  const turn = s.pending[0]?.turn.turn ?? s.outcomes.length;
+  if (swap && hasSwapBefore(turn, tempo))
+    return arm({ ...s, phase: "swap" }, "swap", SWAP_MS, effects);
+  return arm({ ...s, phase: "interlude" }, "interlude", interludeMs(turn, tempo), effects);
+}
+
+/**
  * 幕間の終わり（run#A.5 の 5〜6）。先頭の手番が INITED なら `start`（Start）、まだなら待たずに
  * 読み込みの skip にして幕間からやり直す。3 本目の読み込みの skip か、出せる手番が無ければランを終える。
  */
@@ -329,7 +372,8 @@ function advance(s: RunHostState, effects: RunHostEffect[]): RunHostState {
   if (head.frame !== "INITED") {
     const skipped = skipLoad(s, effects);
     if (logEnd(skipped) !== null) return close(skipped, effects);
-    return arm(prefetch(skipped, effects), "interlude", INTERLUDE_MS, effects);
+    // 次に始める手番が変わったので、長さを決め直す。番号が 10 の倍数になったら番組替わりを挟む
+    return enterInterlude(prefetch(skipped, effects), effects);
   }
   effects.push({ type: "start", iframe: head.iframe });
   if (s.current) effects.push({ type: "destroy", iframe: s.current.iframe });
@@ -419,7 +463,7 @@ export function runHostStep(s: RunHostState, e: RunHostEvent): RunHostResult {
     case "begin":
       // スタートの操作は最初の手番が INITED になってから受け付ける（run#A.6）
       if (s.phase !== "idle" || s.pending[0]?.frame !== "INITED") return reject(s, "not_allowed");
-      return done(arm({ ...s, phase: "interlude" }, "interlude", INTERLUDE_MS, effects), effects);
+      return done(enterInterlude(s, effects), effects);
 
     case "end": {
       if (s.phase !== "running" && s.phase !== "resuming") return reject(s, "not_allowed");
@@ -465,10 +509,10 @@ export function runHostStep(s: RunHostState, e: RunHostEvent): RunHostResult {
         case "flash":
           // ランが終わっていれば幕間に進まない（run#A.5 の 3、F8）。非表示の間でも終える
           if (logEnd(s) !== null) return done(close(s, effects), effects);
-          return done(
-            arm({ ...s, phase: "interlude" }, "interlude", INTERLUDE_MS, effects),
-            effects,
-          );
+          return done(enterInterlude(s, effects), effects);
+        case "swap":
+          // 番組替わりの終わり。読み込みの skip はここでは決めず、このあとの幕間の終わりで決める（非表示の間も同じ）
+          return done(enterInterlude(s, effects, false), effects);
         case "interlude":
           return done(advance(s, effects), effects);
         case "resume": {
@@ -534,7 +578,7 @@ export function runHostStep(s: RunHostState, e: RunHostEvent): RunHostResult {
       }
       // 非表示の間に幕間が終わっていたら、幕間を出し直す
       if (s.phase === "interlude" && s.timer === null) {
-        return done(arm(shown, "interlude", INTERLUDE_MS, effects), effects);
+        return done(enterInterlude(shown, effects, false), effects);
       }
       // 非表示の間にスタート画面の待ちが切れていたら、計り直す
       if (s.phase === "idle" && s.timer === null) return done(awaitFirst(shown, effects), effects);

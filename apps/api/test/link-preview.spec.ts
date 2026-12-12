@@ -20,7 +20,7 @@ ${HEAD_OPEN}<title>GameFeed</title>${HEAD_CLOSE}
 <script type="module" src="/assets/index-abc.js"></script></head><body><div id="root"></div></body></html>`;
 
 const run: LinkPreview = {
-  title: "エンドレス ドリル 23 本（総合 偏差値 52.3）",
+  title: "エンドレス 23 本（総合 偏差値 52.3）",
   description: "同じ山札で挑戦する",
   image: "/og.png",
   card: "summary_large_image",
@@ -29,9 +29,9 @@ const run: LinkPreview = {
 describe("headTags（run#A.14 リンクのプレビュー）", () => {
   it("R-run.A14-8 題・説明・絵・カードの種類・リンクを、絶対 URL で出す", () => {
     const tags = headTags(run, { origin: ORIGIN, path: "/r/01JABCDEFGHJKMNPQRSTVWXYZ0" });
-    expect(tags).toContain("<title>エンドレス ドリル 23 本（総合 偏差値 52.3） - GameFeed</title>");
+    expect(tags).toContain("<title>エンドレス 23 本（総合 偏差値 52.3） - GameFeed</title>");
     expect(tags).toContain(
-      '<meta property="og:title" content="エンドレス ドリル 23 本（総合 偏差値 52.3）">',
+      '<meta property="og:title" content="エンドレス 23 本（総合 偏差値 52.3）">',
     );
     expect(tags).toContain('<meta property="og:description" content="同じ山札で挑戦する">');
     expect(tags).toContain('<meta name="description" content="同じ山札で挑戦する">');

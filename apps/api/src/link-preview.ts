@@ -30,7 +30,7 @@ export interface LinkPreview {
 /** `/` と、値が決まらないリンクの値。apps/web/index.html の既定と同じ文言にする（テストで確かめる） */
 export const DEFAULT_PREVIEW: LinkPreview = {
   title: SITE,
-  description: "数秒のミニゲームを続けて遊んで、偏差値で成績がつくドリル",
+  description: "数秒のミニゲームを続けて遊んで、偏差値で成績がつく",
   image: FIXED_IMAGE,
   card: "summary_large_image",
 };
@@ -87,7 +87,7 @@ export async function runPreview(db: Db, runId: string): Promise<LinkPreview | n
   if (!row || row.ended === null || row.ended === "error" || row.reached === null) return null;
   const avg = row.avg === null ? "" : `（総合 偏差値 ${Number(row.avg).toFixed(1)}）`;
   return {
-    title: `エンドレス ドリル ${row.reached} 本${avg}`,
+    title: `エンドレス ${row.reached} 本${avg}`,
     description: "同じ山札で挑戦する",
     image: FIXED_IMAGE,
     card: "summary_large_image",

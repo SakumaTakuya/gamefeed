@@ -1,26 +1,38 @@
 // ラン画面（run#A.4〜A.11、A.14、product#4.4）。エンドレスのスタート画面から成績表まで。
 // 進行は domain のラン Host、配線は `controller.ts`。ここは `view` を描き、iframe と操作をつなぐだけ。
-// Host の層の見た目はドリルの絵（host-design.md）。部品は `Drill.tsx`、見た目は `drill.css`。
-import "./drill.css";
+// Host の層の見た目はチャンネルの絵（host-design.md）。組み立ては `RunScreen.tsx`、見た目は `channel.css`。
+import "./channel.css";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
-import { loadFonts } from "../fonts.ts";
+import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
-import { createRun, finishRun, putTurn, type RunPlan } from "./api.ts";
-import { createRunController, type RunController, type RunView } from "./controller.ts";
-import { Binding, Cover, EndStamp, Grading, Notice, QuestionPage, ReportPage } from "./Drill.tsx";
+import { createRun, fetchRun, finishRun, putTurn, type RunPlan, type RunReport } from "./api.ts";
+import { Band, Notice } from "./Channel.tsx";
+import { type Slot, screenOf, slotAfter, slotAt, swapsBefore } from "./channel.ts";
+import { createRunController, type RunController } from "./controller.ts";
 import { deviceId } from "./device-id.ts";
-import { lostLife, reportView } from "./display.ts";
-import { type Paper, paperOf } from "./drill.ts";
-import { Pages, type PreviousPaper } from "./Pages.tsx";
-import { ShareButtons } from "./ShareButtons.tsx";
-import { runShareText } from "./share.ts";
+import { openRun, ownRuns, type RunRecord } from "./open.ts";
+import { OwnReportScreen, RunScreen, Stage } from "./RunScreen.tsx";
+
+/**
+ * 前のランの最後の画面（成績表など）。「もう一回」で次のランを作って読み込む間、出したままにする（hd#A.8、#243）
+ */
+type Previous = ReactNode;
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
 type Loaded =
   | { kind: "loading" }
-  | { kind: "ok"; plan: RunPlan }
+  /** `record` は `/r/` の元のランの記録。後から届く（表紙を待たせない） */
+  | {
+      kind: "ok";
+      plan: RunPlan;
+      record: Promise<RunRecord | null>;
+      /** 端末が覚えていなかった自分のランの成績表。届いたとき表紙のままなら、成績表に替える */
+      own: Promise<RunReport | null>;
+    }
+  /** 自分の閉じたランを開いた。新しいランは作らず、成績表を出す（run#A.14） */
+  | { kind: "report"; report: RunReport }
   | { kind: "no_games" }
   | { kind: "run_not_found" }
   | { kind: "failed"; message: string };
@@ -38,12 +50,26 @@ function device(): string {
   return cachedDevice;
 }
 
+/** この端末で閉じたラン。読み込み直しや「戻る」で、新しいランを作らずに成績表を出すために覚える */
+const mine = ownRuns({
+  getItem: (k) => window.localStorage.getItem(k),
+  setItem: (k, v) => window.localStorage.setItem(k, v),
+});
+
 async function loadPlan(fromRun: string | null): Promise<Loaded> {
   if (!GAMES_ORIGIN) {
     return { kind: "failed", message: "配信オリジン（VITE_GAMES_ORIGIN）が設定されていません。" };
   }
-  const result = await createRun(device(), fromRun);
-  if (result.ok) return { kind: "ok", plan: result.plan };
+  const opened = await openRun(fromRun, {
+    fetchRun: (id) => fetchRun(device(), id),
+    createRun: (from) => createRun(device(), from),
+    isOwn: (id) => mine.has(id),
+  });
+  if (opened.kind === "report") return opened;
+  const result = opened.created;
+  if (result.ok) {
+    return { kind: "ok", plan: result.plan, record: opened.record, own: opened.own };
+  }
   if (result.error === "failed") {
     return { kind: "failed", message: `ランを作れませんでした（${result.status}）。` };
   }
@@ -54,27 +80,27 @@ async function loadPlan(fromRun: string | null): Promise<Loaded> {
 export function RunPage({ fromRun }: { fromRun: string | null }) {
   // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
   // ほかのページ（試遊・ゲームページ）では読み込まない
-  useEffect(loadFonts, []);
+  useEffect(loadChannelFonts, []);
   // 「もう一回」は新しい山札（run#A.11）。共有リンクから来ていても、2 回目からは普通のラン
   const [attempt, setAttempt] = useState<{
     n: number;
     fromRun: string | null;
-    /** 前のランの紙を出したまま作っておいた、次のラン */
+    /** 前のランの画面を出したまま作っておいた、次のラン */
     preloaded?: Loaded | undefined;
-    previous?: PreviousPaper | undefined;
+    previous?: Previous | undefined;
   }>({ n: 0, fromRun });
-  // 次のランを作っている間（前のランの紙を出したまま。hd#A.7）
+  // 次のランを作っている間（前のランの画面を出したまま。hd#A.8）
   const [busy, setBusy] = useState(false);
   const loading = useRef(false);
-  const again = (previous?: PreviousPaper) => {
+  const again = (previous?: Previous) => {
     if (loading.current) return;
     if (location.pathname !== "/") history.replaceState(null, "", "/");
     if (!previous) {
       setAttempt((a) => ({ n: a.n + 1, fromRun: null }));
       return;
     }
-    // ランの途中からの「もう一回」: 新しいランを作って読み込む間は今の紙を出したままにし、
-    // 表紙が出せるようになったら替える。成績表からならめくる（hd#A.7、#243）
+    // ランの後の「もう一回」: 新しいランを作って読み込む間は今の画面を出したままにし、
+    // 表紙が出せるようになったら替える（hd#A.8、#243）
     loading.current = true;
     setBusy(true);
     loadPlan(null)
@@ -103,9 +129,9 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
 function Attempt(props: {
   fromRun: string | null;
   preloaded?: Loaded | undefined;
-  previous?: PreviousPaper | undefined;
+  previous?: Previous | undefined;
   busy: boolean;
-  onAgain: (previous?: PreviousPaper) => void;
+  onAgain: (previous?: Previous) => void;
   onRetry: () => void;
 }) {
   const { fromRun, preloaded, onAgain, onRetry } = props;
@@ -125,10 +151,28 @@ function Attempt(props: {
     };
   }, [fromRun, preloaded]);
 
+  // 覚えていなかった自分のラン: 成績表が届いたとき、まだ始めていなければ成績表に替える（run#A.14）
+  const begun = useRef(false);
+  const own = loaded.kind === "ok" ? loaded.own : null;
+  useEffect(() => {
+    if (!own) return;
+    let cancelled = false;
+    own.then((report) => {
+      if (report && !cancelled && !begun.current) setLoaded({ kind: "report", report });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [own]);
+
   if (loaded.kind === "ok" && GAMES_ORIGIN) {
     return (
       <Player
         plan={loaded.plan}
+        record={loaded.record}
+        onBegun={() => {
+          begun.current = true;
+        }}
         gamesOrigin={GAMES_ORIGIN}
         previous={props.previous}
         busy={props.busy}
@@ -136,48 +180,75 @@ function Attempt(props: {
       />
     );
   }
+  if (loaded.kind === "report") {
+    const { report } = loaded;
+    const own = (busy: boolean, onAgainPressed: () => void) => (
+      <OwnReportScreen
+        report={report}
+        titles={mine.titles(report.run_id)}
+        // 遊び終えたときと同じ色の組（始めた枠から、番組替わりの回数だけ進める。hd#A.2）
+        slot={slotAfter(
+          slotAt(new Date().getHours()),
+          swapsBefore(Math.max(0, report.reached - 1)),
+        )}
+        shareUrl={`${location.origin}/r/${report.run_id}`}
+        busy={busy}
+        onAgain={onAgainPressed}
+      />
+    );
+    return <Frame>{own(props.busy, () => onAgain(own(true, () => {})))}</Frame>;
+  }
   return (
-    <Stage binding={<Binding turn={null} lap={0} lives={null} />}>
-      <Notice>
-        {loaded.kind === "loading" && <p className="dr-onpaper">読み込んでいます…</p>}
-        {loaded.kind === "no_games" && <p className="dr-onpaper">遊べるゲームがまだありません。</p>}
-        {loaded.kind === "run_not_found" && (
-          <>
-            <p className="dr-onpaper">このランは見つかりませんでした。</p>
-            <button type="button" className="dr-button" onClick={() => onAgain()}>
-              新しいランで遊ぶ
-            </button>
-          </>
-        )}
-        {loaded.kind === "failed" && (
-          <>
-            <p className="dr-onpaper dr-warn">{loaded.message}</p>
-            <button type="button" className="dr-button" onClick={onRetry}>
-              もう一度
-            </button>
-          </>
-        )}
-      </Notice>
-    </Stage>
+    <Frame>
+      <Stage
+        slot={slotAt(new Date().getHours())}
+        band={<Band turn={null} lives={null} deviations={[]} />}
+      >
+        <Notice>
+          {loaded.kind === "loading" && <p>読み込んでいます…</p>}
+          {loaded.kind === "no_games" && <p>遊べるゲームがまだありません。</p>}
+          {loaded.kind === "run_not_found" && (
+            <>
+              <p>このランは見つかりませんでした。</p>
+              <button type="button" className="ch-button" onClick={() => onAgain()}>
+                新しいランで遊ぶ
+              </button>
+            </>
+          )}
+          {loaded.kind === "failed" && (
+            <>
+              <p className="ch-warn">{loaded.message}</p>
+              <button type="button" className="ch-button" onClick={onRetry}>
+                もう一度
+              </button>
+            </>
+          )}
+        </Notice>
+      </Stage>
+    </Frame>
   );
 }
 
 function Player(props: {
   plan: RunPlan;
+  /** `/r/` の元のランの記録。届いたら表紙の札と成績表に出す */
+  record: Promise<RunRecord | null>;
+  /** 「はじめる」を押した */
+  onBegun?: () => void;
   gamesOrigin: string;
-  /** 前のランの最後の紙。このランの表紙が出るまで出しておき、成績表ならめくる */
-  previous?: PreviousPaper | undefined;
+  /** 前のランの最後の画面。このランの制御ができるまで出しておく */
+  previous?: Previous | undefined;
   /** 次のランを作っている間。「もう一回」を押せなくする */
   busy: boolean;
-  onAgain: (previous?: PreviousPaper) => void;
+  onAgain: (previous?: Previous) => void;
 }) {
   const { plan, gamesOrigin, onAgain } = props;
-  // 今出している Host の層。「もう一回」で、次のランに前の紙として渡す
-  const layer = useRef<{ paper: Paper; node: ReactNode } | null>(null);
   const els = useRef(new Map<number, HTMLIFrameElement>());
   const [ctl, setCtl] = useState<RunController | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  // 色の組は、ランを始めたとき（この画面を出したとき）の時刻で決める。途中で境をまたいでも替えない（hd#A.2）
+  const [startSlot] = useState<Slot>(() => slotAt(new Date().getHours()));
 
   useEffect(() => {
     let c: RunController;
@@ -185,6 +256,8 @@ function Player(props: {
       c = createRunController({
         plan,
         gamesOrigin,
+        // 進むほど短くなる幕間と、10 手番ごとの番組替わり（run#A.5 の 4）
+        tempo: "channel",
         env: {
           now: () => performance.now(),
           setTimer: (cb, ms) => window.setTimeout(cb, ms),
@@ -223,215 +296,94 @@ function Player(props: {
     };
   }, [plan, gamesOrigin]);
 
-  const outside = <Binding turn={null} lap={0} lives={null} />;
+  // 元のランの記録は、届いたところで出す。届かなくても表紙は出ている
+  const [record, setRecord] = useState<RunRecord | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    props.record.then((r) => !cancelled && setRecord(r));
+    return () => {
+      cancelled = true;
+    };
+  }, [props.record]);
+
+  // 成績表を出したら、URL をこのランのものに替える（履歴は足さない）。読み込み直しても、ゲームページから戻っても、
+  // 同じ成績表が出る（run#A.14、#299）。題名はサーバの成績表に無いので、端末が一緒に覚える
+  const view0 = ctl?.view;
+  const shown =
+    view0 !== undefined &&
+    view0.report.kind === "ready" &&
+    screenOf({
+      phase: view0.run.phase,
+      ended: view0.run.ended,
+      report: true,
+      finale: view0.finale,
+    }) === "report";
+  // 題名は描くたびに新しい値なので、effect の依存にせず ref で渡す（成績表を出した 1 回だけ動かす）
+  const titles = useRef(view0?.titles ?? {});
+  titles.current = view0?.titles ?? {};
+  useEffect(() => {
+    if (!shown) return;
+    mine.remember(plan.runId, titles.current);
+    history.replaceState(null, "", `/r/${plan.runId}`);
+  }, [shown, plan.runId]);
+
+  const outside = <Band turn={null} lives={null} deviations={[]} />;
   if (broken) {
     return (
-      <Stage binding={outside}>
-        <Notice>
-          <p className="dr-onpaper dr-warn">{broken}</p>
-        </Notice>
-      </Stage>
+      <Frame>
+        <Stage slot={startSlot} band={outside}>
+          <Notice>
+            <p className="ch-warn">{broken}</p>
+          </Notice>
+        </Stage>
+      </Frame>
     );
   }
   if (!ctl) {
-    // ランの制御を作るまでの 1 コマ。前のランの紙があれば出したままにする（空の紙を挟まない）
-    return (
-      <Stage binding={outside}>
-        {props.previous ? (
-          <div className="dr-sheet" aria-hidden="true" inert>
-            {props.previous.node}
-          </div>
-        ) : null}
-      </Stage>
-    );
+    // ランの制御を作るまでの 1 コマ。前のランの画面があれば出したままにする（空の舞台を挟まない）
+    return <Frame>{props.previous ?? <Stage slot={startSlot} band={outside} />}</Frame>;
   }
 
   const view = ctl.view;
-  const { run } = view;
-  const paper = paperOf({
-    phase: run.phase,
-    ended: run.ended,
-    report: view.report.kind === "ready",
-  });
-  const playing = run.phase !== "idle" && run.phase !== "closing" && run.phase !== "finished";
-  // 綴じ目に出す手番と周回。採点の間は終わった手番、幕間は次の手番（hd#A.3）
-  const turn = run.outcomes.length + (run.phase === "flash" ? 0 : 1);
-  const lap = run.phase === "interlude" ? (view.next?.lap ?? 0) : (run.current?.turn.lap ?? 0);
-
-  const layerProps = { paper, ctl, view, runId: plan.runId };
-  const content = (
-    <Layer
-      {...layerProps}
-      busy={props.busy}
-      onAgain={() => {
-        const now = layer.current;
-        onAgain(now ? { paper: now.paper, node: now.node } : undefined);
+  const screen = (busy: boolean, onAgainPressed: () => void) => (
+    <RunScreen
+      view={view}
+      startSlot={startSlot}
+      shareUrl={`${location.origin}/r/${plan.runId}`}
+      busy={busy}
+      record={record}
+      onBegin={() => {
+        props.onBegun?.();
+        ctl.begin();
       }}
-    />
-  );
-  // 次のランに渡す紙は、ボタンを「読み込んでいます…」にした同じ層（めくられる間も同じ見た目）
-  layer.current = { paper, node: <Layer {...layerProps} busy onAgain={() => {}} /> };
-
-  return (
-    <Stage
-      binding={
-        playing ? (
-          <Binding
-            turn={turn}
-            lap={lap}
-            lives={run.lives}
-            lost={lostLife(run.phase, run.outcomes)}
-          />
-        ) : (
-          outside
-        )
-      }
+      onAgain={onAgainPressed}
+      onRetryFinish={() => ctl.retryFinish()}
+      onSkipFinale={() => ctl.skipFinale()}
     >
-      {view.frames.map((f) => (
-        <GameFrame
-          key={f.iframe}
-          ref={(el) => {
-            if (el) els.current.set(f.iframe, el);
-            else els.current.delete(f.iframe);
-          }}
-          src={f.src}
-          // 先読みは不可視（run#A.4）
-          visible={f.visible}
-          onLoad={() => ctl.frameLoaded(f.iframe)}
-        />
-      ))}
-      <Pages
-        paper={paper}
-        initial={props.previous}
-        // めくられる紙には、今見えているゲームの画面も入る（hd#A.7）
-        frames={() =>
-          view.frames.flatMap((f) => {
-            const el = f.visible ? els.current.get(f.iframe) : undefined;
-            return el ? [el] : [];
-          })
-        }
-      >
-        {content}
-      </Pages>
-    </Stage>
+      {busy
+        ? null
+        : view.frames.map((f) => (
+            <GameFrame
+              key={f.iframe}
+              ref={(el) => {
+                if (el) els.current.set(f.iframe, el);
+                else els.current.delete(f.iframe);
+              }}
+              src={f.src}
+              // 先読みは不可視（run#A.4）
+              visible={f.visible}
+              onLoad={() => ctl.frameLoaded(f.iframe)}
+            />
+          ))}
+    </RunScreen>
   );
+  // 次のランに渡すのは、ボタンを「読み込んでいます…」にした同じ画面（iframe は入れない）
+  return <Frame>{screen(props.busy, () => onAgain(screen(true, () => {})))}</Frame>;
 }
 
-/**
- * Host の層（表紙・問題のページ・採点・おわり・成績表）。iframe より上に置く（se#A.3、run#A.5、hd#A.9）。
- * どの紙を描くかは `paper`（`paperOf`）で決める。めくりの判定と同じ値を使う
- */
-function Layer(props: {
-  paper: Paper;
-  ctl: RunController;
-  view: RunView;
-  runId: string;
-  /** 次のランを作っている間 */
-  busy: boolean;
-  onAgain: () => void;
-}) {
-  const { paper, ctl, view, runId, onAgain, busy } = props;
-  const againButton = (
-    <button type="button" className="dr-button" onClick={onAgain} disabled={busy}>
-      {busy ? "読み込んでいます…" : "もう一回"}
-    </button>
-  );
-  const { run } = view;
-
-  if (paper === "game") return null;
-
-  if (paper === "cover") {
-    return (
-      <Cover
-        onStart={view.startable ? () => ctl.begin() : null}
-        waiting={run.loadSkips > 0 ? "読み込みに時間がかかっています…" : "読み込んでいます…"}
-      />
-    );
-  }
-
-  if (paper === "question") {
-    if (run.phase === "resuming") {
-      return (
-        <QuestionPage
-          turn={run.outcomes.length + 1}
-          meta={view.current}
-          lap={run.current?.turn.lap ?? 0}
-          resuming
-        />
-      );
-    }
-    return (
-      <QuestionPage
-        turn={run.outcomes.length + 1}
-        meta={view.next?.meta ?? null}
-        lap={view.next?.lap ?? 0}
-      />
-    );
-  }
-
-  if (paper === "grading") return <Grading flash={view.flash} lives={run.lives} />;
-
-  // ここからはランが終わった後（closing / finished）
-  if (paper === "notice") {
-    // 読み込みの skip が 3 本。成績表は出さない（run#A.6）
-    return (
-      <Notice>
-        <p className="dr-verb">通信エラー</p>
-        <p className="dr-onpaper">
-          ゲームを読み込めませんでした。通信の状態を確かめて、もう一度試してください。
-        </p>
-        {againButton}
-      </Notice>
-    );
-  }
-
-  if (paper === "report") return <Report view={view} runId={runId} again={againButton} />;
-
-  return (
-    <EndStamp word={run.ended === "abandoned" ? "中断" : "おわり"}>
-      {view.report.kind === "failed" ? (
-        <>
-          <p className="dr-onpaper">成績表を受け取れませんでした。</p>
-          <button type="button" className="dr-button" onClick={() => ctl.retryFinish()}>
-            もう一度受け取る
-          </button>
-          {againButton}
-        </>
-      ) : (
-        <p className="dr-onpaper dr-small">
-          {run.phase === "closing" ? "記録を送っています…" : "成績表を読み込んでいます…"}
-        </p>
-      )}
-    </EndStamp>
-  );
-}
-
-function Report(props: { view: RunView; runId: string; again: ReactNode }) {
-  const { view, runId, again } = props;
-  if (view.report.kind !== "ready") return null;
-  const report = view.report.report;
-  const r = reportView(report, { unsettled: view.unsettled, titles: view.titles });
-  // 共有（run#A.11）。「もう一回」が主で、その下に X と「共有する」を小さく並べる
-  const target = { text: runShareText(report), url: `${location.origin}/r/${runId}` };
-
-  return (
-    <ReportPage report={r}>
-      {again}
-      <ShareButtons target={target} />
-    </ReportPage>
-  );
-}
-
-/** 画面の枠。上に綴じ目（Host のヘッダー）、その下に縦長 9:16 のゲームの領域（gc#A.2、hd#A.3） */
-export function Stage({ binding, children }: { binding: ReactNode; children: ReactNode }) {
-  return (
-    <main style={styles.stage}>
-      <div className="dr-col">
-        {binding}
-        <div className="dr-box">{children}</div>
-      </div>
-    </main>
-  );
+/** 画面いっぱいの黒い地の中央に、帯と舞台を置く */
+function Frame({ children }: { children: ReactNode }) {
+  return <main style={styles.stage}>{children}</main>;
 }
 
 const styles = {

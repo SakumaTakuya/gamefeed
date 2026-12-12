@@ -1,0 +1,10 @@
+/*
+ * チャンネルの絵の書体（host-design.md A.2）。テロップは Dela Gothic One、画面表示は DotGothic16、本文は Zen Kaku Gothic New 700・900。
+ * アプリのオリジンから配る（security.md A.6）。字の範囲ごとに分かれたファイルのうち、ページに出た字のぶんだけを取りに行く。
+ * font-display: swap なので、読み込めるまでは端末の書体で出る（ランの進行を待たせない）。
+ * どれも SIL Open Font License 1.1（apps/web/public/licenses/fonts.txt）。
+ */
+@import "@fontsource/dela-gothic-one/400.css";
+@import "@fontsource/dotgothic16/400.css";
+@import "@fontsource/zen-kaku-gothic-new/700.css";
+@import "@fontsource/zen-kaku-gothic-new/900.css";

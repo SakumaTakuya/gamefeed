@@ -11,8 +11,18 @@
  */
 
 import { type RunMode, ratioOf } from "@gamefeed/domain";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { deviationOfRow, freezeRun, openRun, outcomeOfRow } from "./run-log.ts";
+import { runs } from "./db/schema.ts";
+import {
+  deviationOfRow,
+  freezeRun,
+  type LogRow,
+  openRun,
+  outcomeOfRow,
+  type RunRow,
+  readLog,
+} from "./run-log.ts";
 
 export interface FinishDeps {
   db: Db;
@@ -67,33 +77,83 @@ export async function finishRun(
     const run =
       opened.run.endedAt === null ? await freezeRun(tx, opened.run, log, now) : opened.run;
 
-    // 手番ごとの値は sessions に凍結されている（受理時の偏差値と miss_below）。閉じたランに手番は
-    // 足されないので、2 回目以降も同じ並びになる。比は不変の score と meta.target から毎回計算する
-    const turns = log.map((row): ReportTurn => {
-      const outcome = outcomeOfRow(row);
-      const skip = outcome === "skip" || outcome === "noload";
-      const dev = skip ? null : deviationOfRow(row);
-      return {
-        turn: row.turn,
-        post_id: row.post_id,
-        kind: skip ? "skip" : outcome,
-        deviation: dev,
-        ratio: !skip && dev === null && row.score !== null ? ratioOf(row.score, row.target) : null,
-        is_new: row.is_new,
-        speed: Number(row.speed),
-      };
-    });
+    return { ok: true, value: reportOf(run, log) };
+  });
+}
+
+/**
+ * 閉じたランと記録から、成績表を組む。
+ * 手番ごとの値は sessions に凍結されている（受理時の偏差値と miss_below）。閉じたランに手番は
+ * 足されないので、何度組んでも同じ並びになる。比は不変の score と meta.target から毎回計算する
+ */
+function reportOf(run: RunRow, log: readonly LogRow[]): RunReport {
+  const turns = log.map((row): ReportTurn => {
+    const outcome = outcomeOfRow(row);
+    const skip = outcome === "skip" || outcome === "noload";
+    const dev = skip ? null : deviationOfRow(row);
     return {
-      ok: true,
-      value: {
-        run_id: run.id,
-        mode: run.mode,
-        ended: run.ended ?? "abandoned",
-        reached: run.reached ?? log.length,
-        avg_deviation: run.avgDeviation === null ? null : Number(run.avgDeviation),
-        symbols: run.symbols,
-        turns,
-      },
+      turn: row.turn,
+      post_id: row.post_id,
+      kind: skip ? "skip" : outcome,
+      deviation: dev,
+      ratio: !skip && dev === null && row.score !== null ? ratioOf(row.score, row.target) : null,
+      is_new: row.is_new,
+      speed: Number(row.speed),
     };
   });
+  return {
+    run_id: run.id,
+    mode: run.mode,
+    ended: run.ended ?? "abandoned",
+    reached: run.reached ?? log.length,
+    avg_deviation: run.avgDeviation === null ? null : Number(run.avgDeviation),
+    symbols: run.symbols,
+    turns,
+  };
+}
+
+/** ほかの主体に返す、ランの記録の要約（run#A.3）。本数と総合偏差値だけ */
+export interface RunBrief {
+  run_id: string;
+  mode: RunMode;
+  reached: number;
+  avg_deviation: number | null;
+}
+
+export type ReadRunResult =
+  | { ok: true; value: RunReport | RunBrief }
+  | { ok: false; error: "run_not_found" };
+
+/** ULID（dm#A.1）。形の違う ID は DB を引かずに「無い」 */
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/**
+ * 閉じたランの成績表を読む（run#A.3。`GET /api/runs/{id}`）。
+ * - ランを作った主体（その端末）には、`finish` と同じ成績表
+ * - ほかの主体には、本数と総合偏差値だけ（遊ぶ前に読む量を増やさない。手番ごとの値は返さない）
+ * - 開いているラン・通信エラーで終わったラン（成績表を出さない。run#A.6）・無いランは、区別せず `run_not_found`
+ * 読むだけで、何も書かない: ランを閉じない（期限を過ぎていても、閉じるのは `PUT` と `finish`）。主体の行も作らない
+ */
+export async function readRun(
+  deps: { db: Db },
+  input: { runId: string; deviceId: string },
+): Promise<ReadRunResult> {
+  if (!ULID.test(input.runId)) return { ok: false, error: "run_not_found" };
+  const [run] = await deps.db.select().from(runs).where(eq(runs.id, input.runId));
+  if (!run || run.endedAt === null || run.ended === "error") {
+    return { ok: false, error: "run_not_found" };
+  }
+  const [owner] = await deps.db.execute<{ id: string }>(
+    sql`select id from actors where id = ${run.actorId} and device_id = ${input.deviceId}`,
+  );
+  if (owner) return { ok: true, value: reportOf(run, await readLog(deps.db, run.id)) };
+  return {
+    ok: true,
+    value: {
+      run_id: run.id,
+      mode: run.mode,
+      reached: run.reached ?? 0,
+      avg_deviation: run.avgDeviation === null ? null : Number(run.avgDeviation),
+    },
+  };
 }

@@ -3,15 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { RunReport } from "../src/run/api.ts";
 import type { FlashView } from "../src/run/controller.ts";
 import {
-  flashMark,
   flashText,
   inputLabel,
   lapLabel,
   livesText,
   lostLife,
   reportView,
-  stampText,
-  turnLabel,
 } from "../src/run/display.ts";
 
 const A = "01M782MV00TMYMTHTGG5C6KS3A";
@@ -110,52 +107,51 @@ describe("reportView（成績表。run#A.11）", () => {
   };
   const titles = { [A]: { title: "まるタップ", verb: "タップ！" } };
 
-  it("R-hd.A8-1 見出しは到達手番数、総合は総合偏差値（参考）。科目欄は手番ごとの偏差値と印。未校正は「—」と ○ / ✕、skip は「—」で印なし", () => {
+  it("R-hd.A8-1 見出しは到達手番数、総合は総合偏差値（参考）。科目欄は手番ごとの偏差値。未校正は「—」、skip は「—」で印なし", () => {
     expect(reportView(report, { unsettled: 0, titles })).toEqual({
       heading: "5 本",
       status: "終了",
       overall: "総合偏差値 47.3（参考）",
-      stamp: "がんばりました",
       notice: null,
       rows: [
         {
           no: 1,
+          postId: A,
           title: "まるタップ",
           value: "55.5",
           miss: false,
-          mark: "maru",
           speed: null,
         },
         {
           no: 2,
+          postId: B,
           title: null,
           value: "—",
           miss: false,
-          mark: "maru",
           speed: null,
         },
         {
           no: 3,
+          postId: A,
           title: "まるタップ",
           value: "39.0",
           miss: true,
-          mark: "batsu",
           speed: "×1.125",
         },
         {
           no: 4,
+          postId: B,
           title: null,
           value: "—",
           miss: false,
-          mark: null,
           speed: "×1.125",
         },
         {
           no: 5,
+          postId: B,
           title: null,
           value: "—",
           miss: true,
-          mark: "batsu",
           speed: null,
         },
       ],
@@ -192,40 +188,17 @@ describe("inputLabel（幕間の入力の種類。run#A.5 の 4）", () => {
   });
 });
 
-describe("ドリルの絵の文字と印（hd#A.3、A.6、A.8）", () => {
-  it("手番は「第 n 問」、周回は 2 周目から", () => {
-    expect(turnLabel(1)).toBe("第 1 問");
-    expect(turnLabel(23)).toBe("第 23 問");
+describe("lapLabel（周回。run#A.8）", () => {
+  it("周回は 2 周目から出す", () => {
     expect(lapLabel(0)).toBeNull();
     expect(lapLabel(1)).toBe("2 周目");
     expect(lapLabel(3)).toBe("4 周目");
   });
-
-  it("採点の印は遊んだ結果にだけ付く。満了とエラー（skip）は印なし", () => {
-    expect(flashMark(flash({ miss: true }))).toBe("batsu");
-    // 応答が届くまでは印なし
-    expect(flashMark(flash({}))).toBeNull();
-    expect(flashMark(flash({ replied: true, deviation: 61 }))).toBe("hanamaru");
-    expect(flashMark(flash({ replied: true, deviation: 55 }))).toBe("maru");
-    expect(flashMark(flash({ replied: true, deviation: 42 }))).toBe("sankaku");
-    // 未校正: 応答に偏差値が無ければ ○、ミスなら ✕
-    expect(flashMark(flash({ replied: true }))).toBe("maru");
-    expect(flashMark(flash({ replied: true, miss: true }))).toBe("batsu");
-    expect(flashMark(flash({ via: "timeout", score: null }))).toBeNull();
-    expect(flashMark(flash({ via: "error", score: null }))).toBeNull();
-  });
-
-  it("成績表の判子は総合偏差値から（55 / 45。暫定）。総合が無ければ押さない", () => {
-    expect(stampText(null)).toBeNull();
-    expect(stampText(55)).toBe("よくできました");
-    expect(stampText(54.9)).toBe("がんばりました");
-    expect(stampText(45)).toBe("がんばりました");
-    expect(stampText(44.9)).toBe("もうすこし");
-  });
 });
 
-describe("lostLife（綴じ目の丸を点滅させる間。hd#A.6）", () => {
-  it("直前の手番がミスで、採点か次の問題のページの間だけ", () => {
+describe("lostLife（帯のハートを点滅させる間。hd#A.6）", () => {
+  it("直前の手番がミスで、結果から次の幕間の間だけ（間に番組替わりがあれば、その間も）", () => {
+    expect(lostLife("swap", ["ok", "miss"])).toBe(true);
     expect(lostLife("flash", ["ok", "miss"])).toBe(true);
     expect(lostLife("interlude", ["ok", "miss"])).toBe(true);
     expect(lostLife("running", ["ok", "miss"])).toBe(false);
