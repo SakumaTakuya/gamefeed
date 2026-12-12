@@ -225,6 +225,9 @@ export function useRunHarness(url: string) {
       }
       return out;
     },
+    /** 閉じたランの成績表を読む（run#A.3） */
+    getRun: (runId: string, o: Req = {}) =>
+      h.app.request(`/api/runs/${runId}`, { method: "GET", headers: headers(o) }),
     postFinish: (runId: string, o: Req = {}) =>
       h.app.request(`/api/runs/${runId}/finish`, { method: "POST", headers: headers(o) }),
     async finish(runId: string, o: Req = {}): Promise<Report> {

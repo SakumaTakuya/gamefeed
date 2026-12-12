@@ -652,6 +652,9 @@
   transform: rotate(6deg);
   animation: none;
 }
+.ch-record {
+  margin: 0 0 3cqw;
+}
 .ch-warn {
   margin: 0 0 2cqw;
   font-size: 3.8cqw;

@@ -7,7 +7,7 @@ import type { RunReport } from "../src/run/api.ts";
 import { Cover, Notice } from "../src/run/Channel.tsx";
 import { chromeOf, screenOf, voicesFeed, voicesStep } from "../src/run/channel.ts";
 import type { FlashView, RunView } from "../src/run/controller.ts";
-import { RunScreen } from "../src/run/RunScreen.tsx";
+import { OwnReportScreen, RunScreen } from "../src/run/RunScreen.tsx";
 
 const text = (html: string) =>
   html
@@ -246,6 +246,12 @@ describe("R-hd.A3-1 表紙と知らせ（hd#A.4、A.9）", () => {
     expect(html).toMatch(/^<button type="button" class="ch-page ch-rays ch-cover"/);
     expect(html).not.toMatch(/偏差値|残機|ミス|ドリル/);
   });
+  it("表紙: 元のランの記録が読めたら、札を「この山札の記録 n 本に挑戦」に替える（run#A.14）", () => {
+    const html = renderToStaticMarkup(
+      <Cover onStart={noop} waiting={null} record="この山札の記録 23 本に挑戦" />,
+    );
+    expect(text(html)).toBe("GameFeed この山札の記録 23 本に挑戦 はじめる");
+  });
   it("表紙: 最初のゲームを読み込むまでは押せない", () => {
     const html = renderToStaticMarkup(<Cover onStart={null} waiting="読み込んでいます…" />);
     expect(text(html)).toBe("GameFeed エンドレス ぜんぶで 50 本 読み込んでいます…");
@@ -311,6 +317,32 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
     );
   });
 
+  it("R-run.A14-10 自分のランを開いたときの成績表。結果発表は挟まず、遊び終えたときと同じ成績表を出す", () => {
+    const own = (busy: boolean) =>
+      renderToStaticMarkup(
+        <OwnReportScreen
+          report={report}
+          titles={{}}
+          slot="asa"
+          shareUrl={`https://gamefeed.example/r/${report.run_id}`}
+          busy={busy}
+          onAgain={noop}
+        />,
+      );
+    // 遊び終えたときの成績表と、帯も中身も同じ
+    const r = run({
+      phase: "finished",
+      ended: "lives",
+      outcomes: ["ok", "miss", "miss"],
+      lives: 0,
+    });
+    // （遊び終えたときの画面には、流し終えた声を置く空の層が残る。それ以外は同じ）
+    const played = draw(view(r, { report: { kind: "ready", report } }));
+    expect(text(own(false))).toBe(text(played));
+    expect(played.startsWith(own(false).replace(/<\/div><\/div>$/, ""))).toBe(true);
+    expect(text(own(true))).toContain("読み込んでいます…");
+  });
+
   it("結果発表 → 成績表。成績表には「もう一回」と共有の 2 つ", () => {
     const r = run({
       phase: "finished",
@@ -327,6 +359,37 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
       "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 もう一回 X 共有する",
     );
     expect(text(draw(view(r, ready), { busy: true }))).toContain("読み込んでいます…");
+    // `/r/` から来たランは、見出しの下に元のランの記録を 1 行
+    const withRecord = renderToStaticMarkup(
+      <RunScreen
+        view={view(r, ready)}
+        startSlot="asa"
+        shareUrl="https://gamefeed.example/r/x"
+        busy={false}
+        record={{ reached: 23, avg: 52.04 }}
+        onBegin={noop}
+        onAgain={noop}
+        onRetryFinish={noop}
+        onSkipFinale={noop}
+      />,
+    );
+    expect(text(withRecord)).toBe(
+      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 この山札の記録 23 本（総合 偏差値 52.0） もう一回 X 共有する",
+    );
+    const cover = renderToStaticMarkup(
+      <RunScreen
+        view={view(run({ phase: "idle", next: { turn: 0 } }), { startable: true })}
+        startSlot="asa"
+        shareUrl="https://gamefeed.example/r/x"
+        busy={false}
+        record={{ reached: 23, avg: null }}
+        onBegin={noop}
+        onAgain={noop}
+        onRetryFinish={noop}
+        onSkipFinale={noop}
+      />,
+    );
+    expect(text(cover)).toContain("この山札の記録 23 本に挑戦");
   });
 
   it("通信エラーで終わったランは、成績表を出さずに知らせる（run#A.6）", () => {

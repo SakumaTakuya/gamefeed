@@ -314,6 +314,8 @@ export interface ChannelReportView {
   word: string | null;
   /** 記録に入らなかった手番の知らせ（run#A.7） */
   notice: string | null;
+  /** `/r/<run_id>` から来たランの、元のランの記録の 1 行（run#A.11）。無ければ null */
+  record: string | null;
   /** 偏差値の折れ線の点。偏差値の出た手番だけ */
   chart: ChartPoint[];
   rows: ChannelReportRow[];
@@ -325,7 +327,12 @@ export interface ChannelReportView {
  */
 export function channelReportView(
   report: RunReport,
-  opts: { unsettled: number; titles: Readonly<Record<string, { title: string }>> },
+  opts: {
+    unsettled: number;
+    titles: Readonly<Record<string, { title: string }>>;
+    /** 元のランの記録の 1 行（`recordLine`）。`/r/` から来たランだけ */
+    record?: string | null;
+  },
 ): ChannelReportView {
   const base = reportView(report, opts);
   return {
@@ -334,6 +341,7 @@ export function channelReportView(
     overall: base.overall,
     word: finaleWord(report.avg_deviation),
     notice: base.notice,
+    record: opts.record ?? null,
     chart: chartPoints(
       report.turns.map((t) => ({
         deviation: t.kind === "skip" ? null : t.deviation,

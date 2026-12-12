@@ -176,6 +176,40 @@ export async function createRun(device: string, fromRun: string | null): Promise
   return { ok: false, error: "failed", status: res.status };
 }
 
+/** `GET /runs/{id}` の結果（run#A.3） */
+export type RunLookup =
+  /** ランを作った主体: `finish` と同じ成績表 */
+  | { kind: "report"; report: RunReport }
+  /** ほかの主体: 本数と総合偏差値だけ */
+  | { kind: "brief"; reached: number; avg: number | null }
+  /** 開いているラン・通信エラーで終わったラン・無いラン・読めない応答 */
+  | { kind: "none" };
+
+/** `GET /runs/{id}` の応答を読む。形の違う応答は「読めない」 */
+export function readRunLookup(status: number, body: unknown): RunLookup {
+  if (status !== 200 || !isObject(body)) return { kind: "none" };
+  const report = readReport(body);
+  if (report) return { kind: "report", report };
+  const { reached, avg_deviation: avg } = body;
+  if (typeof reached !== "number" || !Number.isInteger(reached) || reached < 0) {
+    return { kind: "none" };
+  }
+  if (avg !== null && typeof avg !== "number") return { kind: "none" };
+  return { kind: "brief", reached, avg };
+}
+
+/** 閉じたランの成績表を読む（run#A.3）。通信の失敗も「読めない」として返す（例外にしない） */
+export async function fetchRun(device: string, runId: string): Promise<RunLookup> {
+  try {
+    const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`, {
+      headers: { [DEVICE_ID_HEADER]: device },
+    });
+    return readRunLookup(res.status, await res.json().catch(() => null));
+  } catch {
+    return { kind: "none" };
+  }
+}
+
 /** 手番 t の結果を送る。通信の失敗も `failed` として返す（例外にしない） */
 export async function putTurn(
   device: string,
