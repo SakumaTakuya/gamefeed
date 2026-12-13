@@ -45,7 +45,8 @@ export interface PublicPost {
 }
 
 /** `thumb_key` が本物のキーか。NULL と目印 `manual`（画像はまだ）は false */
-const hasThumb = (key: string | null): key is string => key !== null && key !== MANUAL_THUMB_KEY;
+export const hasThumb = (key: string | null): key is string =>
+  key !== null && key !== MANUAL_THUMB_KEY;
 
 /** 見える投稿（limited / public）の静止サムネのキー。無ければ null（存在しない ID・見えない投稿も同じ） */
 export async function readThumbKey(db: Db, postId: string): Promise<string | null> {

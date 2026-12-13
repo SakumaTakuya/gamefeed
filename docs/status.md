@@ -28,6 +28,9 @@
   - **仕様の訂正（#340、PR は `spec/340-peak-reason`。マージはオーナー）**: `host-design.md` B.8 の「本物の分布は新しいデータが要る」は誤り（点数の分布はすでにあり、ゲームページに出している）。ゲームページの結果は点数の分布の図のまま、と決めた（2026-12-12）
   - 決まっていないこと: 応答が遅いときの山の見え方、声の文言、幕間の下限、ゲームページの山に「つくった人」の印を並べるか
 - **「作る」ページ（`/me`）の構成を文書に入れる PR を出した（#300、`spec/300-make-page`。マージはオーナー、2026-12-09）**。ログインの前後で中身を替える 1 枚（mc#A.13）。前: 流れ、つなぎ方（コネクタの URL、AI ごとの手順、最初に頼む文）、ログイン。後: 自分のゲーム一覧（状態ごとの表示、共有、非公開・再公開・削除）。REST を 4 つ足す（`GET /api/me/games`、`unpublish`、`republish`、`DELETE`）。`product.md` 9 の 1 の「接続プロンプトを貼ると AI がコネクタを登録する」を、実際の手順（設定からカスタムコネクタを追加）に直した。マージ後の task: (1) REST 4 つ（R-mc.A13-1・2）(2) ページ（R-mc.A13-3）と、成績表・ゲームページの「ゲームをつくる」（#305 の残り）
+  - マージ済み（2026-12-13、オーナー）。実装は 3 本: #346（API）、#347（ページ）、#348（「ゲームをつくる」の導線）
+  - 1/3（#346）: `GET /api/me/games`（`listMyGames` に `{thumb: true}`）、`POST /api/posts/{id}/unpublish`、`POST /api/posts/{id}/republish`（`republishGame`）、`DELETE /api/posts/{id}`（`deleteDraft`）。どれも `apps/api/src/my-games.ts`。下書きの行を消す処理は日次ジョブと共有（`daily.ts` の `deleteDraftRow`・`stopServe`）。error は 401 `unauthorized` / 403 `banned` / 404 `not_found` / 409 `invalid_state` / 503 `storage_failed`
+    - 仕様に無い決め: 再公開で KV に書けなかったら `unpublished` に戻す（`unpublished` 以外は `invalid_state` なので、DB だけ進めると呼び直せない）。投稿制限中（`post_restricted`）の利用者も再公開できる（mo#A.5 は「新規の `publish_game` を拒否、既存の投稿はそのまま」）。`banned` は 403
 - **ゲームページが結果を送り、「つくった人は n 点」と共有のボタンを出すようにした（#311、R-run.A14-11、2026-12-09）**。これで「作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る」が通しでつながった（サーバ側は #310）
   - 遊んだ結果が出るたびに `POST /api/posts/{id}/plays` へ送る（`apps/web/src/game/single-play.ts`）。「もう一回」の結果も送る。満了と error は送らない。1 つの結果につき 1 回（再描画で送り直さない）。送れなくても結果の幕は出す。ページを離れても送り切る（`keepalive`）
   - 校正前の投稿の、点数のある結果に「つくった人は n 点」。校正済みになると今までどおり偏差値と分布

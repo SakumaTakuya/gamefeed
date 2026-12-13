@@ -81,23 +81,13 @@ export async function deleteStaleDrafts(deps: {
         `)) as unknown as { hash: string }[];
         const row = rows[0];
         if (!row) return null;
-        const logs = (await tx.execute(
-          sql`select log_key from sessions where post_id = ${id} and log_key is not null`,
-        )) as unknown as { log_key: string }[];
-        // 入力ログは、行を消す前に R2 から消す。行（`sessions.log_key`）が消えた後では、消し損ねたキーが分からなくなる。
-        // 1 つでも消せなければ、この下書きは残して次の回にやり直す（R2 の削除は、もう無いものにも成功する）
-        if (deps.replays) {
-          for (const { log_key } of logs) {
-            try {
-              await deps.replays.deleteReplay(log_key);
-              replays++;
-            } catch (e) {
-              result.replaysFailed++;
-              throw e;
-            }
-          }
+        // 1 つでも入力ログを消せなければ、この下書きは残して次の回にやり直す
+        try {
+          replays = await deleteDraftRow(tx, id, deps.replays);
+        } catch (e) {
+          if (e instanceof ReplayDeleteError) result.replaysFailed++;
+          throw e;
         }
-        await tx.execute(sql`delete from posts where id = ${id}`);
         return { hash: row.hash };
       });
     } catch (e) {
@@ -110,12 +100,49 @@ export async function deleteStaleDrafts(deps: {
     result.replaysDeleted += replays;
 
     // 確定した後に KV を `no` にする（se#A.5。キーは残す）。行はもう無いので `syncServe` は使えない
-    if (deps.kv && !(await putWithRetry(deps.kv, id, { hash: gone.hash, status: "no" }))) {
+    if (deps.kv && !(await stopServe(deps.kv, id, gone.hash))) {
       result.kvFailed.push(id);
     }
   }
   return result;
 }
+
+/** 入力ログを R2 から消せなかった */
+export class ReplayDeleteError extends Error {}
+
+/**
+ * 下書きの行を消す（mo#A.2 の「`draft` の削除」）。日次ジョブと、作者の削除（mc#A.13）が使う。
+ * 呼び出し側が、行ロックの中で「まだ下書き」を確かめてから呼ぶ。行を消すと試遊の記録はカスケードで消える（dm#A.3）。
+ * 入力ログは、行を消す前に R2 から消す。行（`sessions.log_key`）が消えた後では、消し損ねたキーが分からなくなる。
+ * 1 つでも消せなければ `ReplayDeleteError` を投げ、行は消さない（R2 の削除は、もう無いものにも成功する）。
+ * 消した入力ログの数を返す。`replays` が無い構成では入力ログを残す
+ */
+export async function deleteDraftRow(
+  tx: Db,
+  postId: string,
+  replays: ReplayCleaner | undefined,
+): Promise<number> {
+  let deleted = 0;
+  if (replays) {
+    const logs = (await tx.execute(
+      sql`select log_key from sessions where post_id = ${postId} and log_key is not null`,
+    )) as unknown as { log_key: string }[];
+    for (const { log_key } of logs) {
+      try {
+        await replays.deleteReplay(log_key);
+        deleted++;
+      } catch (e) {
+        throw new ReplayDeleteError(`入力ログ ${log_key} を消せなかった`, { cause: e });
+      }
+    }
+  }
+  await tx.execute(sql`delete from posts where id = ${postId}`);
+  return deleted;
+}
+
+/** 消えた下書きの KV を `no` にする（se#A.5。キーは残す）。書けなければ false */
+export const stopServe = (kv: ServeKv, postId: string, hash: string): Promise<boolean> =>
+  putWithRetry(kv, postId, { hash, status: "no" });
 
 async function putWithRetry(kv: ServeKv, postId: string, value: ServeValue): Promise<boolean> {
   for (let i = 0; i < KV_ATTEMPTS; i++) {

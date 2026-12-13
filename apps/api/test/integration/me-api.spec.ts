@@ -267,7 +267,7 @@ dbSuite("「作る」ページの操作（mc#A.13）", () => {
       await db.insert(s.actors).values({ id: "A9", deviceId: "d9" });
       await db
         .insert(s.reports)
-        .values({ postId: id, actorId: "A9", category: "broken", resolution: "upheld" });
+        .values({ postId: id, actorId: "A9", category: "broken", weight: 0, resolution: "upheld" });
       await setTrust(10);
       const res = await call("POST", `/api/posts/${id}/republish`, me.cookie);
       expect(await res.json()).toEqual({ post_id: id, status: "limited" });
