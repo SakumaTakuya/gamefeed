@@ -116,6 +116,23 @@ describe("R-mc.A13-3 ログイン後", () => {
     expect(t.indexOf("自分のゲーム")).toBeLessThan(t.indexOf(`${ORIGIN}/api/mcp`));
   });
 
+  it("R-mc.A13-4 行の左にサムネ。絵が無い行は「？」の枠", () => {
+    const games = [
+      game(1),
+      game(2, { thumb: false }),
+      game(3, { status: "unpublished", trial_url: null }),
+    ];
+    const html = draw({ kind: "games", games });
+    // 絵は飾り（題は隣に書いてある）。画面の外の行は、近づいてから読む
+    expect(html).toContain(
+      `<img src="/api/posts/${games[0]?.post_id}/thumb" alt="" loading="lazy"`,
+    );
+    expect((html.match(/<img /g) ?? []).length).toBe(1);
+    expect((html.match(/aria-hidden="true"[^>]*>？</g) ?? []).length).toBe(2);
+    // 行の先頭（題より前）に置く
+    expect(html.indexOf("<img ")).toBeLessThan(html.indexOf("ゲーム1"));
+  });
+
   it("押せない状態（非公開・制限中・削除済み）の行は、リンクにしない", () => {
     const games = [
       game(1, { status: "unpublished", trial_url: null }),
