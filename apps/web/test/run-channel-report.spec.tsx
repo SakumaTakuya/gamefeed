@@ -94,7 +94,7 @@ describe("R-hd.A8-1 成績表の部品（hd#A.8）", () => {
     expect(text(html)).toBe(
       "エンドレス・終了 5 本 総合偏差値 52.1（参考） 大好評 " +
         "CH 01 もぐらたたき 58.2 › CH 02 — — › CH 03 スパッと 35.5 › CH 04 — — › CH 05 ハードル ×1.125 62.6 › " +
-        "もう一回",
+        "もう一回 ゲームをつくる",
     );
     expect(html).toContain('class="ch-chart"');
     expect(html).toContain('aria-label="偏差値の移り変わり"');
