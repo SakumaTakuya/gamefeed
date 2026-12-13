@@ -161,6 +161,16 @@ describe("R-mc.A13-3 そのほかの状態", () => {
     expect(failed).toContain(`${ORIGIN}/api/mcp`);
   });
 
+  it("結果の文は、一覧が無い画面でも出す（ログインを始められなかった、ログアウトできなかった）", () => {
+    const failed = "ログインを始められませんでした（500）";
+    for (const state of [{ kind: "guest" }, { kind: "games", games: [] }] as MeState[]) {
+      expect(text(draw(state, { message: failed }))).toContain(failed);
+    }
+    // 1 回だけ出す
+    const html = draw({ kind: "games", games: [game(1)] }, { message: failed });
+    expect(html.split(failed).length - 1).toBe(1);
+  });
+
   it("どの状態でも、遊ぶ側（`/`）へ戻るリンクがある", () => {
     for (const state of [{ kind: "guest" }, { kind: "games", games: [] }] as MeState[]) {
       expect(draw(state)).toContain('href="/"');
