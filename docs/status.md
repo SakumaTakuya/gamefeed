@@ -31,6 +31,10 @@
   - マージ済み（2026-12-13、オーナー）。実装は 3 本: #346（API）、#347（ページ）、#348（「ゲームをつくる」の導線）
   - 1/3（#346）: `GET /api/me/games`（`listMyGames` に `{thumb: true}`）、`POST /api/posts/{id}/unpublish`、`POST /api/posts/{id}/republish`（`republishGame`）、`DELETE /api/posts/{id}`（`deleteDraft`）。どれも `apps/api/src/my-games.ts`。下書きの行を消す処理は日次ジョブと共有（`daily.ts` の `deleteDraftRow`・`stopServe`）。error は 401 `unauthorized` / 403 `banned` / 404 `not_found` / 409 `invalid_state` / 503 `storage_failed`
     - 仕様に無い決め: 再公開で KV に書けなかったら `unpublished` に戻す（`unpublished` 以外は `invalid_state` なので、DB だけ進めると呼び直せない）。投稿制限中（`post_restricted`）の利用者も再公開できる（mo#A.5 は「新規の `publish_game` を拒否、既存の投稿はそのまま」）。`banned` は 403
+  - 2/3（#347）: `/me` のページ。`apps/web/src/me/`（`me.ts`: 行に出すもの `rowView`・応答の読み方・つなぎ方の文面、`api.ts`: 通信、`MeScreen.tsx`: 絵、`MePage.tsx`: 配線）。**見本は `/dev/me?state=guest|games|empty|failed`**（開発サーバだけ）。見た目はチャンネル（`channel-look.ts`）
+    - 状態の言葉（公開している行の「放送中」以外は暫定）: 下書き / 放送中 / 非公開 / 制限中 / 削除済み。校正までの残りは「ランに入るまで あと n 回」。制限の理由は、通報のカテゴリを遊ぶ人と同じ言葉（`game/report.ts`）で「通報: 動作しない 2 件」
+    - 削除の確かめは `window.confirm`、コピーできない端末は `window.prompt`（どちらも `MePage.tsx`。テストなし）。操作のあとは、成否によらず一覧を読み直す
+    - **実機で未確認**: ログイン（Google から `/me` に戻る）、一覧、操作、ログアウト。手元には API が無い
 - **ゲームページが結果を送り、「つくった人は n 点」と共有のボタンを出すようにした（#311、R-run.A14-11、2026-12-09）**。これで「作った人が配ったリンクで遊ばれた分が、プレイ数と校正に入る」が通しでつながった（サーバ側は #310）
   - 遊んだ結果が出るたびに `POST /api/posts/{id}/plays` へ送る（`apps/web/src/game/single-play.ts`）。「もう一回」の結果も送る。満了と error は送らない。1 つの結果につき 1 回（再描画で送り直さない）。送れなくても結果の幕は出す。ページを離れても送り切る（`keepalive`）
   - 校正前の投稿の、点数のある結果に「つくった人は n 点」。校正済みになると今までどおり偏差値と分布

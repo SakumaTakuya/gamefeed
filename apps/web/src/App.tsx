@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { DraftPage } from "./draft/DraftPage.tsx";
 import { GamePage } from "./game/GamePage.tsx";
 import { HarnessPage } from "./harness/HarnessPage.tsx";
+import { MePage } from "./me/MePage.tsx";
 import { RestorePage } from "./mod/RestorePage.tsx";
 import { routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
@@ -11,6 +12,11 @@ import { RunPage } from "./run/RunPage.tsx";
 // チャンネルの絵の見本（#321。開発サーバだけ）
 const ChannelSamples = import.meta.env.DEV
   ? lazy(() => import("./dev/ChannelSamples.tsx").then((m) => ({ default: m.ChannelSamples })))
+  : null;
+
+// 「作る」ページの見本（#347。開発サーバだけ）
+const MeSamples = import.meta.env.DEV
+  ? lazy(() => import("./dev/MeSamples.tsx").then((m) => ({ default: m.MeSamples })))
   : null;
 
 export function App() {
@@ -21,11 +27,19 @@ export function App() {
       </Suspense>
     );
   }
+  if (MeSamples && location.pathname === "/dev/me") {
+    return (
+      <Suspense fallback={null}>
+        <MeSamples />
+      </Suspense>
+    );
+  }
   const route = routeOf(location.pathname);
   if (route.page === "draft") return <DraftPage postId={route.postId} />;
   if (route.page === "game") return <GamePage postId={route.postId} />;
   if (route.page === "restore") return <RestorePage postId={route.postId} />;
   if (route.page === "harness") return <HarnessPage postId={route.postId} />;
+  if (route.page === "me") return <MePage />;
   if (route.page === "run") return <RunPage fromRun={route.fromRun} />;
   return <main>GameFeed</main>;
 }
