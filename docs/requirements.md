@@ -73,7 +73,7 @@ ID は `R-<章>.<節>-<連番>`。章・節は旧 `spec.md` に合わせて振�
 | R-mc.A13-1 | `GET /api/me/games` は Cookie のセッションで、`list_my_games` と同じ項目に `thumb` を足した `{games}` を返す。未ログインは 401。`no-store`（#300） | integration | ログイン済み / 未ログイン / 他人の投稿が混ざらない / `thumb` の有無 | `apps/api/test/integration/me-api.spec.ts` | done（#346。banned は 403 `banned`） |
 | R-mc.A13-2 | `POST /api/posts/{id}/unpublish` は `unpublish_game` と同じ処理。`POST /api/posts/{id}/republish` は `unpublished` を mo#A.2 のとおり `limited` / `public` に戻す。`DELETE /api/posts/{id}` は `draft` を消し、配信と試遊の入力ログも消す。状態が違えば `invalid_state`、他人は `not_found`、未ログインは 401（#300） | integration | 操作ごとに、正しい状態 / 違う状態 / 他人 / 未ログイン。再公開の行き先（校正済み、`trust_score`、制限中）。KV に書けないとき | `apps/api/test/integration/me-api.spec.ts` | done（#346。再公開で KV に書けなければ `unpublished` に戻す。下書きの削除は、入力ログを消せない・KV に書けないときは `storage_failed` で下書きを残す） |
 | R-mc.A13-3 | 「作る」ページ（`/me`）は、ログイン前は流れ・つなぎ方（URL、AI ごとの手順、最初に頼む文、同意の説明）・「ログイン」。ログイン後は自分のゲーム一覧（状態ごとの表示、行の行き先、行ごとの操作）とつなぎ方。投稿が無ければ一覧の代わりに流れとつなぎ方（mc#A.13） | component + manual | 状態 6 値の行、`thumb` の有無、校正済みの印、0 件、未ログイン。実機で、コピー → AI の設定に貼る → ログイン → 一覧 | `apps/web/test/me.spec.ts`、`apps/web/test/me-screen.spec.tsx` | partial（#347: 行の表示・応答の読み方・ログイン前後の画面は green。実機の コピー → AI の設定に貼る → ログイン → 一覧、非公開・再公開・削除、ログアウトは manual で未確認） |
-| R-mc.A13-4 | 「作る」ページの一覧の行は、公開している行で `thumb` が true なら静止サムネ（`/api/posts/{id}/thumb`）、それ以外は「？」の枠を左に出す（mc#A.13、#352） | unit + component | `limited` / `public` × `thumb` の有無、下書き、非公開、制限中、削除済み | 未定 | todo |
+| R-mc.A13-4 | 「作る」ページの一覧の行は、公開している行で `thumb` が true なら静止サムネ（`/api/posts/{id}/thumb`）、それ以外は「？」の枠を左に出す（mc#A.13、#352） | unit + component | `limited` / `public` × `thumb` の有無（`invalid` でも `thumb` が true なら絵）、下書き、非公開、制限中、削除済み | 未定 | todo |
 
 ## security A.5 / A.6 / A.8 / A.9 配信可否・試遊トークン・アプリのヘッダ・ライブラリ（新規）
 
