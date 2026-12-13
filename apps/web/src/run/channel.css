@@ -792,6 +792,19 @@
   min-width: 14cqw;
   box-sizing: border-box;
 }
+/* ボタンの下の小さいリンク（「ゲームをつくる」。run#A.11）。ボタンより弱く */
+.ch-links {
+  display: flex;
+  justify-content: center;
+  gap: 5cqw;
+  margin-top: 1cqw;
+}
+.ch-links a {
+  font-family: var(--osd-font);
+  font-size: 3.6cqw;
+  color: var(--osd);
+  padding: 1.5cqw 2cqw;
+}
 .ch-button:disabled {
   opacity: 0.6;
   cursor: default;

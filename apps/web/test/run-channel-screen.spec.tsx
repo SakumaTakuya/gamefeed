@@ -356,7 +356,7 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
     );
     const html = draw(view(r, ready));
     expect(text(html)).toBe(
-      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 もう一回 X 共有する",
+      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 もう一回 X 共有する ゲームをつくる",
     );
     expect(text(draw(view(r, ready), { busy: true }))).toContain("読み込んでいます…");
     // `/r/` から来たランは、見出しの下に元のランの記録を 1 行
@@ -374,7 +374,7 @@ describe("R-hd.A3-1 RunScreen（帯と舞台を、進行から描く）", () => 
       />,
     );
     expect(text(withRecord)).toBe(
-      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 この山札の記録 23 本（総合 偏差値 52.0） もう一回 X 共有する",
+      "GameFeed 結果 エンドレス・終了 3 本 総合偏差値 52.1（参考） 大好評 この山札の記録 23 本（総合 偏差値 52.0） もう一回 X 共有する ゲームをつくる",
     );
     const cover = renderToStaticMarkup(
       <RunScreen

@@ -167,7 +167,13 @@ export function ChannelReportPage(props: { report: ChannelReportView; children?:
           </li>
         ))}
       </ol>
-      <div className="ch-actions">{props.children}</div>
+      <div className="ch-actions">
+        {props.children}
+        {/* 小さいリンク（run#A.11）。全員に出す。「今日のお題」はデイリーができてから足す */}
+        <nav className="ch-links">
+          <a href="/me">ゲームをつくる</a>
+        </nav>
+      </div>
     </div>
   );
 }
