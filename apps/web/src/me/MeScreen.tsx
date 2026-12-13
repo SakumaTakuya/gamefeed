@@ -128,14 +128,23 @@ function Row({ game, ...props }: { game: MyGameRow } & MeScreenProps) {
   const row = rowView(game);
   const busy = props.busy === game.post_id;
   const head: ReactNode = (
-    <span style={styles.headMain}>
-      <span style={styles.title}>{row.title}</span>
-      <span style={row.on ? styles.onAir : styles.state}>{row.label}</span>
-      {row.inRun && <span style={styles.inRun}>ランに入りました</span>}
-      <span style={styles.counts}>
-        プレイ {row.plays}　いいね {row.likes}
+    <>
+      {row.thumb ? (
+        <img src={row.thumb} alt="" loading="lazy" style={styles.thumb} />
+      ) : (
+        <span aria-hidden="true" style={styles.noThumb}>
+          ？
+        </span>
+      )}
+      <span style={styles.headMain}>
+        <span style={styles.title}>{row.title}</span>
+        <span style={row.on ? styles.onAir : styles.state}>{row.label}</span>
+        {row.inRun && <span style={styles.inRun}>ランに入りました</span>}
+        <span style={styles.counts}>
+          プレイ {row.plays}　いいね {row.likes}
+        </span>
       </span>
-    </span>
+    </>
   );
   return (
     <li style={styles.row}>
@@ -347,6 +356,28 @@ const styles = {
     flexWrap: "wrap",
     alignItems: "center",
     gap: "0.3rem 0.6rem",
+  },
+  // ゲームは縦長 9:16（gc#A.2）。行の左に小さく
+  thumb: {
+    flex: "none",
+    width: "2.7rem",
+    aspectRatio: "9 / 16",
+    objectFit: "cover",
+    borderRadius: "0.3rem",
+    background: "#1a1a33",
+  },
+  noThumb: {
+    flex: "none",
+    width: "2.7rem",
+    aspectRatio: "9 / 16",
+    display: "grid",
+    placeItems: "center",
+    borderRadius: "0.3rem",
+    border: "1px dashed #ffffff66",
+    color: "#ffffff99",
+    fontFamily: LOOK.osdFont,
+    fontWeight: 400,
+    boxSizing: "border-box",
   },
   title: { fontSize: "1.05rem", fontWeight: 900 },
   onAir: {

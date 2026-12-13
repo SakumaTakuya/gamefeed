@@ -83,6 +83,11 @@ export interface RowView {
   on: boolean;
   /** 「ランに入りました」の印 */
   inRun: boolean;
+  /**
+   * 静止サムネの URL。公開している行で `thumb` が true のときだけ（mc#A.13、#352）。ほかは null で、「？」の枠を出す。
+   * 校正状態は見ない（絵ができた後で `invalid` になった行は、絵を出す）
+   */
+  thumb: string | null;
   plays: number;
   likes: number;
   /** 状態ごとに足す文 */
@@ -138,6 +143,7 @@ export function rowView(g: MyGameRow): RowView {
     label: LABEL[g.status],
     on: published,
     inRun: published && g.calibration === "calibrated",
+    thumb: published && g.thumb ? `/api/posts/${id}/thumb` : null,
     plays: g.plays,
     likes: g.likes,
     notes,

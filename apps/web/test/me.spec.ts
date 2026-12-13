@@ -137,6 +137,21 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
     });
   });
 
+  it("R-mc.A13-4 サムネ: 公開している行で thumb が true のときだけ絵。ほかは「？」（null）", () => {
+    const src = `/api/posts/${ID}/thumb`;
+    expect(rowView(game({ status: "public", thumb: true })).thumb).toBe(src);
+    expect(rowView(game({ status: "limited", thumb: true })).thumb).toBe(src);
+    // 公開の直後（絵がまだ無い）
+    expect(rowView(game({ status: "public", thumb: false })).thumb).toBeNull();
+    // 校正状態は見ない: 絵ができた後で invalid になった行は、絵を出す
+    expect(rowView(game({ calibration: "invalid", thumb: true })).thumb).toBe(src);
+    expect(rowView(game({ calibration: "invalid", thumb: false })).thumb).toBeNull();
+    // 見えない投稿には、絵があっても出さない（配る側が返さない）
+    for (const status of ["draft", "unpublished", "restricted", "removed"] as const) {
+      expect(rowView(game({ status, thumb: true })).thumb).toBeNull();
+    }
+  });
+
   it("共有の文面とリンク: 「<題> をつくりました。→」と `/g/<post_id>`", () => {
     expect(shareTargetOf(game(), ORIGIN)).toEqual({
       text: "ほしキャッチ をつくりました。→",
