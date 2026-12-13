@@ -97,8 +97,9 @@ describe("R-mc.A13-3 ログイン後", () => {
     const html = draw({ kind: "games", games });
     const t = text(html);
     expect(t).toContain("自分のゲーム");
-    expect(t).toContain("ゲーム1 放送中 ランに入りました プレイ 11 いいね 1");
-    expect(t).toContain("ゲーム2 下書き プレイ 12 いいね 2 遊んで確かめると公開できます");
+    // 押せる行は、右端に「›」
+    expect(t).toContain("ゲーム1 放送中 ランに入りました プレイ 11 いいね 1 ›");
+    expect(t).toContain("ゲーム2 下書き プレイ 12 いいね 2 › 遊んで確かめると公開できます");
     // 行の行き先
     expect(html).toContain(`href="/g/${games[0]?.post_id}"`);
     expect(html).toContain(`href="/draft/${games[1]?.post_id}"`);
