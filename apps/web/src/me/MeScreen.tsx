@@ -63,11 +63,17 @@ export function MeScreen(props: MeScreenProps) {
           <p style={styles.warn}>読み込めませんでした（{state.detail}）。</p>
         )}
 
+        {/* 操作・ログイン・ログアウトの結果の文。一覧が無い画面でも出す */}
+        {props.message && (
+          <p role="alert" style={styles.warn}>
+            {props.message}
+          </p>
+        )}
+
         {/* 一覧（ログイン後）。投稿が無ければ、代わりに流れとつなぎ方 */}
         {state.kind === "games" && !empty && (
           <section>
             <h1 style={telop("1.5rem")}>自分のゲーム</h1>
-            {props.message && <p style={styles.warn}>{props.message}</p>}
             <ul style={styles.list}>
               {state.games.map((g) => (
                 <Row key={g.post_id} game={g} {...props} />
