@@ -259,10 +259,17 @@ export async function republishGame(
   return { ok: true, value: { post_id: done.postId, status: done.status } };
 }
 
+/** 下書きの配信（KV）を止められなかった */
+class ServeStopError extends Error {}
+
 /**
  * 下書きの削除（mo#A.2 の「`draft` の削除」。mc#A.13）。行を消し、配信（KV）を止め、試遊の入力ログも消す
  * （日次ジョブの下書きの自動削除と同じ後始末）。入力ログを消せなければ `storage_failed` で、下書きは残る。
- * KV に書けなくても成功にする: 行はもう無く、試遊トークンが出ないので配信されない（日次ジョブと同じ）
+ *
+ * KV は、行を消すトランザクションの中で先に `no` にする。書けなければ `storage_failed` で、下書きは残る。
+ * 日次ジョブ（30 日触られていない下書き）と違い、作者は直前に試遊トークン（10 分有効）を受け取っていることがある。
+ * KV が `draft` のまま行だけ消えると、その間は配信が続く。
+ * KV を書いた後で確定に失敗したら、KV を今の DB の状態に書き戻す（下書きが試遊できなくならないように）
  */
 export async function deleteDraft(
   deps: PublishDeps & { replays?: ReplayCleaner },
@@ -270,6 +277,7 @@ export async function deleteDraft(
   input: { post_id: string },
 ): Promise<ToolOutcome<{ post_id: string }>> {
   let done: { hash: string } | ToolOutcome<never>;
+  let stopped = false;
   try {
     done = await deps.db.transaction(async (txn) => {
       const tx = txn as unknown as Db;
@@ -286,17 +294,19 @@ export async function deleteDraft(
         return fail("invalid_state", "削除できるのは下書きだけです。");
       }
       await deleteDraftRow(tx, p.id, deps.replays);
+      if (deps.kv) {
+        if (!(await stopServe(deps.kv, p.id, p.hash))) throw new ServeStopError();
+        stopped = true;
+      }
       return { hash: p.hash };
     });
   } catch (e) {
-    if (!(e instanceof ReplayDeleteError)) throw e;
+    // 配信を止めた後で確定できなかった。行は残っているので、KV を DB の状態（draft）に書き戻す
+    if (stopped && deps.kv) await syncServe(deps.db, deps.kv, input.post_id).catch(() => false);
+    if (!(e instanceof ReplayDeleteError || e instanceof ServeStopError)) throw e;
     console.error(`下書き ${input.post_id} を消せなかった`, e);
     return fail("storage_failed", "下書きを削除できませんでした。もう一度試してください。");
   }
   if ("ok" in done) return done;
-
-  if (deps.kv && !(await stopServe(deps.kv, input.post_id, done.hash))) {
-    console.error(`下書き ${input.post_id} は消したが、KV を no に書けなかった`);
-  }
   return { ok: true, value: { post_id: input.post_id } };
 }
