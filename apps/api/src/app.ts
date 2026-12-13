@@ -12,6 +12,7 @@ import {
 } from "./auth.ts";
 import { recordAuthorPlay } from "./author-play.ts";
 import { type ApiConfig, configFromEnv, KV_VARS } from "./config.ts";
+import type { ReplayCleaner } from "./daily.ts";
 import { createDb } from "./db/client.ts";
 import { finishRun, readRun } from "./finish.ts";
 import { createServeKv } from "./kv.ts";
@@ -26,11 +27,12 @@ import {
 } from "./link-preview.ts";
 import { createMcpFetchHandler } from "./mcp.ts";
 import { parseModerationReason, restorePost } from "./moderation.ts";
+import { deleteDraft, listMyGames, republishGame, unpublishGame } from "./my-games.ts";
 import { consentPage, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
 import type { ThumbStorage } from "./post-publish.ts";
 import { parseScoreQuery, readDeviation, readPublicPost, readThumbKey } from "./post-read.ts";
-import type { PublishDeps } from "./publish.ts";
+import type { PublishDeps, ToolError, ToolErrorCode } from "./publish.ts";
 import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
 import { createRun, parseCreateRunInput, type RunError } from "./runs.ts";
@@ -49,6 +51,9 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/posts/:id/deviation   今の偏差値（GET ?score=N。匿名可。校正済みでなければ null。product#5.3）
 //   /api/posts/:id/like        いいね（PUT。匿名可、X-Device-Id。冪等）
 //   /api/posts/:id/reports     通報の受付（POST。匿名可、X-Device-Id。mo#A.4）
+//   /api/me/games              自分のゲーム一覧（GET。ログイン済みだけ。mc#A.13）
+//   /api/posts/:id/unpublish   非公開にする / /republish 再公開（POST。作者だけ。mc#A.13）
+//   /api/posts/:id             下書きの削除（DELETE。作者だけ。mc#A.13）
 //   /api/posts/:id/play-token  下書きの試遊トークン（ログイン済みの作者だけ。se#A.5）
 //   /api/moderation/posts/:id/restore  運営の復帰（POST。MODERATOR_IDS のユーザーだけ。mo#A.7、se#A.8）
 //   /api/runs              ランの作成（匿名可。主体は X-Device-Id。run#A.3）
@@ -69,6 +74,8 @@ export interface AppDeps {
   gamesSigningSecret?: string;
   /** 入力ログの置き場（R2）。無ければ結果は受理するが入力ログは保存しない（dm#A.6） */
   replays?: ReplayStorage;
+  /** 消した下書きの入力ログを R2 から消す側（mc#A.13）。無ければ入力ログは残す（日次ジョブは `replays/` の孤児を見ない） */
+  replayCleaner?: ReplayCleaner;
   /** 静止サムネの置き場（R2）。無ければ `GET /api/posts/:id/thumb` は `not_found`（mc#A.9） */
   thumbs?: Pick<ThumbStorage, "getThumb">;
   /** 運営の `users.id`（se#A.8 の `MODERATOR_IDS`）。無い・空なら運営の操作は誰も呼べない */
@@ -158,6 +165,14 @@ const TURN_ERROR_STATUS = {
   run_closed: 409,
   invalid_result: 422,
 } as const;
+
+/** 「作る」ページの操作（mc#A.13）。ツールの error code を HTTP の状態にする */
+const ME_ERROR_STATUS: Partial<Record<ToolErrorCode, 403 | 404 | 409 | 503>> = {
+  banned: 403,
+  not_found: 404,
+  invalid_state: 409,
+  storage_failed: 503,
+};
 
 const AUTHOR_PLAY_ERROR_STATUS = {
   not_found: 404,
@@ -366,6 +381,53 @@ export function createApp(input: AppInput): Hono {
     return token ? c.json(token) : c.json({ error: "not_found" }, 404);
   });
 
+  // ---- 「作る」ページの操作（mc#A.13）。Cookie のセッション。状態を変えるのは POST と DELETE だけ（se#A.8） ----
+  const meFailure = (c: Context, error: ToolError) => {
+    const status = ME_ERROR_STATUS[error.code];
+    if (!status) throw new Error(`「作る」ページの操作が想定外の error を返した: ${error.code}`);
+    return c.json({ error: error.code }, status);
+  };
+
+  // 自分のゲーム一覧。`list_my_games` と同じ項目に `thumb` を足す
+  app.get("/api/me/games", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const result = await listMyGames(publish, session.user.id, { thumb: true });
+    return result.ok ? c.json(result.value) : meFailure(c, result.error);
+  });
+
+  // 非公開にする（`unpublish_game` と同じ処理・同じ応答）
+  app.post("/api/posts/:id/unpublish", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const result = await unpublishGame(publish, session.user.id, { post_id: c.req.param("id") });
+    return result.ok ? c.json(result.value) : meFailure(c, result.error);
+  });
+
+  // 再公開（mo#A.2）
+  app.post("/api/posts/:id/republish", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const result = await republishGame(publish, session.user.id, { post_id: c.req.param("id") });
+    return result.ok ? c.json(result.value) : meFailure(c, result.error);
+  });
+
+  // 下書きの削除（mo#A.2）
+  app.delete("/api/posts/:id", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+    const result = await deleteDraft(
+      { ...publish, ...(input.replayCleaner ? { replays: input.replayCleaner } : {}) },
+      session.user.id,
+      { post_id: c.req.param("id") },
+    );
+    return result.ok ? c.body(null, 204) : meFailure(c, result.error);
+  });
+
   // 運営の復帰（mo#A.7 の restore）。se#A.8: MODERATOR_IDS に含まれるユーザーだけが呼べる。
   // 権限の無い人には、投稿があるかどうかも本文の形も答えない（先に forbidden）
   app.post("/api/moderation/posts/:id/restore", async (c) => {
@@ -520,7 +582,7 @@ export function depsFromConfig(config: ApiConfig): AppDeps {
     auth,
     baseURL: config.baseURL,
     publish,
-    ...(storage ? { replays: storage, thumbs: storage } : {}),
+    ...(storage ? { replays: storage, replayCleaner: storage, thumbs: storage } : {}),
     ...(config.gamesSigningSecret ? { gamesSigningSecret: config.gamesSigningSecret } : {}),
     moderatorIds: config.moderatorIds,
   };

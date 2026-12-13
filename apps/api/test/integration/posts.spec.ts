@@ -213,12 +213,13 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
     expect((await get(id, "better-auth.session_token=garbage")).status).toBe(200);
   });
 
-  it("GET 以外は受けない。試遊トークンの経路は別のまま", async () => {
+  it("POST・PUT は受けない。DELETE は作者の下書きの削除（mc#A.13）で、匿名は 401。試遊トークンの経路は別のまま", async () => {
     const id = await post(true);
-    for (const method of ["POST", "PUT", "DELETE"]) {
+    for (const method of ["POST", "PUT"]) {
       const res = await app.request(`/api/posts/${id}`, { method });
       expect([404, 405]).toContain(res.status);
     }
+    expect((await app.request(`/api/posts/${id}`, { method: "DELETE" })).status).toBe(401);
     expect((await app.request(`/api/posts/${id}/play-token`)).status).toBe(401);
   });
 
