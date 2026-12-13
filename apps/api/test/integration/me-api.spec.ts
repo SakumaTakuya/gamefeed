@@ -383,11 +383,16 @@ dbSuite("「作る」ページの操作（mc#A.13）", () => {
       expect(await row(id)).toBeDefined();
     });
 
-    it("KV に書けなくても 204（行はもう無く、試遊トークンが出ないので配信されない）", async () => {
+    it("KV に書けなければ 503 storage_failed で、下書きは残る（配信を止めてから消す）。呼び直すと通る", async () => {
+      // 先に出ていた試遊トークンは 10 分使える。KV が draft のまま行だけ消すと、その間は配信が続く
       const id = await post(false);
       kvFails = true;
+      await expectError(await call("DELETE", `/api/posts/${id}`, me.cookie), 503, "storage_failed");
+      expect(await row(id)).toBeDefined();
+      kvFails = false;
       expect((await call("DELETE", `/api/posts/${id}`, me.cookie)).status).toBe(204);
       expect(await row(id)).toBeUndefined();
+      expect(kv.get(id)?.status).toBe("no");
     });
 
     it("draft 以外（public、unpublished）は 409 invalid_state。消さない", async () => {
