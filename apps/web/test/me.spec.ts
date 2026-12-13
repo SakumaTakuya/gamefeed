@@ -1,0 +1,187 @@
+// 「作る」ページ（mcp.md A.13、#300）。一覧の行に何を出すか、応答の読み方。
+import { describe, expect, it } from "vitest";
+import {
+  actionText,
+  type MyGameRow,
+  readActionReply,
+  readGames,
+  rowView,
+  shareTargetOf,
+} from "../src/me/me.ts";
+import { routeOf } from "../src/route.ts";
+
+const ID = "01M782MV00TMYMTHTGG5C6KS3T";
+const ORIGIN = "https://gamefeed.example";
+
+function game(over: Partial<MyGameRow> = {}): MyGameRow {
+  return {
+    post_id: ID,
+    title: "ほしキャッチ",
+    status: "public",
+    url: `${ORIGIN}/g/${ID}`,
+    trial_url: `${ORIGIN}/draft/${ID}`,
+    calibration: "uncalibrated",
+    plays: 12,
+    likes: 3,
+    calibration_remaining: 2,
+    author_score: 12,
+    published_at: "2026-12-13T03:00:00.000Z",
+    updated_at: "2026-12-13T03:00:00.000Z",
+    thumb: true,
+    ...over,
+  };
+}
+
+describe("R-mc.A13-3 ルート", () => {
+  it("`/me` は「作る」ページ", () => {
+    expect(routeOf("/me")).toEqual({ page: "me" });
+    expect(routeOf("/me/")).toEqual({ page: "me" });
+    expect(routeOf("/me/x")).toEqual({ page: "home" });
+  });
+});
+
+describe("R-mc.A13-3 一覧の行（rowView）", () => {
+  it("公開している行（limited / public）の状態の言葉は「放送中」。押すとゲームページ。共有・遊び直す・非公開", () => {
+    for (const status of ["limited", "public"] as const) {
+      expect(rowView(game({ status }))).toMatchObject({
+        title: "ほしキャッチ",
+        label: "放送中",
+        on: true,
+        plays: 12,
+        likes: 3,
+        href: `/g/${ID}`,
+        actions: ["share", "replay", "unpublish"],
+      });
+    }
+  });
+
+  it("公開の直後（サムネがまだ無く、未校正）は「準備中（数分）」。できたら「共有できます」。校正までの残りも出す", () => {
+    expect(rowView(game({ thumb: false })).notes).toEqual([
+      "準備中（数分）",
+      "ランに入るまで あと 2 回",
+    ]);
+    expect(rowView(game({ thumb: true })).notes).toEqual([
+      "共有できます",
+      "ランに入るまで あと 2 回",
+    ]);
+  });
+
+  it("invalid は、サムネが無くても「準備中」を出し続けない。ランに出ないことを言う", () => {
+    const v = rowView(
+      game({ calibration: "invalid", thumb: false, calibration_remaining: undefined }),
+    );
+    expect(v.notes).toEqual([
+      "ランには出ません（ゲームページでは遊べます）。直すなら新しい下書きで",
+    ]);
+    expect(v.inRun).toBe(false);
+  });
+
+  it("review は「運営が確認しています」", () => {
+    const v = rowView(
+      game({ calibration: "review", thumb: false, calibration_remaining: undefined }),
+    );
+    expect(v.notes).toEqual(["運営が確認しています"]);
+  });
+
+  it("calibrated は「ランに入りました」の印だけ", () => {
+    const v = rowView(game({ calibration: "calibrated", calibration_remaining: undefined }));
+    expect(v.inRun).toBe(true);
+    expect(v.notes).toEqual([]);
+  });
+
+  it("draft: 押すと試遊ページ。作者の点が無ければ「遊んで確かめると公開できます」。操作は削除だけ", () => {
+    const base = { status: "draft", published_at: null, thumb: false } as const;
+    const fresh = rowView(game({ ...base, author_score: null }));
+    expect(fresh).toMatchObject({
+      label: "下書き",
+      on: false,
+      href: `/draft/${ID}`,
+      notes: ["遊んで確かめると公開できます"],
+      actions: ["delete"],
+      inRun: false,
+    });
+    expect(rowView(game({ ...base, author_score: 12 })).notes).toEqual([]);
+  });
+
+  it("unpublished: 押せない。操作は再公開だけ。校正の表示は出さない", () => {
+    expect(
+      rowView(game({ status: "unpublished", trial_url: null, calibration: "calibrated" })),
+    ).toMatchObject({
+      label: "非公開",
+      on: false,
+      href: null,
+      notes: [],
+      actions: ["republish"],
+      inRun: false,
+    });
+  });
+
+  it("restricted: 押せない。理由（通報カテゴリの集計）を、遊ぶ人と同じ言葉で出す。操作なし", () => {
+    const v = rowView(
+      game({ status: "restricted", trial_url: null, restricted_reason: { broken: 2, other: 1 } }),
+    );
+    expect(v).toMatchObject({ label: "制限中", href: null, actions: [] });
+    expect(v.notes).toEqual(["通報: 動作しない 2 件、その他 1 件"]);
+    // 理由が空（ツリーの制限など）なら、通報の行は出さない
+    expect(rowView(game({ status: "restricted", restricted_reason: {} })).notes).toEqual([
+      "運営が制限しています",
+    ]);
+  });
+
+  it("removed: 押せない。操作なし", () => {
+    expect(rowView(game({ status: "removed", trial_url: null }))).toMatchObject({
+      label: "削除済み",
+      href: null,
+      notes: ["運営が削除しました"],
+      actions: [],
+    });
+  });
+
+  it("共有の文面とリンク: 「<題> をつくりました。→」と `/g/<post_id>`", () => {
+    expect(shareTargetOf(game(), ORIGIN)).toEqual({
+      text: "ほしキャッチ をつくりました。→",
+      url: `${ORIGIN}/g/${ID}`,
+    });
+  });
+});
+
+describe("R-mc.A13-3 応答の読み方", () => {
+  it("一覧: 200 は形を確かめる。401 はログイン前、403 banned、ほかは failed", () => {
+    expect(readGames(200, { games: [game()] })).toEqual({ kind: "games", games: [game()] });
+    expect(readGames(200, { games: [] })).toEqual({ kind: "games", games: [] });
+    expect(readGames(401, { error: "unauthorized" })).toEqual({ kind: "signed_out" });
+    expect(readGames(403, { error: "banned" })).toEqual({ kind: "banned" });
+    for (const body of [null, {}, { games: "x" }, { games: [{ post_id: 1 }] }, { games: [{}] }]) {
+      expect(readGames(200, body)).toEqual({ kind: "failed", detail: "200" });
+    }
+    expect(readGames(500, null)).toEqual({ kind: "failed", detail: "500" });
+    // 別のもの（プロキシ）が返した 401 は、API の答えとして読まない
+    expect(readGames(401, null)).toEqual({ kind: "failed", detail: "401" });
+  });
+
+  it("操作: 200 / 204 は ok。401・404・409・503 は本文の error が合うときだけ", () => {
+    expect(readActionReply(200, { post_id: ID, status: "unpublished" })).toEqual({ kind: "ok" });
+    expect(readActionReply(204, null)).toEqual({ kind: "ok" });
+    expect(readActionReply(401, { error: "unauthorized" })).toEqual({ kind: "signed_out" });
+    expect(readActionReply(404, { error: "not_found" })).toEqual({ kind: "not_found" });
+    expect(readActionReply(409, { error: "invalid_state" })).toEqual({ kind: "invalid_state" });
+    expect(readActionReply(503, { error: "storage_failed" })).toEqual({ kind: "storage_failed" });
+    expect(readActionReply(503, null)).toEqual({ kind: "failed", detail: "503" });
+    expect(readActionReply(500, { error: "x" })).toEqual({ kind: "failed", detail: "500" });
+  });
+
+  it("操作の結果の文。うまくいったときは何も言わない（一覧が変わる）", () => {
+    expect(actionText({ kind: "ok" })).toBeNull();
+    expect(actionText({ kind: "signed_out" })).toBe(
+      "ログインが切れました。ログインし直してください。",
+    );
+    expect(actionText({ kind: "not_found" })).toBe("そのゲームは見つかりません。");
+    expect(actionText({ kind: "invalid_state" })).toBe(
+      "ゲームの状態が変わっていました。一覧を読み直しました。",
+    );
+    expect(actionText({ kind: "storage_failed" })).toBe(
+      "反映できませんでした。もう一度試してください。",
+    );
+    expect(actionText({ kind: "failed", detail: "500" })).toBe("うまくいきませんでした（500）。");
+  });
+});
