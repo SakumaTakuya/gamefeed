@@ -222,6 +222,7 @@ function Card({ game, ...props }: { game: MyGameRow } & MeScreenProps) {
         </a>
       );
     }
+    // 「再公開」は主な操作だが、白い枠のボタンにする（承認された案のとおり。非公開のカードは全体を抑えてある）
     return (
       <button
         key={action}
