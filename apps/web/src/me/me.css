@@ -1,0 +1,415 @@
+/* 「作る」ページ（/me。mcp.md A.13、host-design.md）。絵はチャンネル: 黒い地、赤い帯、テロップ、画面表示の緑。
+   オーナーが承認した案（#356。キャンバス「GameFeed 主な画面」の「作る」2 枚）の寸法をそのまま使う。 */
+.me {
+  --ink: #0d0d1d;
+  --panel: #15153a;
+  --line: #2a2a55;
+  --tel: #ffe600;
+  --hot: #e6002d;
+  --osd: #3dff7f;
+  --dim: #aab0d6;
+  --soft: #d5d9f2;
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--ink);
+  color: #fff;
+  font-family: "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.me p,
+.me h1,
+.me h2,
+.me ol,
+.me ul {
+  margin: 0;
+}
+.me button {
+  font: inherit;
+  cursor: pointer;
+}
+.me button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.me-band {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: #000;
+  border-bottom: 3px solid var(--hot);
+  color: var(--osd);
+  font-family: "DotGothic16", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.me-band a {
+  color: var(--osd);
+  text-decoration: none;
+}
+.me-column {
+  max-width: 430px;
+  margin: 0 auto;
+}
+.me-body {
+  padding: 16px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.me-tel {
+  font-family: "Dela Gothic One", "Zen Kaku Gothic New", sans-serif;
+  font-weight: 400;
+  color: var(--tel);
+  -webkit-text-stroke: 6px #000;
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--hot);
+  line-height: 1.2;
+}
+.me-osd {
+  font-family: "DotGothic16", ui-monospace, monospace;
+  font-weight: 400;
+  color: var(--osd);
+}
+.me-dim {
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 13px;
+}
+.me-warn {
+  color: #ff6b86;
+}
+
+/* ---- ログイン前の見出し（放射の背景にテロップ） ---- */
+.me-hero {
+  padding: 26px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 2px solid var(--line);
+  background: repeating-conic-gradient(from 0deg at 50% 40%, #15153a 0 9deg, #1e1e52 9deg 18deg);
+}
+.me-hero h1 {
+  font-size: 36px;
+}
+.me-hero p span {
+  display: block;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+/* ---- カード ---- */
+.me-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.me-card,
+.me-step {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.me-card-draft {
+  background: transparent;
+  border-style: dashed;
+  border-color: #4a4a80;
+}
+.me-card-off {
+  background: transparent;
+}
+.me-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.me-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.me-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.me-tag {
+  display: inline-block;
+  padding: 0 10px;
+  transform: skewX(-8deg);
+  background: var(--hot);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.me-tag-off {
+  background: none;
+  border: 1.5px solid var(--dim);
+  color: var(--soft);
+  line-height: 17px;
+}
+.me-run {
+  color: var(--tel);
+}
+.me-title {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.me-card-off .me-title {
+  color: var(--soft);
+}
+.me-stats {
+  font-size: 13px;
+  display: flex;
+  gap: 14px;
+}
+.me-stats svg {
+  vertical-align: -1px;
+  margin-right: 5px;
+}
+.me-played {
+  font-size: 13px;
+  color: #8f95c4;
+}
+.me-meter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.me-meter {
+  display: inline-flex;
+  gap: 3px;
+}
+.me-pip {
+  width: 14px;
+  height: 6px;
+  background: #33335c;
+  transform: skewX(-20deg);
+}
+.me-pip-on {
+  background: var(--osd);
+}
+.me-thumb {
+  flex: none;
+  width: 63px;
+  height: 112px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #1a1a33;
+}
+.me-thumb-none {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 2px dashed #4a4a80;
+  color: #8f95c4;
+  font-family: "DotGothic16", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 22px;
+}
+.me-card-off .me-thumb {
+  width: 45px;
+  height: 80px;
+  font-size: 18px;
+}
+.me-go {
+  flex: none;
+}
+
+/* ---- 操作。主な操作 1 つが黄色いボタン、ほかは文字のリンク ---- */
+.me-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.me-share {
+  display: contents;
+}
+.me-spacer {
+  flex: 1;
+}
+.me-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 99px;
+  border: 2px solid #fff;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.me-pill-main {
+  background: var(--tel);
+  border-color: var(--tel);
+  color: #000;
+}
+.me-pill-x {
+  width: 36px;
+  padding: 0;
+}
+.me-pill-wide {
+  align-self: stretch;
+  min-height: 46px;
+  font-size: 16px;
+}
+.me-text {
+  background: none;
+  border: 0;
+  padding: 8px 2px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.me-text-danger {
+  color: #ff6b86;
+}
+
+/* ---- 「もう 1 本つくる」の赤い帯 ---- */
+.me-more {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--hot);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  text-align: left;
+}
+.me-more small {
+  margin-left: 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.me-more svg {
+  transition: transform 0.15s;
+}
+.me-more[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+/* ---- つなぎ方（STEP 1〜3） ---- */
+.me-step h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 900;
+}
+.me-step h2 .me-osd {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--osd);
+  font-size: 13px;
+  line-height: 20px;
+}
+.me-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.me-url {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  background: #000;
+  border: 1px solid var(--osd);
+  border-radius: 6px;
+  color: var(--osd);
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.me-switch {
+  display: flex;
+  padding: 3px;
+  background: #000;
+  border-radius: 99px;
+}
+.me-switch button {
+  flex: 1;
+  min-height: 30px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 900;
+}
+.me-switch button[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+}
+.me-steps {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.me-prompt {
+  padding: 10px 12px;
+  background: #000;
+  border-radius: 4px 14px 14px 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.me-license {
+  font-size: 12px;
+}
+.me-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+/* 印（再生・ハート）の読み上げ用の言葉。目には見せない */
+.me-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

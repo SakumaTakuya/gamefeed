@@ -1,8 +1,7 @@
 // 「作る」ページの画面（mcp.md A.13、#300）。ログインの前後で中身を替える 1 枚。
-// 絵はチャンネル（host-design.md A.2）: 黒い地、赤い帯、テロップの見出し、画面表示の小さな文字。
-// ここは描くだけ。通信と状態は `MePage.tsx`。
-import type { CSSProperties, ReactNode } from "react";
-import { LOOK, primaryButton, quietButton, telop } from "../channel-look.ts";
+// 絵と並べ方は、オーナーが承認した案（#356。キャンバス「GameFeed 主な画面」の「作る」2 枚）: host-design.md。
+// ここは描くだけ。通信と状態は `MePage.tsx`、行に何を出すかは `me.ts`、見た目は `me.css`。
+import "./me.css";
 import { ShareButtons } from "../run/ShareButtons.tsx";
 import {
   ACTION_LABEL,
@@ -12,10 +11,15 @@ import {
   connectorUrl,
   FIRST_PROMPT,
   FLOW,
+  LEAD,
   LICENSE_NOTE,
+  METER_PIPS,
   type MyGameRow,
   type RowAction,
   rowView,
+  type SendAction,
+  STEP2_NOTE,
+  STEP3_NOTE,
   shareTargetOf,
 } from "./me.ts";
 
@@ -33,381 +37,313 @@ export interface MeScreenProps {
   origin: string;
   /** 手順を見せている AI */
   ai: Ai;
+  /** 一覧の下のつなぎ方を開いているか（一覧がある人には畳んでおく） */
+  connectOpen: boolean;
   /** 操作の途中の投稿 */
   busy: string | null;
   /** 操作の結果の文 */
   message: string | null;
   onAi: (ai: Ai) => void;
+  onToggleConnect: () => void;
   onCopy: (text: string) => void;
   onSignIn: () => void;
   onSignOut: () => void;
-  onAction: (action: Exclude<RowAction, "share" | "replay">, game: MyGameRow) => void;
+  onAction: (action: SendAction, game: MyGameRow) => void;
 }
 
 export function MeScreen(props: MeScreenProps) {
   const { state } = props;
-  const signedIn = state.kind === "games";
-  const empty = state.kind === "games" && state.games.length === 0;
+  const listed = state.kind === "games" && state.games.length > 0;
+  const empty = state.kind === "games" && !listed;
+  // 見出しとひとこと: ログイン前と、投稿がまだ無い人
+  const hero = state.kind === "guest" || empty;
+  // つなぎ方: 一覧がある人には畳んでおき、赤い帯で開く。利用できないアカウントと読み込み中には出さない
+  const connect = listed ? props.connectOpen : state.kind !== "loading" && state.kind !== "banned";
   return (
-    <main style={styles.page}>
-      <header style={styles.band}>
-        <a href="/" style={styles.brand}>
-          GameFeed
-        </a>
-        <span style={styles.bandLabel}>つくる</span>
+    <main className="me">
+      <header className="me-band">
+        <a href="/">GameFeed</a>
+        <span>つくる</span>
       </header>
-      <div style={styles.column}>
-        {state.kind === "loading" && <p style={styles.osd}>読み込んでいます…</p>}
-        {state.kind === "banned" && <p style={styles.warn}>このアカウントは利用できません。</p>}
-        {state.kind === "failed" && (
-          <p style={styles.warn}>読み込めませんでした（{state.detail}）。</p>
-        )}
-
-        {/* 操作・ログイン・ログアウトの結果の文。一覧が無い画面でも出す */}
-        {props.message && (
-          <p role="alert" style={styles.warn}>
-            {props.message}
-          </p>
-        )}
-
-        {/* 一覧（ログイン後）。投稿が無ければ、代わりに流れとつなぎ方 */}
-        {state.kind === "games" && !empty && (
-          <section>
-            <h1 style={telop("1.5rem")}>自分のゲーム</h1>
-            <ul style={styles.list}>
-              {state.games.map((g) => (
-                <Row key={g.post_id} game={g} {...props} />
-              ))}
-            </ul>
+      <div className="me-column">
+        {hero && (
+          <section className="me-hero">
+            <h1 className="me-tel">
+              ゲームを
+              <br />
+              つくる
+            </h1>
+            <p>
+              {LEAD[0]}
+              <span>{LEAD[1]}</span>
+            </p>
           </section>
         )}
+        <div className="me-body">
+          {state.kind === "loading" && <p className="me-osd">読み込んでいます…</p>}
+          {state.kind === "banned" && <p className="me-warn">このアカウントは利用できません。</p>}
+          {state.kind === "failed" && (
+            <p className="me-warn">読み込めませんでした（{state.detail}）。</p>
+          )}
+          {/* 操作・ログイン・ログアウトの結果の文。一覧が無い画面でも出す */}
+          {props.message && (
+            <p role="alert" className="me-warn">
+              {props.message}
+            </p>
+          )}
 
-        {(state.kind === "guest" || empty) && (
-          <section>
-            <h1 style={telop("1.9rem")}>ゲームをつくる</h1>
-            <ol style={styles.flow}>
-              {FLOW.map((line, i) => (
-                <li key={line} style={styles.flowItem}>
-                  <span style={styles.flowNo}>{i + 1}</span>
-                  {line}
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+          {state.kind === "games" && listed && (
+            <>
+              <div className="me-copy" style={{ justifyContent: "space-between" }}>
+                <h1 className="me-tel" style={{ fontSize: 28 }}>
+                  あなたのゲーム
+                </h1>
+                <span className="me-osd">{state.games.length} 本</span>
+              </div>
+              <ul className="me-list">
+                {state.games.map((g) => (
+                  <Card key={g.post_id} game={g} {...props} />
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="me-more"
+                aria-expanded={props.connectOpen}
+                onClick={props.onToggleConnect}
+              >
+                <span>
+                  もう 1 本つくる
+                  <small>{props.connectOpen ? "つなぎ方を閉じる" : "つなぎ方を開く"}</small>
+                </span>
+                <Chevron color="#fff" />
+              </button>
+            </>
+          )}
 
-        {state.kind !== "loading" && state.kind !== "banned" && <Connect {...props} />}
+          {connect && <Connect {...props} />}
 
-        {state.kind === "guest" && (
-          <section style={styles.foot}>
-            <button type="button" style={quietButton} onClick={props.onSignIn}>
-              ログイン
-            </button>
-            <p style={styles.small}>もう投稿した人は、ログインすると一覧が出ます。</p>
-          </section>
-        )}
-        {signedIn && (
-          <section style={styles.foot}>
-            <button type="button" style={quietButton} onClick={props.onSignOut}>
-              ログアウト
-            </button>
-          </section>
-        )}
-        <p style={styles.small}>
-          <a href="/" style={styles.link}>
-            ← あそぶ
-          </a>
-        </p>
+          {state.kind === "guest" && (
+            <div className="me-foot">
+              <button type="button" className="me-pill me-pill-wide" onClick={props.onSignIn}>
+                ログイン
+              </button>
+              <span className="me-dim">もう投稿した人は、あなたのゲームの一覧が出ます</span>
+            </div>
+          )}
+          {state.kind === "games" && (
+            <div className="me-foot">
+              <button type="button" className="me-text" onClick={props.onSignOut}>
+                ログアウト
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );
 }
 
-/** 一覧の 1 行。題・状態・プレイ数・いいね数と、状態ごとの文、行ごとの操作 */
-function Row({ game, ...props }: { game: MyGameRow } & MeScreenProps) {
+/** 1 本のカード。サムネ、札、題、数、状態ごとの文と、操作（主な操作 1 つがボタン） */
+function Card({ game, ...props }: { game: MyGameRow } & MeScreenProps) {
   const row = rowView(game);
   const busy = props.busy === game.post_id;
-  const head: ReactNode = (
+  const head = (
     <>
       {row.thumb ? (
-        <img src={row.thumb} alt="" loading="lazy" style={styles.thumb} />
+        <img src={row.thumb} alt="" loading="lazy" className="me-thumb" />
       ) : (
-        <span aria-hidden="true" style={styles.noThumb}>
+        <span aria-hidden="true" className="me-thumb me-thumb-none">
           ？
         </span>
       )}
-      <span style={styles.headMain}>
-        <span style={styles.title}>{row.title}</span>
-        <span style={row.on ? styles.onAir : styles.state}>{row.label}</span>
-        {row.inRun && <span style={styles.inRun}>ランに入りました</span>}
-        <span style={styles.counts}>
-          プレイ {row.plays}　いいね {row.likes}
+      <span className="me-main">
+        <span className="me-tags">
+          <span className={row.on ? "me-tag" : "me-tag me-tag-off"}>{row.label}</span>
+          {row.badge && (
+            <span className={row.badge.tone === "run" ? "me-run" : "me-dim"}>{row.badge.text}</span>
+          )}
         </span>
+        <span className="me-title">{row.title}</span>
+        {row.counts === "stats" && (
+          <span className="me-osd me-stats">
+            <span>
+              <PlayIcon />
+              <span className="me-sr">プレイ </span>
+              {row.plays.toLocaleString("ja-JP")}
+            </span>
+            <span>
+              <HeartIcon />
+              <span className="me-sr">いいね </span>
+              {row.likes.toLocaleString("ja-JP")}
+            </span>
+          </span>
+        )}
+        {row.counts === "played" && (
+          <span className="me-osd me-played">{row.plays.toLocaleString("ja-JP")} 回あそばれた</span>
+        )}
+        {row.meter && (
+          <span className="me-meter-row">
+            <span className="me-meter" aria-hidden="true">
+              {Array.from({ length: METER_PIPS }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 並びが変わらない 5 つの目盛り
+                <span
+                  key={i}
+                  className={i < (row.meter?.lit ?? 0) ? "me-pip me-pip-on" : "me-pip"}
+                />
+              ))}
+            </span>
+            <span className="me-dim">{row.meter.text}</span>
+          </span>
+        )}
+        {row.notes.map((note) => (
+          <span key={note} className="me-dim">
+            {note}
+          </span>
+        ))}
       </span>
     </>
   );
+  const button = (action: RowAction) => {
+    const main = action === row.primary;
+    if (action === "share") {
+      return (
+        <ShareButtons
+          key={action}
+          target={shareTargetOf(game, props.origin)}
+          classes={{ box: "me-share", x: "me-pill me-pill-x", sheet: "me-pill me-pill-main" }}
+        />
+      );
+    }
+    if (action === "replay" || action === "trial") {
+      const href = (action === "replay" ? row.replayHref : row.trialHref) ?? "#";
+      return (
+        <a key={action} className={main ? "me-pill me-pill-main" : "me-text"} href={href}>
+          {action === "replay" ? "遊び直す" : "遊んで確かめる"}
+        </a>
+      );
+    }
+    // 「再公開」は主な操作だが、白い枠のボタンにする（承認された案のとおり。非公開のカードは全体を抑えてある）
+    return (
+      <button
+        key={action}
+        type="button"
+        className={main ? "me-pill" : action === "delete" ? "me-text me-text-danger" : "me-text"}
+        disabled={busy}
+        onClick={() => props.onAction(action, game)}
+      >
+        {ACTION_LABEL[action]}
+      </button>
+    );
+  };
+  // 主な操作は左、ほかは右に寄せる。非公開は操作が 1 つなので、題の右に置く
+  const [first, ...rest] = row.actions;
+  const inline = row.card === "off" && row.actions.length === 1;
   return (
-    <li style={styles.row}>
+    <li className={`me-card me-card-${row.card}`}>
       {row.href ? (
-        <a href={row.href} style={styles.rowHead}>
+        <a className="me-head" href={row.href}>
           {head}
-          <span aria-hidden="true" style={styles.go}>
-            ›
-          </span>
+          <Chevron color="#3dff7f" />
         </a>
       ) : (
-        <div style={styles.rowHead}>{head}</div>
+        <div className="me-head">
+          {head}
+          {inline && first && button(first)}
+        </div>
       )}
-      {row.notes.map((note) => (
-        <p key={note} style={styles.note}>
-          {note}
-        </p>
-      ))}
-      {row.actions.length > 0 && (
-        <div style={styles.actions}>
-          {row.actions.map((action) => {
-            if (action === "share") {
-              return (
-                <ShareButtons
-                  key={action}
-                  target={shareTargetOf(game, props.origin)}
-                  look={{ box: styles.share, x: styles.act, sheet: styles.act }}
-                />
-              );
-            }
-            if (action === "replay") {
-              return (
-                <a key={action} href={row.replayHref ?? "#"} style={styles.act}>
-                  遊び直す
-                </a>
-              );
-            }
-            return (
-              <button
-                key={action}
-                type="button"
-                style={action === "delete" ? styles.actDanger : styles.act}
-                disabled={busy}
-                onClick={() => props.onAction(action, game)}
-              >
-                {ACTION_LABEL[action]}
-              </button>
-            );
-          })}
+      {first && !inline && (
+        <div className="me-actions">
+          {button(first)}
+          <span className="me-spacer" />
+          {rest.map(button)}
         </div>
       )}
     </li>
   );
 }
 
-/** つなぎ方（接続プロンプト）: コネクタの URL、AI ごとの手順、最初に頼む文、同意の説明 */
+/** つなぎ方（接続プロンプト）。流れの 3 つを STEP 1〜3 のカードにし、中身を入れる */
 function Connect(props: MeScreenProps) {
   const url = connectorUrl(props.origin);
   return (
-    <section style={styles.card}>
-      <h2 style={styles.h2}>つなぎ方</h2>
-
-      <p style={styles.osd}>コネクタの URL</p>
-      <div style={styles.copyRow}>
-        <code style={styles.code}>{url}</code>
-        <button type="button" style={styles.copy} onClick={() => props.onCopy(url)}>
-          コピー
-        </button>
-      </div>
-
-      <div style={styles.tabs}>
-        {(Object.keys(AI_NAME) as Ai[]).map((ai) => (
-          <button
-            key={ai}
-            type="button"
-            aria-pressed={props.ai === ai}
-            style={props.ai === ai ? styles.tabOn : styles.tab}
-            onClick={() => props.onAi(ai)}
-          >
-            {AI_NAME[ai]}
+    <>
+      <Step n={1}>
+        <div className="me-copy">
+          <code className="me-url">{url}</code>
+          <button type="button" className="me-pill me-pill-main" onClick={() => props.onCopy(url)}>
+            コピー
           </button>
-        ))}
-      </div>
-      <ol style={styles.steps}>
-        {AI_STEPS[props.ai].map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
+        </div>
+        <div className="me-switch">
+          {(Object.keys(AI_NAME) as Ai[]).map((ai) => (
+            <button
+              key={ai}
+              type="button"
+              aria-pressed={props.ai === ai}
+              onClick={() => props.onAi(ai)}
+            >
+              {AI_NAME[ai]}
+            </button>
+          ))}
+        </div>
+        <ol className="me-dim me-steps">
+          {AI_STEPS[props.ai].map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </Step>
+      <Step n={2}>
+        <p className="me-prompt">{FIRST_PROMPT}</p>
+        <div className="me-copy">
+          <button
+            type="button"
+            className="me-pill me-pill-main"
+            onClick={() => props.onCopy(FIRST_PROMPT)}
+          >
+            文をコピー
+          </button>
+          <span className="me-dim">{STEP2_NOTE}</span>
+        </div>
+      </Step>
+      <Step n={3}>
+        <p className="me-dim">{STEP3_NOTE}</p>
+      </Step>
+      <p className="me-dim me-license">{LICENSE_NOTE}</p>
+    </>
+  );
+}
 
-      <p style={styles.osd}>最初に頼む文</p>
-      <div style={styles.copyRow}>
-        <p style={styles.prompt}>{FIRST_PROMPT}</p>
-        <button type="button" style={styles.copy} onClick={() => props.onCopy(FIRST_PROMPT)}>
-          コピー
-        </button>
-      </div>
-
-      <p style={styles.small}>{LICENSE_NOTE}</p>
+function Step({ n, children }: { n: 1 | 2 | 3; children: React.ReactNode }) {
+  return (
+    <section className="me-step">
+      <h2>
+        <span className="me-osd">STEP {n}</span>
+        {FLOW[n - 1]}
+      </h2>
+      {children}
     </section>
   );
 }
 
-const act: CSSProperties = {
-  ...quietButton,
-  padding: "0.35rem 0.9rem",
-  border: "1px solid #ffffff99",
-  fontSize: "0.85rem",
-  textDecoration: "none",
-  display: "inline-block",
-};
-
-const styles = {
-  page: {
-    position: "fixed",
-    inset: 0,
-    overflowY: "auto",
-    background: LOOK.dark,
-    color: "#fff",
-    fontFamily: LOOK.bodyFont,
-    fontWeight: 700,
-    lineHeight: 1.6,
-  },
-  band: {
-    position: "sticky",
-    top: 0,
-    zIndex: 1,
-    display: "flex",
-    alignItems: "center",
-    gap: "1rem",
-    padding: "0.5rem 1rem",
-    background: LOOK.ink,
-    borderBottom: `3px solid ${LOOK.hot}`,
-    fontFamily: LOOK.osdFont,
-  },
-  brand: { color: LOOK.osd, textDecoration: "none" },
-  bandLabel: { color: "#fff" },
-  column: {
-    maxWidth: "34rem",
-    margin: "0 auto",
-    padding: "1.2rem 1rem 3rem",
-    display: "grid",
-    gap: "1.4rem",
-  },
-  osd: { margin: "0.9rem 0 0.3rem", fontFamily: LOOK.osdFont, color: LOOK.osd, fontWeight: 400 },
-  warn: { margin: "0.6rem 0", color: LOOK.down },
-  small: { margin: "0.8rem 0 0", fontSize: "0.8rem", fontWeight: 500, color: "#ffffffb3" },
-  link: { color: LOOK.osd },
-  flow: { listStyle: "none", margin: "1rem 0 0", padding: 0, display: "grid", gap: "0.5rem" },
-  flowItem: { display: "flex", alignItems: "center", gap: "0.7rem", fontSize: "1.05rem" },
-  flowNo: {
-    flex: "none",
-    width: "1.7rem",
-    height: "1.7rem",
-    display: "grid",
-    placeItems: "center",
-    borderRadius: "50%",
-    background: LOOK.tel,
-    color: LOOK.ink,
-    fontFamily: LOOK.osdFont,
-  },
-  card: {
-    padding: "1rem",
-    border: "2px solid #33335c",
-    borderRadius: "0.6rem",
-    background: "#000",
-  },
-  h2: { margin: 0, fontSize: "1.1rem", color: LOOK.tel },
-  copyRow: { display: "flex", alignItems: "flex-start", gap: "0.6rem" },
-  code: {
-    flex: 1,
-    minWidth: 0,
-    padding: "0.5rem 0.6rem",
-    background: "#1a1a33",
-    borderRadius: "0.3rem",
-    fontFamily: "ui-monospace, monospace",
-    fontSize: "0.85rem",
-    fontWeight: 400,
-    overflowWrap: "anywhere",
-  },
-  prompt: {
-    flex: 1,
-    minWidth: 0,
-    margin: 0,
-    padding: "0.5rem 0.6rem",
-    background: "#1a1a33",
-    borderRadius: "0.3rem",
-    fontSize: "0.9rem",
-    fontWeight: 500,
-  },
-  copy: { ...primaryButton, flex: "none", padding: "0.4rem 0.9rem", fontSize: "0.85rem" },
-  tabs: { display: "flex", gap: "0.5rem", margin: "1.1rem 0 0.4rem" },
-  tab: { ...act },
-  tabOn: { ...act, background: "#fff", color: LOOK.ink },
-  steps: { margin: 0, paddingLeft: "1.3rem", fontSize: "0.9rem", fontWeight: 500 },
-  foot: { textAlign: "center" },
-  list: { listStyle: "none", margin: "0.8rem 0 0", padding: 0 },
-  row: { padding: "0.8rem 0", borderBottom: "2px dashed #33335c" },
-  rowHead: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.6rem",
-    color: "inherit",
-    textDecoration: "none",
-  },
-  headMain: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: "0.3rem 0.6rem",
-  },
-  // ゲームは縦長 9:16（gc#A.2）。行の左に小さく
-  thumb: {
-    flex: "none",
-    width: "2.7rem",
-    aspectRatio: "9 / 16",
-    objectFit: "cover",
-    borderRadius: "0.3rem",
-    background: "#1a1a33",
-  },
-  noThumb: {
-    flex: "none",
-    width: "2.7rem",
-    aspectRatio: "9 / 16",
-    display: "grid",
-    placeItems: "center",
-    borderRadius: "0.3rem",
-    border: "1px dashed #ffffff66",
-    color: "#ffffff99",
-    fontFamily: LOOK.osdFont,
-    fontWeight: 400,
-    boxSizing: "border-box",
-  },
-  title: { fontSize: "1.05rem", fontWeight: 900 },
-  onAir: {
-    padding: "0 0.5rem",
-    background: LOOK.hot,
-    color: "#fff",
-    fontFamily: LOOK.osdFont,
-    fontWeight: 400,
-    fontSize: "0.8rem",
-  },
-  state: {
-    padding: "0 0.5rem",
-    border: "1px solid #ffffff80",
-    color: "#ffffffcc",
-    fontFamily: LOOK.osdFont,
-    fontWeight: 400,
-    fontSize: "0.8rem",
-  },
-  inRun: { color: LOOK.tel, fontSize: "0.8rem" },
-  counts: {
-    flexBasis: "100%",
-    fontFamily: LOOK.osdFont,
-    fontWeight: 400,
-    fontSize: "0.8rem",
-    color: LOOK.osd,
-  },
-  go: { flex: "none", color: LOOK.osd, fontSize: "1.2rem" },
-  note: { margin: "0.3rem 0 0", fontSize: "0.85rem", fontWeight: 500, color: "#ffffffcc" },
-  actions: { display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.6rem" },
-  share: { display: "contents" },
-  act,
-  actDanger: { ...act, border: `1px solid ${LOOK.down}`, color: LOOK.down },
-} satisfies Record<string, CSSProperties>;
+const Chevron = ({ color }: { color: string }) => (
+  <svg aria-hidden="true" className="me-go" width="9" height="14" viewBox="0 0 9 14">
+    <path
+      d="M1.5 1.5l6 5.5-6 5.5"
+      fill="none"
+      stroke={color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+const PlayIcon = () => (
+  <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12">
+    <path d="M2 1l9 5-9 5z" fill="currentColor" />
+  </svg>
+);
+const HeartIcon = () => (
+  <svg aria-hidden="true" width="12" height="11" viewBox="0 0 12 11">
+    <path d="M6 10.5L1 5.6A2.9 2.9 0 016 2.3a2.9 2.9 0 015 3.3z" fill="currentColor" />
+  </svg>
+);

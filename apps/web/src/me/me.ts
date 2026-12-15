@@ -34,8 +34,18 @@ export interface MyGameRow {
 
 /* ---------- つなぎ方（接続プロンプト。文面は暫定） ---------- */
 
-/** 流れの 3 行 */
+/** 流れの 3 つ。そのまま STEP 1〜3 のカードの見出しにする（mc#A.13、#356） */
 export const FLOW = ["AI につなぐ", "AI に頼んで、遊んで確かめる", "公開する"] as const;
+
+/** ログイン前の見出しの下のひとこと */
+export const LEAD = [
+  "つくるのは、あなたの AI。",
+  "つなぐと、頼むだけで数秒のゲームが放送できます。",
+] as const;
+
+/** STEP 2・3 のカードの文 */
+export const STEP2_NOTE = "AI が試遊のリンクをくれます";
+export const STEP3_NOTE = "遊んでよければ、AI に「公開して」と頼む。数分で「放送中」になります。";
 
 /** コネクタの URL（`<app-origin>/api/mcp`） */
 export const connectorUrl = (origin: string): string => `${origin}/api/mcp`;
@@ -48,12 +58,10 @@ export const AI_STEPS: Record<Ai, readonly string[]> = {
   muse: [
     "Muse の設定で「カスタムコネクタを追加」を選び、上の URL を貼る",
     "「接続」を押すとブラウザが開く。Google でログインして「許可する」",
-    "Muse に戻って、下の文を貼る",
   ],
   claude: [
     "claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る",
     "「接続」を押すとブラウザが開く。Google でログインして「許可する」",
-    "Claude に戻って、下の文を貼る",
   ],
 };
 
@@ -67,8 +75,10 @@ export const LICENSE_NOTE =
 
 /* ---------- 一覧の行 ---------- */
 
-export type RowAction = "share" | "replay" | "unpublish" | "republish" | "delete";
-export const ACTION_LABEL: Record<Exclude<RowAction, "share" | "replay">, string> = {
+export type RowAction = "share" | "replay" | "trial" | "unpublish" | "republish" | "delete";
+/** サーバを呼ぶ操作（ほかはリンクと共有） */
+export type SendAction = "unpublish" | "republish" | "delete";
+export const ACTION_LABEL: Record<SendAction, string> = {
   unpublish: "非公開にする",
   republish: "再公開",
   delete: "削除",
@@ -90,13 +100,25 @@ export interface RowView {
   thumb: string | null;
   plays: number;
   likes: number;
+  /** カードの形。放送中 / 下書き（点線の枠）/ そのほか（地を抜く） */
+  card: "on" | "draft" | "off";
+  /** 数の出し方。公開している行は印と数、非公開は「n 回あそばれた」、ほかは出さない */
+  counts: "stats" | "played" | "none";
+  /** 札の隣のひとこと（「ランに入りました」「準備中（数分）」「共有できます」） */
+  badge: { text: string; tone: "run" | "dim" } | null;
+  /** 校正までの残り。5 目盛りのうち点く数と、文 */
+  meter: { lit: number; text: string } | null;
   /** 状態ごとに足す文 */
   notes: string[];
   /** 行を押した行き先。`draft` は試遊ページ、公開している行はゲームページ。ほかは押せない（null） */
   href: string | null;
   /** 「遊び直す」の行き先（試遊ページ） */
   replayHref: string | null;
+  /** 「遊んで確かめる」の行き先（下書きの試遊ページ） */
+  trialHref: string | null;
   actions: RowAction[];
+  /** 主な操作。これだけ黄色いボタンにし、ほかは文字のリンクに下げる（#356） */
+  primary: RowAction | null;
 }
 
 const LABEL: Record<PostStatus, string> = {
@@ -107,6 +129,9 @@ const LABEL: Record<PostStatus, string> = {
   restricted: "制限中",
   removed: "削除済み",
 };
+
+/** 校正に要る件数（`calibration_remaining` は 5 − n。mc#A.3）。メーターの目盛りの数 */
+export const METER_PIPS = 5;
 
 const REPORT_LABEL = new Map<string, string>(REPORT_OPTIONS.map((o) => [o.category, o.label]));
 
@@ -122,12 +147,6 @@ export function rowView(g: MyGameRow): RowView {
       notes.push("ランには出ません（ゲームページでは遊べます）。直すなら新しい下書きで");
     } else if (g.calibration === "review") {
       notes.push("運営が確認しています");
-    } else if (g.calibration === "uncalibrated") {
-      // 公開の直後はリンクの絵が「？」なので、送ってよい合図にする（#307 の d）
-      notes.push(g.thumb ? "共有できます" : "準備中（数分）");
-      if (g.calibration_remaining !== undefined) {
-        notes.push(`ランに入るまで あと ${g.calibration_remaining} 回`);
-      }
     }
   } else if (g.status === "restricted") {
     const reasons = Object.entries(g.restricted_reason ?? {})
@@ -137,25 +156,49 @@ export function rowView(g: MyGameRow): RowView {
   } else if (g.status === "removed") {
     notes.push("運営が削除しました");
   }
+  const uncalibrated = published && g.calibration === "uncalibrated";
+  const inRun = published && g.calibration === "calibrated";
+  const actions: RowAction[] = published
+    ? ["share", "replay", "unpublish"]
+    : g.status === "unpublished"
+      ? ["republish"]
+      : g.status === "draft"
+        ? ["trial", "delete"]
+        : [];
   return {
     postId: g.post_id,
     title: g.title,
     label: LABEL[g.status],
     on: published,
-    inRun: published && g.calibration === "calibrated",
+    inRun,
+    card: published ? "on" : g.status === "draft" ? "draft" : "off",
+    counts: published ? "stats" : g.status === "unpublished" ? "played" : "none",
+    badge: inRun
+      ? { text: "ランに入りました", tone: "run" }
+      : uncalibrated
+        ? // 公開の直後はリンクの絵が「？」なので、送ってよい合図にする（#307 の d）
+          { text: g.thumb ? "共有できます" : "準備中（数分）", tone: "dim" }
+        : null,
+    meter:
+      uncalibrated && g.calibration_remaining !== undefined
+        ? {
+            lit: Math.min(METER_PIPS, Math.max(0, METER_PIPS - g.calibration_remaining)),
+            // 残り 0 は、件数は足りたが分布の検査にまだ通っていない。「あと 0 回」とは書かない
+            text:
+              g.calibration_remaining > 0
+                ? `ランに入るまで あと ${g.calibration_remaining} 回`
+                : "もう少し遊ばれるとランに入ります",
+          }
+        : null,
     thumb: published && g.thumb ? `/api/posts/${id}/thumb` : null,
     plays: g.plays,
     likes: g.likes,
     notes,
     href: g.status === "draft" ? `/draft/${id}` : published ? `/g/${id}` : null,
     replayHref: published ? `/draft/${id}` : null,
-    actions: published
-      ? ["share", "replay", "unpublish"]
-      : g.status === "unpublished"
-        ? ["republish"]
-        : g.status === "draft"
-          ? ["delete"]
-          : [],
+    trialHref: g.status === "draft" ? `/draft/${id}` : null,
+    actions,
+    primary: actions[0] ?? null,
   };
 }
 

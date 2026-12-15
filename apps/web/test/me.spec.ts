@@ -51,19 +51,33 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
         likes: 3,
         href: `/g/${ID}`,
         actions: ["share", "replay", "unpublish"],
+        // 主な操作 1 つがボタン。ほかは文字のリンク（R-mc.A13-5）
+        primary: "share",
+        card: "on",
+        counts: "stats",
       });
     }
   });
 
   it("公開の直後（サムネがまだ無く、未校正）は「準備中（数分）」。できたら「共有できます」。校正までの残りも出す", () => {
-    expect(rowView(game({ thumb: false })).notes).toEqual([
-      "準備中（数分）",
-      "ランに入るまで あと 2 回",
-    ]);
-    expect(rowView(game({ thumb: true })).notes).toEqual([
-      "共有できます",
-      "ランに入るまで あと 2 回",
-    ]);
+    // 札の隣のひとことと、5 目盛りのメーター（R-mc.A13-5）。点く数は 5 − 残り
+    expect(rowView(game({ thumb: false }))).toMatchObject({
+      badge: { text: "準備中（数分）", tone: "dim" },
+      meter: { lit: 3, text: "ランに入るまで あと 2 回" },
+      notes: [],
+    });
+    expect(rowView(game({ thumb: true })).badge).toEqual({ text: "共有できます", tone: "dim" });
+    expect(rowView(game({ calibration_remaining: 5 })).meter).toEqual({
+      lit: 0,
+      text: "ランに入るまで あと 5 回",
+    });
+    // 残り 0（件数は足りたが、検査がまだ）でも 5 つまで。範囲の外の値で崩れない
+    expect(rowView(game({ calibration_remaining: 0 })).meter).toEqual({
+      lit: 5,
+      text: "もう少し遊ばれるとランに入ります",
+    });
+    expect(rowView(game({ calibration_remaining: 9 })).meter?.lit).toBe(0);
+    expect(rowView(game({ calibration_remaining: undefined })).meter).toBeNull();
   });
 
   it("invalid は、サムネが無くても「準備中」を出し続けない。ランに出ないことを言う", () => {
@@ -74,6 +88,8 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
       "ランには出ません（ゲームページでは遊べます）。直すなら新しい下書きで",
     ]);
     expect(v.inRun).toBe(false);
+    expect(v.badge).toBeNull();
+    expect(v.meter).toBeNull();
   });
 
   it("review は「運営が確認しています」", () => {
@@ -86,10 +102,12 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
   it("calibrated は「ランに入りました」の印だけ", () => {
     const v = rowView(game({ calibration: "calibrated", calibration_remaining: undefined }));
     expect(v.inRun).toBe(true);
+    expect(v.badge).toEqual({ text: "ランに入りました", tone: "run" });
+    expect(v.meter).toBeNull();
     expect(v.notes).toEqual([]);
   });
 
-  it("draft: 押すと試遊ページ。作者の点が無ければ「遊んで確かめると公開できます」。操作は削除だけ", () => {
+  it("draft: 押すと試遊ページ。作者の点が無ければ「遊んで確かめると公開できます」。主な操作は「遊んで確かめる」、ほかに削除", () => {
     const base = { status: "draft", published_at: null, thumb: false } as const;
     const fresh = rowView(game({ ...base, author_score: null }));
     expect(fresh).toMatchObject({
@@ -97,7 +115,12 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
       on: false,
       href: `/draft/${ID}`,
       notes: ["遊んで確かめると公開できます"],
-      actions: ["delete"],
+      actions: ["trial", "delete"],
+      primary: "trial",
+      trialHref: `/draft/${ID}`,
+      card: "draft",
+      // 下書きには、プレイ数といいね数を出さない
+      counts: "none",
       inRun: false,
     });
     expect(rowView(game({ ...base, author_score: 12 })).notes).toEqual([]);
@@ -112,6 +135,11 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
       href: null,
       notes: [],
       actions: ["republish"],
+      primary: "republish",
+      card: "off",
+      // 非公開は「n 回あそばれた」
+      counts: "played",
+      badge: null,
       inRun: false,
     });
   });
@@ -120,7 +148,13 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
     const v = rowView(
       game({ status: "restricted", trial_url: null, restricted_reason: { broken: 2, other: 1 } }),
     );
-    expect(v).toMatchObject({ label: "制限中", href: null, actions: [] });
+    expect(v).toMatchObject({
+      label: "制限中",
+      href: null,
+      actions: [],
+      primary: null,
+      card: "off",
+    });
     expect(v.notes).toEqual(["通報: 動作しない 2 件、その他 1 件"]);
     // 理由が空（ツリーの制限など）なら、通報の行は出さない
     expect(rowView(game({ status: "restricted", restricted_reason: {} })).notes).toEqual([

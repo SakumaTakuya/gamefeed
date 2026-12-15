@@ -4,12 +4,13 @@ import { loadChannelFonts } from "../fonts.ts";
 import { signInWithGoogle } from "../sign-in.ts";
 import { fetchMyGames, sendAction, signOut } from "./api.ts";
 import { MeScreen, type MeState } from "./MeScreen.tsx";
-import { type Ai, actionText, type MyGameRow, type RowAction } from "./me.ts";
+import { type Ai, actionText, type MyGameRow, type SendAction } from "./me.ts";
 
 export function MePage() {
   useEffect(loadChannelFonts, []);
   const [state, setState] = useState<MeState>({ kind: "loading" });
   const [ai, setAi] = useState<Ai>("muse");
+  const [connectOpen, setConnectOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -30,7 +31,7 @@ export function MePage() {
     }
   };
 
-  const onAction = async (action: Exclude<RowAction, "share" | "replay">, game: MyGameRow) => {
+  const onAction = async (action: SendAction, game: MyGameRow) => {
     if (busy) return;
     // 削除は取り消せないので、確かめを 1 回挟む
     if (action === "delete" && !window.confirm(`「${game.title}」を削除します。取り消せません。`)) {
@@ -50,9 +51,11 @@ export function MePage() {
       state={state}
       origin={location.origin}
       ai={ai}
+      connectOpen={connectOpen}
       busy={busy}
       message={message}
       onAi={setAi}
+      onToggleConnect={() => setConnectOpen((open) => !open)}
       onCopy={onCopy}
       onSignIn={() => signInWithGoogle().catch((e) => setMessage(String(e?.message ?? e)))}
       onSignOut={async () => {
