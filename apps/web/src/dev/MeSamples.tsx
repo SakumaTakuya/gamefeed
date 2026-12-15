@@ -75,9 +75,11 @@ export function MeSamples() {
       state={STATES[name] ?? { kind: "guest" }}
       origin={location.origin}
       ai={new URLSearchParams(location.search).get("ai") === "claude" ? "claude" : "muse"}
+      connectOpen={new URLSearchParams(location.search).has("open")}
       busy={null}
-      message={name === "games" ? "反映できませんでした。もう一度試してください。" : null}
+      message={null}
       onAi={noop}
+      onToggleConnect={noop}
       onCopy={noop}
       onSignIn={noop}
       onSignOut={noop}

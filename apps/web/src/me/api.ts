@@ -2,9 +2,9 @@
 import {
   type ActionReply,
   type GamesReply,
-  type RowAction,
   readActionReply,
   readGames,
+  type SendAction,
 } from "./me.ts";
 
 export async function fetchMyGames(): Promise<GamesReply> {
@@ -16,20 +16,14 @@ export async function fetchMyGames(): Promise<GamesReply> {
   }
 }
 
-const REQUEST: Record<
-  Exclude<RowAction, "share" | "replay">,
-  (id: string) => [string, { method: string }]
-> = {
+const REQUEST: Record<SendAction, (id: string) => [string, { method: string }]> = {
   unpublish: (id) => [`/api/posts/${id}/unpublish`, { method: "POST" }],
   republish: (id) => [`/api/posts/${id}/republish`, { method: "POST" }],
   delete: (id) => [`/api/posts/${id}`, { method: "DELETE" }],
 };
 
 /** 非公開にする・再公開・下書きの削除 */
-export async function sendAction(
-  action: Exclude<RowAction, "share" | "replay">,
-  postId: string,
-): Promise<ActionReply> {
+export async function sendAction(action: SendAction, postId: string): Promise<ActionReply> {
   try {
     const [path, init] = REQUEST[action](encodeURIComponent(postId));
     const res = await fetch(path, init);

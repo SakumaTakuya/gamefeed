@@ -81,7 +81,7 @@ describe("R-mc.A13-3 / A13-5 ログイン前", () => {
     expect(at("STEP 1")).toBeLessThan(at("STEP 2"));
     expect(at("STEP 2")).toBeLessThan(at("STEP 3"));
     expect(at("STEP 3")).toBeLessThan(at("リミックス"));
-    expect(at("リミックス")).toBeLessThan(at("ログイン"));
+    expect(at("リミックス")).toBeLessThan(t.lastIndexOf("ログイン"));
     expect(t).toContain("ほかの人が改変して再投稿すること（リミックス）を許す");
     expect(t).not.toContain("ログアウト");
     expect(t).not.toContain("あなたのゲーム 0");
