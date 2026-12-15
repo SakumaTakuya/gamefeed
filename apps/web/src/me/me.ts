@@ -183,7 +183,11 @@ export function rowView(g: MyGameRow): RowView {
       uncalibrated && g.calibration_remaining !== undefined
         ? {
             lit: Math.min(METER_PIPS, Math.max(0, METER_PIPS - g.calibration_remaining)),
-            text: `ランに入るまで あと ${g.calibration_remaining} 回`,
+            // 残り 0 は、件数は足りたが分布の検査にまだ通っていない。「あと 0 回」とは書かない
+            text:
+              g.calibration_remaining > 0
+                ? `ランに入るまで あと ${g.calibration_remaining} 回`
+                : "もう少し遊ばれるとランに入ります",
           }
         : null,
     thumb: published && g.thumb ? `/api/posts/${id}/thumb` : null,

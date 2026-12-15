@@ -72,7 +72,10 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
       text: "ランに入るまで あと 5 回",
     });
     // 残り 0（件数は足りたが、検査がまだ）でも 5 つまで。範囲の外の値で崩れない
-    expect(rowView(game({ calibration_remaining: 0 })).meter?.lit).toBe(5);
+    expect(rowView(game({ calibration_remaining: 0 })).meter).toEqual({
+      lit: 5,
+      text: "もう少し遊ばれるとランに入ります",
+    });
     expect(rowView(game({ calibration_remaining: 9 })).meter?.lit).toBe(0);
     expect(rowView(game({ calibration_remaining: undefined })).meter).toBeNull();
   });
