@@ -7,6 +7,7 @@ import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
 import { createRun, fetchRun, finishRun, putTurn, type RunPlan, type RunReport } from "./api.ts";
+import { bestRun } from "./best.ts";
 import { Band, Notice } from "./Channel.tsx";
 import { type Slot, screenOf, slotAfter, slotAt, swapsBefore } from "./channel.ts";
 import { createRunController, type RunController } from "./controller.ts";
@@ -56,6 +57,12 @@ const mine = ownRuns({
   setItem: (k, v) => window.localStorage.setItem(k, v),
 });
 
+/** この端末の、これまでの最高（ホームに出す。hd#A.12） */
+const best = bestRun({
+  getItem: (k) => window.localStorage.getItem(k),
+  setItem: (k, v) => window.localStorage.setItem(k, v),
+});
+
 async function loadPlan(fromRun: string | null): Promise<Loaded> {
   if (!GAMES_ORIGIN) {
     return { kind: "failed", message: "配信オリジン（VITE_GAMES_ORIGIN）が設定されていません。" };
@@ -76,7 +83,7 @@ async function loadPlan(fromRun: string | null): Promise<Loaded> {
   return { kind: result.error };
 }
 
-/** `/` と `/r/<run_id>`（run#A.14）。fromRun があれば、その山札で新しいランを作る */
+/** `/endless` と `/r/<run_id>`（run#A.14）。fromRun があれば、その山札で新しいランを作る */
 export function RunPage({ fromRun }: { fromRun: string | null }) {
   // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
   // ほかのページ（試遊・ゲームページ）では読み込まない
@@ -94,7 +101,7 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
   const loading = useRef(false);
   const again = (previous?: Previous) => {
     if (loading.current) return;
-    if (location.pathname !== "/") history.replaceState(null, "", "/");
+    if (location.pathname !== "/endless") history.replaceState(null, "", "/endless");
     if (!previous) {
       setAttempt((a) => ({ n: a.n + 1, fromRun: null }));
       return;
@@ -116,6 +123,9 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
   return (
     <Attempt
       key={attempt.n}
+      // `/endless` を開いた最初のランだけ、準備ができたら自動で始める（hd#A.4）。
+      // `/r/` は記録を読む時間が要り、「もう一回」の後はスタートの操作を省かない（#243）
+      autoStart={attempt.n === 0 && fromRun === null}
       fromRun={attempt.fromRun}
       preloaded={attempt.preloaded}
       previous={attempt.previous}
@@ -127,6 +137,7 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
 }
 
 function Attempt(props: {
+  autoStart: boolean;
   fromRun: string | null;
   preloaded?: Loaded | undefined;
   previous?: Previous | undefined;
@@ -169,6 +180,7 @@ function Attempt(props: {
     return (
       <Player
         plan={loaded.plan}
+        autoStart={props.autoStart}
         record={loaded.record}
         onBegun={() => {
           begun.current = true;
@@ -231,6 +243,8 @@ function Attempt(props: {
 
 function Player(props: {
   plan: RunPlan;
+  /** 表紙を出して、準備ができたら自動で始める（`/endless` の最初のラン。hd#A.4） */
+  autoStart: boolean;
   /** `/r/` の元のランの記録。届いたら表紙の札と成績表に出す */
   record: Promise<RunRecord | null>;
   /** 「はじめる」を押した */
@@ -326,6 +340,22 @@ function Player(props: {
     mine.remember(plan.runId, titles.current);
     history.replaceState(null, "", `/r/${plan.runId}`);
   }, [shown, plan.runId]);
+  // 成績表を出したランを、これまでの最高と比べて覚える（ホームに出す。hd#A.12）
+  const shownReport = shown && view0?.report.kind === "ready" ? view0.report.report : null;
+  useEffect(() => {
+    if (shownReport) best.offer(shownReport);
+  }, [shownReport]);
+
+  // `/endless` の最初のラン: 表紙を出し、最初のゲームの準備ができたら自動で始める（押すのはホームの 1 回。hd#A.4）
+  const startable = props.autoStart && ctl !== null && ctl.view.startable;
+  const autoBegun = useRef(false);
+  // 始めるのは準備ができた 1 回だけ（onBegun は毎回作り直されるので、依存に入れない）
+  useEffect(() => {
+    if (!startable || !ctl || autoBegun.current) return;
+    autoBegun.current = true;
+    props.onBegun?.();
+    ctl.begin();
+  }, [startable, ctl]);
 
   const outside = <Band turn={null} lives={null} deviations={[]} />;
   if (broken) {

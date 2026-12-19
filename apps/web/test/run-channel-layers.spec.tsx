@@ -59,6 +59,9 @@ describe("R-hd.A3-1 帯（hd#A.3）", () => {
     const outside = renderToStaticMarkup(<Band turn={null} lives={null} deviations={[]} />);
     expect(text(outside)).toBe("GameFeed エンドレス");
     expect(outside).not.toContain("ch-life");
+    // 左の「GameFeed」はホームへのリンク。ランの最中の帯（CH nn）には無い（hd#A.3、#301）
+    expect(outside).toContain('<a href="/">GameFeed</a>');
+    expect(renderToStaticMarkup(<Band turn={4} lives={3} deviations={[]} />)).not.toContain("<a ");
     const report = renderToStaticMarkup(
       <Band turn={null} lives={null} deviations={[]} label="結果" />,
     );

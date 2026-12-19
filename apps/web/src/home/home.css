@@ -1,0 +1,126 @@
+/* ホーム（/。host-design.md A.12、#301）。寸法は、キャンバス「GameFeed 主な画面」の「ホーム /」のもの。
+   色の組はゴールデンに固定（hd#A.1）。 */
+.hm {
+  --ink: #0d0d1d;
+  --panel: #15153a;
+  --line: #33335c;
+  --tel: #ffe600;
+  --hot: #e6002d;
+  --osd: #3dff7f;
+  --dim: #aab0d6;
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--ink);
+  color: #fff;
+  font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.hm p,
+.hm h1,
+.hm h2 {
+  margin: 0;
+}
+.hm a {
+  color: #fff;
+  text-decoration: none;
+}
+.hm-band {
+  flex-shrink: 0;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: #000;
+  color: var(--osd);
+  font-family: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.hm-pad {
+  flex-grow: 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hm-endless {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: repeating-conic-gradient(from 0deg at 50% 46%, #15153a 0 9deg, #1e1e52 9deg 18deg);
+}
+.hm-tag {
+  display: inline-block;
+  align-self: flex-start;
+  background: var(--hot);
+  padding: 1px 14px;
+  transform: skewX(-8deg);
+  font-size: 14px;
+}
+.hm-tel {
+  font-family: "Dela Gothic One", "Zen Kaku Gothic New", "Hiragino Sans", sans-serif;
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.2;
+  color: var(--tel);
+  -webkit-text-stroke: 6px #000;
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--hot);
+}
+.hm-osd {
+  font-family: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--osd);
+}
+.hm a.hm-btn {
+  display: block;
+  text-align: center;
+  background: var(--tel);
+  color: #000;
+  border-radius: 99px;
+  padding: 13px;
+  font-size: 19px;
+  font-weight: 900;
+}
+.hm-make {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--hot);
+  border-radius: 12px;
+  padding: 13px 16px;
+}
+.hm-make > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.hm-make b {
+  font-size: 19px;
+  font-weight: 900;
+}
+.hm-make small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.hm-make > span:last-child {
+  font-size: 20px;
+  font-weight: 900;
+}

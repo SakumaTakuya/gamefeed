@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { DraftPage } from "./draft/DraftPage.tsx";
 import { GamePage } from "./game/GamePage.tsx";
 import { HarnessPage } from "./harness/HarnessPage.tsx";
+import { HomePage } from "./home/HomePage.tsx";
 import { MePage } from "./me/MePage.tsx";
 import { RestorePage } from "./mod/RestorePage.tsx";
 import { routeOf } from "./route.ts";
@@ -24,7 +25,19 @@ const GameSamples = import.meta.env.DEV
   ? lazy(() => import("./dev/GameSamples.tsx").then((m) => ({ default: m.GameSamples })))
   : null;
 
+// ホームの見本（#301。開発サーバだけ。`/dev/home?best=23`）
+const HomeSamples = import.meta.env.DEV
+  ? lazy(() => import("./dev/HomeSamples.tsx").then((m) => ({ default: m.HomeSamples })))
+  : null;
+
 export function App() {
+  if (HomeSamples && location.pathname === "/dev/home") {
+    return (
+      <Suspense fallback={null}>
+        <HomeSamples />
+      </Suspense>
+    );
+  }
   if (GameSamples && location.pathname === "/dev/game") {
     return (
       <Suspense fallback={null}>
@@ -53,5 +66,5 @@ export function App() {
   if (route.page === "harness") return <HarnessPage postId={route.postId} />;
   if (route.page === "me") return <MePage />;
   if (route.page === "run") return <RunPage fromRun={route.fromRun} />;
-  return <main>GameFeed</main>;
+  return <HomePage />;
 }
