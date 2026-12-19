@@ -173,7 +173,7 @@ export function RunScreen(props: {
           report={channelReportView(report, {
             unsettled: view.unsettled,
             titles: view.titles,
-            record: props.record ? recordLine(props.record) : null,
+            record: props.record ? recordLine(props.record, report.reached) : null,
           })}
         >
           {again}
