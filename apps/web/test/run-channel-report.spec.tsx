@@ -94,7 +94,7 @@ describe("R-hd.A8-1 成績表の部品（hd#A.8）", () => {
     expect(text(html)).toBe(
       "エンドレス・終了 5 本 総合偏差値 52.1（参考） 大好評 " +
         "CH 01 もぐらたたき 58.2 › CH 02 — — › CH 03 スパッと 35.5 › CH 04 — — › CH 05 ハードル ×1.125 62.6 › " +
-        "もう一回 ゲームをつくる",
+        "もう一回 ゲームをつくる ›",
     );
     expect(html).toContain('class="ch-chart"');
     expect(html).toContain('aria-label="偏差値の移り変わり"');
@@ -129,7 +129,8 @@ describe("R-hd.A8-2 科目欄の行からゲームページへ（run#A.11、hd#A
     const html = renderToStaticMarkup(<ChannelReportPage report={v} />);
     expect(hrefs(html)).toEqual(["/g/P0", "/g/P1", "/g/P2", "/g/P3", "/g/P4"]);
     // 押せることは、行の右端の「›」で示す
-    expect(count(html, "›")).toBe(5);
+    // 行の右端の「›」は 5 行ぶん（赤い帯の「›」は数えない）
+    expect(count(html, 'class="ch-row-go"')).toBe(5);
     expect(html).toContain('<span class="ch-row-go" aria-hidden="true">›</span></a>');
   });
 
@@ -147,13 +148,15 @@ describe("R-hd.A8-2 科目欄の行からゲームページへ（run#A.11、hd#A
     expect(v.rows[0]?.href).toBe("/g/a%2Fb%3Fc");
   });
 
-  it("ボタンの下に、小さいリンク「ゲームをつくる」（`/me`）。全員に出す。「今日のお題」はデイリーができるまで出さない", () => {
+  it("ボタンの下に、赤い帯「ゲームをつくる」（`/me`。#366）。全員に出す。「今日のお題」はデイリーができるまで出さない", () => {
     const html = renderToStaticMarkup(
       <ChannelReportPage report={view(report())}>
         <button type="button">もう一回</button>
       </ChannelReportPage>,
     );
-    expect(html).toContain('<a href="/me">ゲームをつくる</a>');
+    expect(html).toContain(
+      '<a class="ch-make" href="/me"><span>ゲームをつくる</span><span aria-hidden="true">›</span></a>',
+    );
     // ボタン（「もう一回」、共有）の下
     expect(html.indexOf("もう一回")).toBeLessThan(html.indexOf("ゲームをつくる"));
     expect(count(html, "ゲームをつくる")).toBe(1);

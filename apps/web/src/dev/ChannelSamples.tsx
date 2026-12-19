@@ -310,7 +310,7 @@ export function ChannelSamples() {
         <Cover onStart={() => {}} waiting={null} />
       </Frame>
       <Frame name="表紙: 共有リンクから（元のランの記録）" band={outside}>
-        <Cover onStart={() => {}} waiting={null} record="この山札の記録 23 本に挑戦" />
+        <Cover onStart={() => {}} waiting={null} record="23 本に挑戦" />
       </Frame>
       <Frame name="表紙: 読み込み中、朝" slot="asa" band={outside}>
         <Cover onStart={null} waiting="読み込んでいます…" />
@@ -396,7 +396,7 @@ export function ChannelSamples() {
           report={channelReportView(report, {
             unsettled: 2,
             titles,
-            record: "この山札の記録 23 本（総合 偏差値 52.0）",
+            record: "この山札の記録 23 本まで、あと 18 本",
           })}
         >
           {actions}

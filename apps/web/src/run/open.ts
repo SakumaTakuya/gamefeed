@@ -65,12 +65,15 @@ export async function openRun(fromRun: string | null, deps: OpenDeps): Promise<O
   return { kind: "play", created, record: found.then(recordOf), own };
 }
 
-/** 表紙の札（hd#A.4） */
-export const recordTag = (r: RunRecord): string => `この山札の記録 ${r.reached} 本に挑戦`;
+/** 表紙の記録の箱の 2 行目（hd#A.4）。1 行目は「この山札の記録」 */
+export const recordTag = (r: RunRecord): string => `${r.reached} 本に挑戦`;
 
-/** 成績表の 1 行（hd#A.8）。総合偏差値が無ければ括弧ごと出さない */
-export const recordLine = (r: RunRecord): string =>
-  `この山札の記録 ${r.reached} 本${r.avg === null ? "" : `（総合 偏差値 ${r.avg.toFixed(1)}）`}`;
+/** 成績表の 1 行（hd#A.8）。元のランの本数と、今のランの本数を比べる。比べるのは本数だけ */
+export function recordLine(r: RunRecord, reached: number): string {
+  const head = `この山札の記録 ${r.reached} 本`;
+  if (reached < r.reached) return `${head}まで、あと ${r.reached - reached} 本`;
+  return reached === r.reached ? `${head}に並んだ` : `${head}を更新！`;
+}
 
 /* ---------- この端末の、自分の閉じたラン ---------- */
 

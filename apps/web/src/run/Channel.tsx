@@ -173,7 +173,7 @@ export function SwapPage(props: { next: Slot }) {
 export function Cover(props: {
   onStart: (() => void) | null;
   waiting: string | null;
-  /** `/r/<run_id>` で、元のランの記録が読めたときの札（「この山札の記録 n 本に挑戦」。run#A.14） */
+  /** `/r/<run_id>` で、元のランの記録が読めたときの箱の 2 行目（「n 本に挑戦」。run#A.14） */
   record?: string | null;
 }) {
   const { onStart, waiting, record } = props;
@@ -185,9 +185,15 @@ export function Cover(props: {
       onClick={onStart ?? undefined}
     >
       <span className="ch-title">GameFeed</span>
-      <span className="ch-tag">{record ?? `エンドレス　ぜんぶで ${ENDLESS_TURN_LIMIT} 本`}</span>
+      <span className="ch-tag">エンドレス</span>
+      {record && (
+        <span className="ch-cover-record">
+          <small>この山札の記録</small>
+          <b>{record}</b>
+        </span>
+      )}
       {onStart ? (
-        <span className="ch-button">はじめる</span>
+        <span className="ch-button">スタート</span>
       ) : (
         <span className="ch-osd">{waiting}</span>
       )}

@@ -177,6 +177,27 @@
   background: var(--ink);
   padding: 0.6cqw 4cqw;
 }
+/* `/r/` の元のランの記録。黒い地に画面表示の色の枠、2 行（hd#A.4） */
+.ch-cover-record {
+  margin-top: 3.5cqw;
+  display: grid;
+  gap: 0.5cqw;
+  justify-items: center;
+  background: var(--ink);
+  border: 0.5cqw solid var(--osd);
+  padding: 3cqw 6cqw;
+  font-family: var(--osd-font);
+  font-weight: 400;
+}
+.ch-cover-record small {
+  font-size: 3.6cqw;
+  color: var(--osd);
+}
+.ch-cover-record b {
+  font-weight: 400;
+  font-size: 7.2cqw;
+  color: #ffffff;
+}
 .ch-cover .ch-button {
   margin-top: 6cqw;
   font-size: 5.6cqw;
@@ -792,18 +813,19 @@
   min-width: 14cqw;
   box-sizing: border-box;
 }
-/* ボタンの下の小さいリンク（「ゲームをつくる」。run#A.11）。ボタンより弱く */
-.ch-links {
+/* ボタンの下の赤い帯（「ゲームをつくる」。run#A.11、hd#A.8） */
+.ch-make {
   display: flex;
-  justify-content: center;
-  gap: 5cqw;
-  margin-top: 1cqw;
-}
-.ch-links a {
-  font-family: var(--osd-font);
-  font-size: 3.6cqw;
-  color: var(--osd);
-  padding: 1.5cqw 2cqw;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2cqw;
+  padding: 3cqw 4cqw;
+  border-radius: 3cqw;
+  background: var(--hot);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 4.2cqw;
+  text-decoration: none;
 }
 .ch-button:disabled {
   opacity: 0.6;

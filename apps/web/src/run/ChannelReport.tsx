@@ -169,10 +169,11 @@ export function ChannelReportPage(props: { report: ChannelReportView; children?:
       </ol>
       <div className="ch-actions">
         {props.children}
-        {/* 小さいリンク（run#A.11）。全員に出す。「今日のお題」はデイリーができてから足す */}
-        <nav className="ch-links">
-          <a href="/me">ゲームをつくる</a>
-        </nav>
+        {/* 赤い帯（run#A.11、hd#A.8）。全員に出す。「今日の特番」のカードはデイリーができてから足す */}
+        <a className="ch-make" href="/me">
+          <span>ゲームをつくる</span>
+          <span aria-hidden="true">›</span>
+        </a>
       </div>
     </div>
   );

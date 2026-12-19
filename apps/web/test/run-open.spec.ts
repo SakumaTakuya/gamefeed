@@ -78,12 +78,15 @@ describe("R-run.A14-9 元のランの記録を読む（run#A.14、hd#A.4）", ()
     }
   });
 
-  it("表紙の札と、成績表の 1 行。総合偏差値が無ければ括弧ごと出さない", () => {
-    expect(recordTag({ reached: 23, avg: 52.04 })).toBe("この山札の記録 23 本に挑戦");
-    expect(recordLine({ reached: 23, avg: 52.04 })).toBe(
-      "この山札の記録 23 本（総合 偏差値 52.0）",
-    );
-    expect(recordLine({ reached: 4, avg: null })).toBe("この山札の記録 4 本");
+  it("表紙の箱の 2 行目と、成績表の 1 行。成績表は元のランの本数と比べる（あと k 本・並んだ・更新！）", () => {
+    expect(recordTag({ reached: 23, avg: 52.04 })).toBe("23 本に挑戦");
+    const record = { reached: 18, avg: 52.04 };
+    expect(recordLine(record, 17)).toBe("この山札の記録 18 本まで、あと 1 本");
+    expect(recordLine(record, 3)).toBe("この山札の記録 18 本まで、あと 15 本");
+    expect(recordLine(record, 18)).toBe("この山札の記録 18 本に並んだ");
+    expect(recordLine(record, 19)).toBe("この山札の記録 18 本を更新！");
+    // 比べるのは本数だけ。総合偏差値の有無は関係しない
+    expect(recordLine({ reached: 4, avg: null }, 4)).toBe("この山札の記録 4 本に並んだ");
   });
 });
 
