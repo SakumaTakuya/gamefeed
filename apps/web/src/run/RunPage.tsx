@@ -83,7 +83,7 @@ async function loadPlan(fromRun: string | null): Promise<Loaded> {
   return { kind: result.error };
 }
 
-/** `/play` と `/r/<run_id>`（run#A.14）。fromRun があれば、その山札で新しいランを作る */
+/** `/endless` と `/r/<run_id>`（run#A.14）。fromRun があれば、その山札で新しいランを作る */
 export function RunPage({ fromRun }: { fromRun: string | null }) {
   // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
   // ほかのページ（試遊・ゲームページ）では読み込まない
@@ -101,7 +101,7 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
   const loading = useRef(false);
   const again = (previous?: Previous) => {
     if (loading.current) return;
-    if (location.pathname !== "/play") history.replaceState(null, "", "/play");
+    if (location.pathname !== "/endless") history.replaceState(null, "", "/endless");
     if (!previous) {
       setAttempt((a) => ({ n: a.n + 1, fromRun: null }));
       return;
@@ -123,7 +123,7 @@ export function RunPage({ fromRun }: { fromRun: string | null }) {
   return (
     <Attempt
       key={attempt.n}
-      // `/play` を開いた最初のランだけ、準備ができたら自動で始める（hd#A.4）。
+      // `/endless` を開いた最初のランだけ、準備ができたら自動で始める（hd#A.4）。
       // `/r/` は記録を読む時間が要り、「もう一回」の後はスタートの操作を省かない（#243）
       autoStart={attempt.n === 0 && fromRun === null}
       fromRun={attempt.fromRun}
@@ -243,7 +243,7 @@ function Attempt(props: {
 
 function Player(props: {
   plan: RunPlan;
-  /** 表紙を出して、準備ができたら自動で始める（`/play` の最初のラン。hd#A.4） */
+  /** 表紙を出して、準備ができたら自動で始める（`/endless` の最初のラン。hd#A.4） */
   autoStart: boolean;
   /** `/r/` の元のランの記録。届いたら表紙の札と成績表に出す */
   record: Promise<RunRecord | null>;
@@ -346,7 +346,7 @@ function Player(props: {
     if (shownReport) best.offer(shownReport);
   }, [shownReport]);
 
-  // `/play` の最初のラン: 表紙を出し、最初のゲームの準備ができたら自動で始める（押すのはホームの 1 回。hd#A.4）
+  // `/endless` の最初のラン: 表紙を出し、最初のゲームの準備ができたら自動で始める（押すのはホームの 1 回。hd#A.4）
   const startable = props.autoStart && ctl !== null && ctl.view.startable;
   const autoBegun = useRef(false);
   // 始めるのは準備ができた 1 回だけ（onBegun は毎回作り直されるので、依存に入れない）

@@ -20,7 +20,7 @@ export function HomeScreen(props: {
           <span className="hm-tag">ずっと続く</span>
           <h1 className="hm-tel">エンドレス</h1>
           {props.best && <p className="hm-osd">{bestLine(props.best)}</p>}
-          <a className="hm-btn" href="/play">
+          <a className="hm-btn" href="/endless">
             はじめる
           </a>
         </section>

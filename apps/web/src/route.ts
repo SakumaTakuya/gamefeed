@@ -12,7 +12,7 @@ export type Route =
   | { page: "harness"; postId: string }
   /** 「作る」ページ。つなぎ方と、自分のゲーム一覧（mc#A.13） */
   | { page: "me" }
-  /** エンドレスの表紙（`/play`）。fromRun があれば（`/r/`）、そのランの山札で新しいランを作る（run#A.14） */
+  /** エンドレスの表紙（`/endless`）。fromRun があれば（`/r/`）、そのランの山札で新しいランを作る（run#A.14） */
   | { page: "run"; fromRun: string | null };
 
 /** 試遊 URL は `<app-origin>/draft/<post_id>`（mc#A.9）。 */
@@ -36,7 +36,7 @@ export function routeOf(pathname: string): Route {
   const harness = HARNESS.exec(pathname);
   if (harness?.[1]) return { page: "harness", postId: harness[1] };
   if (pathname === "/me" || pathname === "/me/") return { page: "me" };
-  if (pathname === "/play" || pathname === "/play/") return { page: "run", fromRun: null };
+  if (pathname === "/endless" || pathname === "/endless/") return { page: "run", fromRun: null };
   const shared = SHARED_RUN.exec(pathname);
   if (shared?.[1]) return { page: "run", fromRun: shared[1] };
   return { page: "home" };

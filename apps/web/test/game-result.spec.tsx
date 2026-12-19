@@ -76,10 +76,10 @@ describe("GameResult", () => {
     }
   });
 
-  it("R-run.A14-12 帯の「GameFeed」はホーム（`/`）へ、「ほかのゲームを続けて遊ぶ」はエンドレス（`/play`）へ", () => {
+  it("R-run.A14-12 帯の「GameFeed」はホーム（`/`）へ、「ほかのゲームを続けて遊ぶ」はエンドレス（`/endless`）へ", () => {
     const html = render(calibrated);
     expect(html).toContain('<a href="/">GameFeed</a>');
-    expect(html).toContain('<a href="/play">ほかのゲームを続けて遊ぶ</a>');
+    expect(html).toContain('<a href="/endless">ほかのゲームを続けて遊ぶ</a>');
   });
 
   it("R-run.A14-12 自分の棒に印。「あなたはここ！」は棒の位置に置く。偏差値がまだなら数字なし", () => {

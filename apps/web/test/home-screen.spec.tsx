@@ -20,9 +20,9 @@ describe("R-hd.A12-1 ホーム", () => {
     );
   });
 
-  it("「はじめる」は `/play` へ、「ゲームをつくる」は `/me` へ。開いたら 1 回押せば遊べる", () => {
+  it("「はじめる」は `/endless` へ、「ゲームをつくる」は `/me` へ。開いたら 1 回押せば遊べる", () => {
     const html = renderToStaticMarkup(<HomeScreen slotName="朝の部" best={null} />);
-    expect(html).toContain('<a class="hm-btn" href="/play">はじめる</a>');
+    expect(html).toContain('<a class="hm-btn" href="/endless">はじめる</a>');
     expect(html).toContain('<a class="hm-make" href="/me">');
     // リンクはこの 2 本だけ（帯の「GameFeed」は、ここがホームなのでリンクにしない）
     expect(html.split("<a ").length - 1).toBe(2);

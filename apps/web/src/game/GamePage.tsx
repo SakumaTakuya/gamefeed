@@ -236,7 +236,7 @@ function Player({ postId, src }: { postId: string; src: string }) {
             )}
 
             {dead && (
-              <a href="/play" style={styles.link}>
+              <a href="/endless" style={styles.link}>
                 ほかのゲームを続けて遊ぶ
               </a>
             )}
