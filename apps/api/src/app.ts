@@ -31,7 +31,14 @@ import { deleteDraft, listMyGames, republishGame, unpublishGame } from "./my-gam
 import { consentPage, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
 import type { ThumbStorage } from "./post-publish.ts";
-import { parseScoreQuery, readDeviation, readPublicPost, readThumbKey } from "./post-read.ts";
+import {
+  listNewPosts,
+  parseListLimit,
+  parseScoreQuery,
+  readDeviation,
+  readPublicPost,
+  readThumbKey,
+} from "./post-read.ts";
 import type { PublishDeps, ToolError, ToolErrorCode } from "./publish.ts";
 import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
@@ -228,6 +235,19 @@ export function createApp(input: AppInput): Hono {
 
   app.get(SIGN_IN_PAGE, (c) => c.html(signInPage()));
   app.get(CONSENT_PAGE, (c) => c.html(consentPage()));
+
+  // 新しく公開されたゲーム（ホーム。hd#A.12、mo#A.3）。匿名で呼べ、セッションも端末も引かない。
+  // だれが読んでも同じ内容なので、60 秒（暫定）だけ共有のキャッシュに置く
+  app.get("/api/posts", async (c) => {
+    const limit = parseListLimit(c.req.query("limit"));
+    if (c.req.query("order") !== "new" || limit === null) {
+      c.header("cache-control", "no-store");
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const list = await listNewPosts(publish.db, limit);
+    c.header("cache-control", "public, max-age=60");
+    return c.json({ posts: list });
+  });
 
   // 公開済みの投稿を読む（ゲームページ。mo#A.3、mc#A.9）。匿名で呼べ、セッションを引かない。
   // limited / public 以外は、存在しない ID も含めて理由を区別せず not_found

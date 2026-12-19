@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import { bestRun } from "../run/best.ts";
 import { SLOT_NAME, slotAt } from "../run/channel.ts";
+import { fetchNewGames, type NewGame } from "./api.ts";
 import { HomeScreen } from "./HomeScreen.tsx";
 
 export function HomePage() {
@@ -14,5 +15,18 @@ export function HomePage() {
       setItem: (k, v) => window.localStorage.setItem(k, v),
     }).read(),
   );
-  return <HomeScreen slotName={SLOT_NAME[slotAt(new Date().getHours())]} best={best} />;
+  // 新しいゲームは後から届く。届くまで・読めなかったときは、見出しごと出さない（「はじめる」を待たせない）
+  const [games, setGames] = useState<NewGame[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void fetchNewGames().then((g) => {
+      if (alive) setGames(g);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <HomeScreen slotName={SLOT_NAME[slotAt(new Date().getHours())]} best={best} games={games} />
+  );
 }
