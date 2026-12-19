@@ -8,9 +8,12 @@ describe("routeOf", () => {
     expect(routeOf(`/draft/${id}/`)).toEqual({ page: "draft", postId: id });
   });
 
-  it("/ はエンドレスのスタート画面、/r/<run_id> はその山札で新しいランを作る（run#A.14）", () => {
+  it("R-hd.A12-1 / はホーム、/play はエンドレスの表紙、/r/<run_id> はその山札で新しいランを作る（run#A.14、#301）", () => {
     const id = "01M782MV00TMYMTHTGG5C6KS3T";
-    expect(routeOf("/")).toEqual({ page: "run", fromRun: null });
+    expect(routeOf("/")).toEqual({ page: "home" });
+    expect(routeOf("/play")).toEqual({ page: "run", fromRun: null });
+    expect(routeOf("/play/")).toEqual({ page: "run", fromRun: null });
+    expect(routeOf("/play/x")).toEqual({ page: "home" });
     expect(routeOf(`/r/${id}`)).toEqual({ page: "run", fromRun: id });
     expect(routeOf(`/r/${id}/`)).toEqual({ page: "run", fromRun: id });
   });
