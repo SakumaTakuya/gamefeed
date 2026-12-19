@@ -57,7 +57,13 @@ export function GameResult(props: {
             {score && <small> {score[2]}</small>}
           </p>
           {view.sub && <p>{view.sub}</p>}
-          {view.histogram && <Chart histogram={view.histogram} deviation={view.deviation} />}
+          {view.histogram && (
+            <Chart
+              histogram={view.histogram}
+              deviation={view.deviation}
+              mine={score ? view.main : null}
+            />
+          )}
           {view.author && <p className="gp-dim">{view.author}</p>}
         </section>
         <button type="button" className="gp-btn" onClick={props.onAgain}>
@@ -86,11 +92,18 @@ export function GameResult(props: {
 }
 
 /** 点数の分布（校正済みの投稿だけ）。色の付いた棒が今の結果で、その上に「あなたはここ！」と今の偏差値 */
-function Chart({ histogram, deviation }: { histogram: HistogramView; deviation: string | null }) {
+function Chart(props: {
+  histogram: HistogramView;
+  deviation: string | null;
+  /** 自分の点数（「42 点」）。図は絵として読まれ、中の札は読み上げられないので、説明の文に入れる */
+  mine: string | null;
+}) {
+  const { histogram, deviation, mine } = props;
   const { from, to, mineAt } = histogram;
   const label =
     `みんなの点数の分布（${from} 点から ${to} 点）` +
-    (mineAt !== null && deviation ? `。あなたの偏差値は ${deviation}` : "");
+    (mineAt !== null && mine ? `。あなたは ${mine}` : "") +
+    (mineAt !== null && deviation ? `、偏差値 ${deviation}` : "");
   return (
     <>
       <div

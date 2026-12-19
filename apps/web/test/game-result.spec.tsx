@@ -86,9 +86,13 @@ describe("GameResult", () => {
     const html = render(calibrated);
     expect(html.split("data-mine").length - 1).toBe(1);
     expect(html).toContain("--at:0.375");
-    expect(html).toContain("あなたの偏差値は 62.0");
+    // 図は絵として読まれる。自分の点数と偏差値を説明の文に入れる
+    expect(html).toContain(
+      'aria-label="みんなの点数の分布（0 点から 80 点）。あなたは 42 点、偏差値 62.0"',
+    );
     const waiting = render({ ...calibrated, deviation: null, word: null });
     expect(text(waiting)).toContain("あなたはここ！ 0 みんなの点数");
+    expect(waiting).toContain('aria-label="みんなの点数の分布（0 点から 80 点）。あなたは 42 点"');
     expect(text(waiting)).not.toContain("好評！");
   });
 
