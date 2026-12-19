@@ -75,8 +75,11 @@ describe("gameView", () => {
       of({ kind: "ENDED", ...session, result });
     expect(ended({ via: "guest", score: 12, frames: 180, scoreable: true })).toEqual({
       kind: "result",
+      title: "まるタップ",
+      byline: null,
       main: "12 点",
       sub: null,
+      word: null,
       like: null,
       canReport: false,
       deviation: null,
@@ -91,8 +94,11 @@ describe("gameView", () => {
     });
     expect(ended({ via: "timeout", scoreable: true })).toEqual({
       kind: "result",
+      title: "まるタップ",
+      byline: null,
       main: "—",
       sub: "時間切れ",
+      word: null,
       like: null,
       canReport: false,
       deviation: null,
@@ -103,8 +109,11 @@ describe("gameView", () => {
     });
     expect(ended({ via: "error", scoreable: true })).toEqual({
       kind: "result",
+      title: "まるタップ",
+      byline: null,
       main: "—",
       sub: "エラー",
+      word: null,
       like: null,
       canReport: false,
       deviation: null,
@@ -158,10 +167,11 @@ describe("gameView", () => {
       const v = of(ended, null, lookup, likedHere);
       return v.kind === "result" ? v.like : undefined;
     };
-    expect(likeOf(found)).toEqual({ liked: false });
-    expect(likeOf(found, true)).toEqual({ liked: true });
+    expect(likeOf(found)).toEqual({ liked: false, count: null });
+    expect(likeOf(found, true)).toEqual({ liked: true, count: null });
     expect(likeOf({ kind: "found", post: { ...found.post, liked: true } })).toEqual({
       liked: true,
+      count: null,
     });
     // 投稿が読めていない（まだ・API が落ちている）ときは、送れないので出さない
     expect(likeOf(null, true)).toBeNull();
@@ -177,7 +187,7 @@ describe("gameView", () => {
           like: unknown;
         }
       ).like,
-    ).toEqual({ liked: false });
+    ).toEqual({ liked: false, count: null });
   });
 
   it("R-run.A14-5 結果の幕の通報: 投稿が読めているときだけ出す", () => {
@@ -265,6 +275,8 @@ describe("gameView", () => {
         { ratio: 0, mine: false },
         { ratio: 0.5, mine: false },
       ],
+      // 2 本目の棒の中心。「あなたはここ！」を置く位置
+      mineAt: 0.375,
     });
     // 分布の外の点数は端の棒
     expect(guest(100000)?.bars.map((b) => b.mine)).toEqual([false, false, false, true]);
@@ -289,6 +301,78 @@ describe("gameView", () => {
     expect(v).not.toHaveProperty("histogram");
     expect(v).toMatchObject({ stats: { plays: 120, likes: 7 } });
     expect((v as { stats: object }).stats).not.toHaveProperty("histogram");
+  });
+
+  it("R-run.A14-12 結果の幕の題と、その下の 1 行: 「@<作者>・n 回あそばれた」。プレイ数は校正済みだけ。投稿が読めていなければ題だけ", () => {
+    const ended: SessionState = {
+      kind: "ENDED",
+      ...session,
+      result: { via: "guest", score: 3, frames: 180, scoreable: true },
+    };
+    const big: PostLookup = {
+      kind: "found",
+      post: {
+        ...found.post,
+        title: "ほしキャッチ",
+        stats: { plays: 1204, likes: 7, histogram: BINS },
+      },
+    };
+    expect(of(ended, null, big)).toMatchObject({
+      title: "ほしキャッチ",
+      byline: "@taku-sakuma・1,204 回あそばれた",
+    });
+    expect(of(ended, null, found)).toMatchObject({ title: "まるタップ", byline: "@taku-sakuma" });
+    expect(of(ended, null, null)).toMatchObject({ title: "まるタップ", byline: null });
+    // 時間切れ・エラーの結果にも出す
+    expect(
+      of({ kind: "ENDED", ...session, result: { via: "timeout", scoreable: true } }, null, big),
+    ).toMatchObject({ title: "ほしキャッチ", byline: "@taku-sakuma・1,204 回あそばれた" });
+  });
+
+  it("R-run.A14-12 ひとこと: 今の偏差値が届いた点数のある結果だけ。境と言葉はランの結果と同じ（60 以上 神回！、50 以上 好評！、それ未満 まずまず）。放送事故は出さない", () => {
+    const guest: SessionState = {
+      kind: "ENDED",
+      ...session,
+      result: { via: "guest", score: 3, frames: 180, scoreable: true },
+    };
+    const wordAt = (state: SessionState, value: number | null) => {
+      const v = of(state, null, calibrated, false, value);
+      return v.kind === "result" ? v.word : undefined;
+    };
+    expect(wordAt(guest, 60)).toBe("神回！");
+    expect(wordAt(guest, 59.9)).toBe("好評！");
+    expect(wordAt(guest, 50)).toBe("好評！");
+    expect(wordAt(guest, 49.9)).toBe("まずまず");
+    // どんなに低くても「放送事故」にしない（ゲームページにミスは無い）
+    expect(wordAt(guest, 20)).toBe("まずまず");
+    // まだ届いていない・校正前
+    expect(wordAt(guest, null)).toBeNull();
+    for (const via of ["timeout", "error"] as const) {
+      expect(
+        wordAt({ kind: "ENDED", ...session, result: { via, scoreable: true } }, 62.3),
+      ).toBeNull();
+    }
+  });
+
+  it("R-run.A14-12 いいねのボタンに出す数: 校正済みの投稿だけ。このページで押した分を足す", () => {
+    const ended: SessionState = {
+      kind: "ENDED",
+      ...session,
+      result: { via: "guest", score: 3, frames: 180, scoreable: true },
+    };
+    expect(of(ended, null, calibrated)).toMatchObject({ like: { liked: false, count: 7 } });
+    expect(of(ended, null, calibrated, true)).toMatchObject({ like: { liked: true, count: 8 } });
+    expect(of(ended, null, found)).toMatchObject({ like: { liked: false, count: null } });
+  });
+
+  it("R-run.A14-12 「あなたはここ！」の位置は自分の棒の中心。印の無い図（時間切れ・エラー）には無い", () => {
+    const at = (result: Extract<SessionState, { kind: "ENDED" }>["result"]) => {
+      const v = of({ kind: "ENDED", ...session, result }, null, calibrated);
+      return v.kind === "result" ? v.histogram?.mineAt : undefined;
+    };
+    expect(at({ via: "guest", score: 0, frames: 180, scoreable: true })).toBe(0.125);
+    expect(at({ via: "guest", score: 100000, frames: 180, scoreable: true })).toBe(0.875);
+    expect(at({ via: "timeout", scoreable: true })).toBeNull();
   });
 
   it("遊べていたゲームを Host が止めたときは「止めました」（遷移、プロトコル違反）", () => {

@@ -1,6 +1,7 @@
 // ゲームページ（run#A.14）に出すものの組み立て。公開後のページなので、
 // 作者向けの情報（Guest の例外の文面、入力ログ、速度）は出さない（run#A.12、product#9）。
 import { type GameMeta, histogramIndex, type SessionState } from "@gamefeed/domain";
+import { WORD_TEXT, wordOf } from "../run/channel.ts";
 import type { Halt } from "../single/player.ts";
 import type { PostLookup, PostStats } from "./api.ts";
 import { gameShareText } from "./single-play.ts";
@@ -14,6 +15,8 @@ export interface HistogramView {
   to: number;
   /** `ratio` は最大の件数に対する比（0〜1）。`mine` は今の結果の点数の入る棒 */
   bars: { ratio: number; mine: boolean }[];
+  /** 自分の棒の中心の、図の幅に対する位置（0〜1）。「あなたはここ！」を置く。印が無ければ null */
+  mineAt: number | null;
 }
 
 export type GameView =
@@ -25,9 +28,19 @@ export type GameView =
   /** `like` は、投稿が読めていて、いいねを送れるときだけ（null なら出さない） */
   | {
       kind: "result";
+      /** 題。投稿が読めていれば投稿のもの、読めていなければゲームのメタ宣言のもの */
+      title: string;
+      /** 題の下の 1 行。「@<作者>・n 回あそばれた」（プレイ数は校正済みだけ）。投稿が読めていなければ null */
+      byline: string | null;
       main: string;
       sub: string | null;
-      like: { liked: boolean } | null;
+      /**
+       * ひとこと（run#A.14 の「結果の幕の並び」）。境と言葉はランの結果と同じ（hd#A.6）。
+       * 今の偏差値が届いた、点数のある結果だけ。ゲームページにミスは無いので「放送事故」は出ない
+       */
+      word: string | null;
+      /** `count` はいいね数（校正済みの投稿だけ。無ければ null） */
+      like: { liked: boolean; count: number | null } | null;
       /** 通報を出すか。いいねと同じく、投稿が読めているときだけ */
       canReport: boolean;
       /** 「今の偏差値」（product#5.3）。小数 1 桁。点数のある結果で、値が届いているときだけ */
@@ -83,6 +96,7 @@ export function gameView(p: {
       from: first.from,
       to: last.to,
       bars: bins.map((b, i) => ({ ratio: b.count / most, mine: i === mine })),
+      mineAt: mine === null ? null : (mine + 0.5) / bins.length,
     };
   };
   switch (state.kind) {
@@ -102,14 +116,27 @@ export function gameView(p: {
       return { kind: "playing" };
     case "ENDED": {
       const r = state.result;
-      const like = found ? { liked: found.liked || p.likedHere } : null;
+      const like = found
+        ? { liked: found.liked || p.likedHere, count: stats ? stats.likes : null }
+        : null;
       const canReport = found !== null;
+      const title = found?.title ?? state.meta.title;
+      const byline = found
+        ? `@${found.handle}${stats ? `・${stats.plays.toLocaleString("ja-JP")} 回あそばれた` : ""}`
+        : null;
       if (r.via === "guest") {
         const deviation = p.deviation === null ? null : p.deviation.toFixed(1);
+        const word =
+          p.deviation === null
+            ? null
+            : wordOf({ miss: false, replied: true, deviation: p.deviation });
         return {
           kind: "result",
+          title,
+          byline,
           main: `${r.score} 点`,
           sub: null,
+          word: word ? WORD_TEXT[word] : null,
           like,
           canReport,
           deviation,
@@ -121,14 +148,17 @@ export function gameView(p: {
               ? `つくった人は ${found.authorScore} 点`
               : null,
           // 題は投稿のもの。読めていなければ、ゲームのメタ宣言の題
-          shareText: gameShareText(found?.title ?? state.meta.title, r.score),
+          shareText: gameShareText(title, r.score),
         };
       }
       const sub = r.via === "timeout" ? "時間切れ" : "エラー";
       return {
         kind: "result",
+        title,
+        byline,
         main: "—",
         sub,
+        word: null,
         like,
         canReport,
         deviation: null,
