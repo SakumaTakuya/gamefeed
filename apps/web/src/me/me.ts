@@ -91,7 +91,7 @@ export interface RowView {
   label: string;
   /** 放送中か（札の色を変える） */
   on: boolean;
-  /** 「ランに入りました」の印 */
+  /** 「エンドレスに入りました」の印 */
   inRun: boolean;
   /**
    * 静止サムネの URL。公開している行で `thumb` が true のときだけ（mc#A.13、#352）。ほかは null で、「？」の枠を出す。
@@ -104,7 +104,7 @@ export interface RowView {
   card: "on" | "draft" | "off";
   /** 数の出し方。公開している行は印と数、非公開は「n 回あそばれた」、ほかは出さない */
   counts: "stats" | "played" | "none";
-  /** 札の隣のひとこと（「ランに入りました」「準備中（数分）」「共有できます」） */
+  /** 札の隣のひとこと（「エンドレスに入りました」「準備中（数分）」「共有できます」） */
   badge: { text: string; tone: "run" | "dim" } | null;
   /** 校正までの残り。5 目盛りのうち点く数と、文 */
   meter: { lit: number; text: string } | null;
@@ -144,7 +144,7 @@ export function rowView(g: MyGameRow): RowView {
   } else if (published) {
     if (g.calibration === "invalid") {
       // サムネはずっと無いので、「準備中」を出し続けない
-      notes.push("ランには出ません（ゲームページでは遊べます）。直すなら新しい下書きで");
+      notes.push("エンドレスには出ません（ゲームページでは遊べます）。直すなら新しい下書きで");
     } else if (g.calibration === "review") {
       notes.push("運営が確認しています");
     }
@@ -174,7 +174,7 @@ export function rowView(g: MyGameRow): RowView {
     card: published ? "on" : g.status === "draft" ? "draft" : "off",
     counts: published ? "stats" : g.status === "unpublished" ? "played" : "none",
     badge: inRun
-      ? { text: "ランに入りました", tone: "run" }
+      ? { text: "エンドレスに入りました", tone: "run" }
       : uncalibrated
         ? // 公開の直後はリンクの絵が「？」なので、送ってよい合図にする（#307 の d）
           { text: g.thumb ? "共有できます" : "準備中（数分）", tone: "dim" }
@@ -186,8 +186,8 @@ export function rowView(g: MyGameRow): RowView {
             // 残り 0 は、件数は足りたが分布の検査にまだ通っていない。「あと 0 回」とは書かない
             text:
               g.calibration_remaining > 0
-                ? `ランに入るまで あと ${g.calibration_remaining} 回`
-                : "もう少し遊ばれるとランに入ります",
+                ? `エンドレスに入るまで あと ${g.calibration_remaining} 回`
+                : "もう少し遊ばれるとエンドレスに入ります",
           }
         : null,
     thumb: published && g.thumb ? `/api/posts/${id}/thumb` : null,

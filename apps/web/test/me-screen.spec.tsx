@@ -118,7 +118,7 @@ describe("R-mc.A13-3 / A13-5 ログイン後", () => {
   it("放送中のカード: 札、ひとこと、題、数。主な操作「共有する」だけがボタン、ほかは文字のリンク", () => {
     const html = draw({ kind: "games", games: [games[0] as MyGameRow] });
     const t = text(html);
-    expect(t).toContain("放送中 ランに入りました ゲーム1 プレイ 11 いいね 1");
+    expect(t).toContain("放送中 エンドレスに入りました ゲーム1 プレイ 11 いいね 1");
     expect(html).toContain(`href="/g/${games[0]?.post_id}"`);
     // X のマークと「共有する」（run#A.11 と同じ部品）。黄色いボタンは「共有する」だけ
     expect(html).toMatch(/class="me-pill me-pill-main"[^>]*>共有する</);
@@ -130,7 +130,7 @@ describe("R-mc.A13-3 / A13-5 ログイン後", () => {
   it("未校正のカード: 「準備中（数分）」と、5 目盛りのメーター（点く数は 5 − 残り）", () => {
     const html = draw({ kind: "games", games: [games[1] as MyGameRow] });
     expect(text(html)).toContain(
-      "放送中 準備中（数分） ゲーム2 プレイ 12 いいね 2 ランに入るまで あと 3 回",
+      "放送中 準備中（数分） ゲーム2 プレイ 12 いいね 2 エンドレスに入るまで あと 3 回",
     );
     expect(count(html, 'class="me-pip me-pip-on"')).toBe(2);
     expect(count(html, 'class="me-pip"')).toBe(3);
