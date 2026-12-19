@@ -78,7 +78,7 @@ async function loadPlan(fromRun: string | null): Promise<Loaded> {
     return { kind: "ok", plan: result.plan, record: opened.record, own: opened.own };
   }
   if (result.error === "failed") {
-    return { kind: "failed", message: `ランを作れませんでした（${result.status}）。` };
+    return { kind: "failed", message: `エンドレスを始められませんでした（${result.status}）。` };
   }
   return { kind: result.error };
 }
@@ -221,9 +221,9 @@ function Attempt(props: {
           {loaded.kind === "no_games" && <p>遊べるゲームがまだありません。</p>}
           {loaded.kind === "run_not_found" && (
             <>
-              <p>このランは見つかりませんでした。</p>
+              <p>この記録は見つかりませんでした。</p>
               <button type="button" className="ch-button" onClick={() => onAgain()}>
-                新しいランで遊ぶ
+                エンドレスを遊ぶ
               </button>
             </>
           )}

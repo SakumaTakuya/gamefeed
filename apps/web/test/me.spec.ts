@@ -63,18 +63,18 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
     // 札の隣のひとことと、5 目盛りのメーター（R-mc.A13-5）。点く数は 5 − 残り
     expect(rowView(game({ thumb: false }))).toMatchObject({
       badge: { text: "準備中（数分）", tone: "dim" },
-      meter: { lit: 3, text: "ランに入るまで あと 2 回" },
+      meter: { lit: 3, text: "エンドレスに入るまで あと 2 回" },
       notes: [],
     });
     expect(rowView(game({ thumb: true })).badge).toEqual({ text: "共有できます", tone: "dim" });
     expect(rowView(game({ calibration_remaining: 5 })).meter).toEqual({
       lit: 0,
-      text: "ランに入るまで あと 5 回",
+      text: "エンドレスに入るまで あと 5 回",
     });
     // 残り 0（件数は足りたが、検査がまだ）でも 5 つまで。範囲の外の値で崩れない
     expect(rowView(game({ calibration_remaining: 0 })).meter).toEqual({
       lit: 5,
-      text: "もう少し遊ばれるとランに入ります",
+      text: "もう少し遊ばれるとエンドレスに入ります",
     });
     expect(rowView(game({ calibration_remaining: 9 })).meter?.lit).toBe(0);
     expect(rowView(game({ calibration_remaining: undefined })).meter).toBeNull();
@@ -85,7 +85,7 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
       game({ calibration: "invalid", thumb: false, calibration_remaining: undefined }),
     );
     expect(v.notes).toEqual([
-      "ランには出ません（ゲームページでは遊べます）。直すなら新しい下書きで",
+      "エンドレスには出ません（ゲームページでは遊べます）。直すなら新しい下書きで",
     ]);
     expect(v.inRun).toBe(false);
     expect(v.badge).toBeNull();
@@ -99,10 +99,10 @@ describe("R-mc.A13-3 一覧の行（rowView）", () => {
     expect(v.notes).toEqual(["運営が確認しています"]);
   });
 
-  it("calibrated は「ランに入りました」の印だけ", () => {
+  it("calibrated は「エンドレスに入りました」の印だけ", () => {
     const v = rowView(game({ calibration: "calibrated", calibration_remaining: undefined }));
     expect(v.inRun).toBe(true);
-    expect(v.badge).toEqual({ text: "ランに入りました", tone: "run" });
+    expect(v.badge).toEqual({ text: "エンドレスに入りました", tone: "run" });
     expect(v.meter).toBeNull();
     expect(v.notes).toEqual([]);
   });

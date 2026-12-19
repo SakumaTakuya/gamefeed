@@ -152,7 +152,7 @@ describe("R-run.A12-1 authorScoreText（試遊ページの文面）", () => {
     const pub = { published: true };
     expect(authorScoreText({ kind: "recorded", authorScore: 12 }, session(), pub)).toEqual({
       main: "作者の点 12",
-      hint: "この結果を記録しました。これから始まるランの基準になります",
+      hint: "この結果を記録しました。これから始まるエンドレスの基準になります",
     });
     expect(
       authorScoreText({ kind: "recorded", authorScore: null }, session({ speed: 1.5 }), pub),
