@@ -83,9 +83,10 @@ export function Band(props: {
   if (turn === null) {
     return (
       <header className="ch-band">
-        <span>GameFeed</span>
-        <span>{label ?? "エンドレス"}</span>
+        {/* ランの外では、左の「GameFeed」でホームへ戻る。種類は右（hd#A.3、#301） */}
+        <a href="/">GameFeed</a>
         <span />
+        <span className="ch-band-label">{label ?? "エンドレス"}</span>
       </header>
     );
   }

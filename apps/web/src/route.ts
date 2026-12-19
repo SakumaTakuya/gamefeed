@@ -1,6 +1,7 @@
 // パスから画面を決める。ルーターのライブラリは、画面が増えてから入れる。
 
 export type Route =
+  /** ホーム（選ぶ場所。hd#A.12、#301）。知らないパスもここ */
   | { page: "home" }
   | { page: "draft"; postId: string }
   /** ゲームページ。公開済みのゲームを 1 本だけ遊ぶ（run#A.14） */
@@ -11,7 +12,7 @@ export type Route =
   | { page: "harness"; postId: string }
   /** 「作る」ページ。つなぎ方と、自分のゲーム一覧（mc#A.13） */
   | { page: "me" }
-  /** エンドレスのスタート画面。fromRun があれば、そのランの山札で新しいランを作る（run#A.14） */
+  /** エンドレスの表紙（`/play`）。fromRun があれば（`/r/`）、そのランの山札で新しいランを作る（run#A.14） */
   | { page: "run"; fromRun: string | null };
 
 /** 試遊 URL は `<app-origin>/draft/<post_id>`（mc#A.9）。 */
@@ -35,7 +36,7 @@ export function routeOf(pathname: string): Route {
   const harness = HARNESS.exec(pathname);
   if (harness?.[1]) return { page: "harness", postId: harness[1] };
   if (pathname === "/me" || pathname === "/me/") return { page: "me" };
-  if (pathname === "/") return { page: "run", fromRun: null };
+  if (pathname === "/play" || pathname === "/play/") return { page: "run", fromRun: null };
   const shared = SHARED_RUN.exec(pathname);
   if (shared?.[1]) return { page: "run", fromRun: shared[1] };
   return { page: "home" };

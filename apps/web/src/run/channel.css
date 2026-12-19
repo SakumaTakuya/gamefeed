@@ -64,6 +64,18 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
+.ch-band a {
+  justify-self: start;
+  color: var(--osd);
+  text-decoration: none;
+  /* 押せる高さを帯いっぱいに取る */
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+.ch-band-label {
+  justify-self: end;
+}
 .ch-rating[data-trend="down"] {
   color: var(--down);
 }

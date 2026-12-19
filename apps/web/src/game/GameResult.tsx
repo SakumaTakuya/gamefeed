@@ -76,7 +76,7 @@ export function GameResult(props: {
           />
         )}
         <div className="gp-foot">
-          <a href="/">ほかのゲームを続けて遊ぶ</a>
+          <a href="/play">ほかのゲームを続けて遊ぶ</a>
           {view.canReport &&
             (props.reportNote ? (
               <p className="gp-dim">{props.reportNote}</p>
