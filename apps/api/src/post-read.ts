@@ -13,9 +13,9 @@ import {
   histogram,
   SCORE_MAX,
 } from "@gamefeed/domain";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { postStats, posts, users } from "./db/schema.ts";
+import { games, postStats, posts, users } from "./db/schema.ts";
 import { MANUAL_THUMB_KEY } from "./manual-thumb.ts";
 
 /** ULID（dm#A.1）。形の違う ID は DB を引かずに「無い」 */
@@ -124,6 +124,63 @@ export async function readPublicPost(
     author_score: row.calibration === "calibrated" ? null : row.authorScore,
     thumb: hasThumb(row.thumbKey),
   };
+}
+
+/** 一覧の 1 本（ホームの「新しいゲーム」。hd#A.12）。出すのは題・動詞・作者の `handle`・サムネの有無だけ */
+export interface ListedPost {
+  post_id: string;
+  title: string;
+  /** 動詞（内容の `meta.verb`）。サムネが無い投稿の枠に出す */
+  verb: string;
+  author: { handle: string };
+  thumb: boolean;
+}
+
+/** 一覧の本数の上限と既定（hd#A.12 は 3 本。暫定） */
+export const NEW_POSTS_MAX = 12;
+export const NEW_POSTS_DEFAULT = 3;
+
+/** `limit` の問い合わせ文字列。無ければ既定、1〜`NEW_POSTS_MAX` の整数の 10 進表記でなければ null */
+export function parseListLimit(raw: string | undefined): number | null {
+  if (raw === undefined) return NEW_POSTS_DEFAULT;
+  if (!/^[1-9][0-9]?$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= NEW_POSTS_MAX ? n : null;
+}
+
+/**
+ * 新しく公開されたゲーム（`GET /api/posts?order=new`。hd#A.12）。
+ * 出すのは、投稿状態が `public`（一覧に出るのは `public` だけ。mo#A.3）で、校正済みのもの。公開の新しい順。
+ * 読むだけで何も書かない
+ */
+export async function listNewPosts(db: Db, limit: number): Promise<ListedPost[]> {
+  const rows = await db
+    .select({
+      id: posts.id,
+      title: posts.title,
+      verb: sql<string | null>`${games.meta} ->> 'verb'`,
+      handle: users.handle,
+      thumbKey: posts.thumbKey,
+    })
+    .from(posts)
+    .innerJoin(users, eq(users.id, posts.userId))
+    .innerJoin(games, eq(games.hash, posts.gameHash))
+    .where(
+      and(
+        eq(posts.calibration, "calibrated"),
+        sql`(select status from post_status where id = ${posts.id}) = 'public'`,
+      ),
+    )
+    // 同じ時刻なら ID（ULID）の新しい順。並びを決め切る
+    .orderBy(desc(posts.publishedAt), desc(posts.id))
+    .limit(limit);
+  return rows.map((r) => ({
+    post_id: r.id,
+    title: r.title,
+    verb: r.verb ?? "",
+    author: { handle: r.handle },
+    thumb: hasThumb(r.thumbKey),
+  }));
 }
 
 /** `score` の問い合わせ文字列。0 以上 `SCORE_MAX` 以下の整数の 10 進表記だけ（pr#A.8 の点数の範囲） */

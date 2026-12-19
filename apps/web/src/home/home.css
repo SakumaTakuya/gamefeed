@@ -98,6 +98,65 @@
   font-size: 19px;
   font-weight: 900;
 }
+/* 新しいゲーム。3 本を横に並べる */
+.hm-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hm-new ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.hm-new a {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hm-thumb {
+  height: 92px;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  overflow: hidden;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.25;
+  background: #2c6170;
+  color: #f7d154;
+}
+.hm-thumb[data-tone="1"] {
+  background: #3f8376;
+  color: #fff;
+}
+.hm-thumb[data-tone="2"] {
+  background: #22093c;
+  color: #7df9ff;
+}
+.hm-game-title {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-game-by {
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hm-make {
   margin-top: auto;
   display: flex;

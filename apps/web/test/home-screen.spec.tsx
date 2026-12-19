@@ -12,7 +12,7 @@ const text = (html: string) =>
 describe("R-hd.A12-1 ホーム", () => {
   it("上から、帯、エンドレスのカード（これまでの最高、「はじめる」）、赤い帯「ゲームをつくる」", () => {
     const html = renderToStaticMarkup(
-      <HomeScreen slotName="ゴールデン" best={{ reached: 23, avg: 58.2 }} />,
+      <HomeScreen slotName="ゴールデン" best={{ reached: 23, avg: 58.2 }} games={[]} />,
     );
     expect(text(html)).toBe(
       "GameFeed ゴールデン ずっと続く エンドレス これまでの最高 23 本 ／ 総合偏差値 58.2 はじめる " +
@@ -21,7 +21,7 @@ describe("R-hd.A12-1 ホーム", () => {
   });
 
   it("「はじめる」は `/endless` へ、「ゲームをつくる」は `/me` へ。開いたら 1 回押せば遊べる", () => {
-    const html = renderToStaticMarkup(<HomeScreen slotName="朝の部" best={null} />);
+    const html = renderToStaticMarkup(<HomeScreen slotName="朝の部" best={null} games={[]} />);
     expect(html).toContain('<a class="hm-btn" href="/endless">はじめる</a>');
     expect(html).toContain('<a class="hm-make" href="/me">');
     // リンクはこの 2 本だけ（帯の「GameFeed」は、ここがホームなのでリンクにしない）
@@ -29,15 +29,48 @@ describe("R-hd.A12-1 ホーム", () => {
   });
 
   it("R-hd.A12-2 この端末に記録が無ければ、最高の行を出さない", () => {
-    const html = renderToStaticMarkup(<HomeScreen slotName="深夜の部" best={null} />);
+    const html = renderToStaticMarkup(<HomeScreen slotName="深夜の部" best={null} games={[]} />);
     expect(text(html)).toBe(
       "GameFeed 深夜の部 ずっと続く エンドレス はじめる ゲームをつくる AI に頼んで、数秒のゲームを出す ›",
     );
   });
 
-  it("「今日の特番」と「新しいゲーム」は、まだ出さない（デイリーと、読む API ができてから）", () => {
-    const html = renderToStaticMarkup(<HomeScreen slotName="ゴールデン" best={null} />);
+  it("「今日の特番」は、まだ出さない（デイリーができてから）。新しいゲームが 1 本も無ければ、見出しごと出さない", () => {
+    const html = renderToStaticMarkup(<HomeScreen slotName="ゴールデン" best={null} games={[]} />);
     expect(html).not.toContain("今日の特番");
     expect(html).not.toContain("新しいゲーム");
+  });
+
+  it("R-hd.A12-3 新しいゲーム: エンドレスのカードと赤い帯の間に、題と作者。押すとゲームページ", () => {
+    const A = "01M782MV00TMYMTHTGG5C6KS01";
+    const B = "01M782MV00TMYMTHTGG5C6KS02";
+    const html = renderToStaticMarkup(
+      <HomeScreen
+        slotName="ゴールデン"
+        best={null}
+        games={[
+          {
+            postId: A,
+            title: "ほしキャッチ",
+            verb: "うけとめろ！",
+            handle: "taku-sakuma",
+            thumb: true,
+          },
+          { postId: B, title: "もぐらたたき", verb: "たたけ！", handle: "newbie", thumb: false },
+        ]}
+      />,
+    );
+    expect(text(html)).toBe(
+      "GameFeed ゴールデン ずっと続く エンドレス はじめる 新しいゲーム " +
+        "ほしキャッチ @taku-sakuma たたけ！ もぐらたたき @newbie " +
+        "ゲームをつくる AI に頼んで、数秒のゲームを出す ›",
+    );
+    expect(html).toContain(`<a href="/g/${A}">`);
+    expect(html).toContain(`<a href="/g/${B}">`);
+    // サムネがあれば絵（飾り。題は隣に文字で出ている）、無ければ色の地に動詞
+    expect(html).toContain(
+      `<img class="hm-thumb" src="/api/posts/${A}/thumb" alt="" loading="lazy"/>`,
+    );
+    expect(html).not.toContain(`/api/posts/${B}/thumb`);
   });
 });
