@@ -1,6 +1,6 @@
 /**
  * `GET /api/posts/{id}`（公開済みの投稿を読む。ゲームページが使う）の integration テスト。
- * R-mo.A3-1 の直リンクの部分（moderation.md A.3、mcp.md A.9）。一覧 API はまだ無い。
+ * R-mo.A3-1 の直リンクの部分（moderation.md A.3、mcp.md A.9）と、一覧（`GET /api/posts?order=new`。hd#A.12）。
  * Postgres と Better Auth は本物（ログインは testUtils）、R2 / KV は fake。
  */
 
@@ -341,6 +341,113 @@ dbSuite("GET /api/posts/{id}（mo#A.3、mc#A.9）", () => {
   const statsOf = async (id: string) =>
     ((await (await get(id)).json()) as { stats: unknown }).stats;
   const dev = (id: string, query: string) => app.request(`/api/posts/${id}/deviation${query}`);
+
+  describe("GET /api/posts?order=new（ホームの「新しいゲーム」。hd#A.12、mo#A.3）", () => {
+    const list = (query = "?order=new") => app.request(`/api/posts${query}`);
+    const idsOf = async (query?: string) =>
+      ((await (await list(query)).json()) as { posts: { post_id: string }[] }).posts.map(
+        (p) => p.post_id,
+      );
+    /** 公開の時刻をずらす（新しい順を確かめる） */
+    const publishedAt = (id: string, iso: string) =>
+      db
+        .update(s.posts)
+        .set({ publishedAt: new Date(iso) })
+        .where(eq(s.posts.id, id));
+    async function calibrated(title: string, iso: string, userId = me.id): Promise<string> {
+      const id = await post(true, userId, title);
+      await setStats(id, "calibrated", DIST);
+      await publishedAt(id, iso);
+      return id;
+    }
+
+    it("R-hd.A12-3 public で校正済みの投稿を、公開の新しい順に 3 本。題・動詞・作者の handle・サムネの有無を返す", async () => {
+      const a = await calibrated("いち", "2026-11-01T00:00:00Z");
+      const b = await calibrated("に", "2026-11-04T00:00:00Z");
+      const c = await calibrated("さん", "2026-11-02T00:00:00Z");
+      const d = await calibrated("よん", "2026-11-03T00:00:00Z");
+      await db
+        .update(s.posts)
+        .set({ thumbKey: `thumbs/${b}.webp` })
+        .where(eq(s.posts.id, b));
+      const res = await list();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+      const body = (await res.json()) as { posts: Record<string, unknown>[] };
+      expect(body.posts.map((p) => p.post_id)).toEqual([b, d, c]);
+      expect(body.posts[0]).toEqual({
+        post_id: b,
+        title: "に",
+        verb: expect.any(String),
+        author: { handle: "taku-sakuma" },
+        thumb: true,
+      });
+      expect(body.posts[1]).toMatchObject({ title: "よん", thumb: false });
+      expect((body.posts[0]?.verb as string).length).toBeGreaterThan(0);
+      expect(a).not.toBe(b);
+    });
+
+    it("R-mo.A3-1 一覧に出るのは public だけ。limited・下書き・非公開は、校正済みでも出ない", async () => {
+      const shown = await calibrated("みえる", "2026-11-01T00:00:00Z");
+      // limited（trust_score の低い作者）
+      await calibrated("かぎられた", "2026-11-05T00:00:00Z", newbie.id);
+      // 下書き
+      await post(false);
+      // 非公開
+      const gone = await calibrated("ひこうかい", "2026-11-06T00:00:00Z");
+      const r = await unpublishGame(deps, me.id, { post_id: gone });
+      expect(r.ok).toBe(true);
+      expect(await idsOf()).toEqual([shown]);
+    });
+
+    it("R-hd.A12-3 校正済みでない投稿（未校正・要確認・不成立）は出ない", async () => {
+      const shown = await calibrated("みえる", "2026-11-01T00:00:00Z");
+      for (const state of ["uncalibrated", "review", "invalid"] as const) {
+        const id = await post(true);
+        await setStats(id, state, DIST);
+        await publishedAt(id, "2026-11-09T00:00:00Z");
+      }
+      // 集計の行が無い、公開したばかりの投稿
+      await post(true);
+      expect(await idsOf()).toEqual([shown]);
+    });
+
+    it("R-hd.A12-3 limit は 1〜12。既定は 3。1 本も無ければ空の配列", async () => {
+      expect(await idsOf()).toEqual([]);
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        ids.push(await calibrated(`g${i}`, `2026-11-0${i + 1}T00:00:00Z`));
+      }
+      const newest = [...ids].reverse();
+      expect(await idsOf("?order=new")).toEqual(newest.slice(0, 3));
+      expect(await idsOf("?order=new&limit=1")).toEqual(newest.slice(0, 1));
+      expect(await idsOf("?order=new&limit=12")).toEqual(newest);
+      for (const bad of [
+        "?order=new&limit=0",
+        "?order=new&limit=13",
+        "?order=new&limit=x",
+        "",
+        "?order=old",
+      ]) {
+        const res = await list(bad);
+        expect(res.status, bad).toBe(400);
+        expect(await res.json()).toEqual({ error: "invalid_request" });
+      }
+    });
+
+    it("mc#A.5 応答は作者の name・email・id、頼んだ文、点数の分布を含まない。匿名で読め、主体を作らない", async () => {
+      await calibrated("みえる", "2026-11-01T00:00:00Z");
+      const text = await (await list()).text();
+      expect(text).not.toContain("Taku Sakuma");
+      expect(text).not.toContain("me@example.test");
+      expect(text).not.toContain(me.id);
+      expect(text).not.toMatch(/prompt|scores|histogram|trust/);
+      const actors = (await db.execute(sql`select count(*)::int as n from actors`)) as unknown as {
+        n: number;
+      }[];
+      expect(actors[0]?.n).toBe(0);
+    });
+  });
 
   it("R-mc.A9-1 GET /api/posts/:id/thumb は、見える投稿に本物のキーがあるときだけ画像を返す。投稿の thumb もそれに合わせる", async () => {
     const id = await post(true);
