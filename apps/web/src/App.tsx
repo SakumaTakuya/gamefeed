@@ -19,7 +19,19 @@ const MeSamples = import.meta.env.DEV
   ? lazy(() => import("./dev/MeSamples.tsx").then((m) => ({ default: m.MeSamples })))
   : null;
 
+// ゲームページの結果の幕の見本（#362。開発サーバだけ）
+const GameSamples = import.meta.env.DEV
+  ? lazy(() => import("./dev/GameSamples.tsx").then((m) => ({ default: m.GameSamples })))
+  : null;
+
 export function App() {
+  if (GameSamples && location.pathname === "/dev/game") {
+    return (
+      <Suspense fallback={null}>
+        <GameSamples />
+      </Suspense>
+    );
+  }
   if (ChannelSamples && location.pathname === "/dev/channel") {
     return (
       <Suspense fallback={null}>

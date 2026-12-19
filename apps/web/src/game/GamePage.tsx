@@ -10,18 +10,12 @@ import { GameFrame } from "../game-frame.tsx";
 import { gameUrl } from "../game-url.ts";
 import { HOST_STAGE } from "../host-stage.ts";
 import { deviceId } from "../run/device-id.ts";
-import { ShareButtons } from "../run/ShareButtons.tsx";
 import { useSinglePlayer } from "../single/use-single-player.ts";
 import { fetchDeviation, fetchPost, type PostLookup, sendLike } from "./api.ts";
+import { GameResult } from "./GameResult.tsx";
 import { REPORT_OPTIONS, type ReportResult, reportDraft, sendReport } from "./report.ts";
 import { sendSinglePlay, singlePlayBody } from "./single-play.ts";
-import {
-  type Counts,
-  gameView,
-  type HistogramView,
-  STOPPED_TEXT,
-  UNAVAILABLE_TEXT,
-} from "./view.ts";
+import { type Counts, gameView, STOPPED_TEXT, UNAVAILABLE_TEXT } from "./view.ts";
 
 const GAMES_ORIGIN: string | undefined = import.meta.env.VITE_GAMES_ORIGIN;
 
@@ -153,7 +147,23 @@ function Player({ postId, src }: { postId: string; src: string }) {
         {!dead && <GameFrame ref={frameRef} src={src} visible onLoad={player.frameLoaded} />}
 
         {/* Host の UI は iframe より上のレイヤに置く（se#A.3）。遊んでいる間は何もかぶせない */}
-        {view.kind !== "playing" && (
+        {view.kind === "result" && !reportOpen && (
+          <GameResult
+            view={view}
+            shareUrl={`${location.origin}/g/${postId}`}
+            reportNote={
+              reportState === "reported"
+                ? "通報しました"
+                : reportState === "own"
+                  ? "自分のゲームは通報できません"
+                  : null
+            }
+            onAgain={player.again}
+            onLike={like}
+            onReport={() => setReportOpen(true)}
+          />
+        )}
+        {view.kind !== "playing" && !(view.kind === "result" && !reportOpen) && (
           <div
             style={thumb ? { ...styles.overlay, ...thumb } : styles.overlay}
             data-thumb={thumb ? "" : undefined}
@@ -168,41 +178,6 @@ function Player({ postId, src }: { postId: string; src: string }) {
                 {view.stats && <Stats stats={view.stats} />}
                 <span>タップしてスタート</span>
               </button>
-            )}
-
-            {view.kind === "result" && !reportOpen && (
-              <>
-                <p style={styles.verb}>{view.main}</p>
-                {view.sub && <p>{view.sub}</p>}
-                {view.author && <p style={styles.author}>{view.author}</p>}
-                {view.deviation && (
-                  <p style={styles.deviation}>
-                    今の偏差値 <strong style={styles.deviationValue}>{view.deviation}</strong>
-                  </p>
-                )}
-                {view.histogram && <Histogram histogram={view.histogram} />}
-                {view.stats && <Stats stats={view.stats} />}
-                <button type="button" style={styles.button} onClick={player.again}>
-                  もう一回
-                </button>
-                {view.like && (
-                  <button
-                    type="button"
-                    style={view.like.liked ? styles.liked : styles.like}
-                    disabled={view.like.liked}
-                    aria-pressed={view.like.liked}
-                    onClick={like}
-                  >
-                    {view.like.liked ? "♥ いいね済み" : "♡ いいね"}
-                  </button>
-                )}
-                {view.shareText && (
-                  <ShareButtons
-                    target={{ text: view.shareText, url: `${location.origin}/g/${postId}` }}
-                    look={{ box: styles.row, x: styles.shareX, sheet: styles.share }}
-                  />
-                )}
-              </>
             )}
 
             {view.kind === "result" && reportOpen && (
@@ -260,26 +235,10 @@ function Player({ postId, src }: { postId: string; src: string }) {
               </>
             )}
 
-            {(view.kind === "result" || dead) && !reportOpen && (
+            {dead && (
               <a href="/" style={styles.link}>
                 ほかのゲームを続けて遊ぶ
               </a>
-            )}
-
-            {view.kind === "result" && view.canReport && !reportOpen && (
-              <>
-                {reportState === "reported" && <p style={styles.small}>通報しました</p>}
-                {reportState === "own" && <p style={styles.small}>自分のゲームは通報できません</p>}
-                {reportState !== "reported" && reportState !== "own" && (
-                  <button
-                    type="button"
-                    style={styles.reportLink}
-                    onClick={() => setReportOpen(true)}
-                  >
-                    通報
-                  </button>
-                )}
-              </>
             )}
           </div>
         )}
@@ -308,39 +267,6 @@ function Stats({ stats }: { stats: Counts }) {
       <span>▶ {stats.plays.toLocaleString("ja-JP")} プレイ</span>
       <span>♥ {stats.likes.toLocaleString("ja-JP")}</span>
     </span>
-  );
-}
-
-/** 点数の分布（校正済みの投稿だけ。product#9 の 5）。色の付いた棒が今の結果 */
-function Histogram({ histogram }: { histogram: HistogramView }) {
-  const mine = histogram.bars.some((b) => b.mine);
-  return (
-    <div
-      style={styles.histogram}
-      role="img"
-      aria-label={`みんなの点数の分布（${histogram.from} 点から ${histogram.to} 点）`}
-    >
-      <div style={styles.bars}>
-        {histogram.bars.map((bar, i) => (
-          <span
-            // 棒は並びが変わらない（区間の順）
-            // biome-ignore lint/suspicious/noArrayIndexKey: 区間の位置がそのまま識別子
-            key={i}
-            style={{
-              ...styles.bar,
-              // 0 件の区間も細い線で残す（区間があることは見せる）
-              height: `${Math.max(2, bar.ratio * 100)}%`,
-              background: bar.mine ? LOOK.tel : "rgba(255, 255, 255, 0.55)",
-            }}
-          />
-        ))}
-      </div>
-      <div style={styles.axis}>
-        <span>{histogram.from.toLocaleString("ja-JP")}</span>
-        <span>{mine ? "みんなの点数（色付きがあなた）" : "みんなの点数"}</span>
-        <span>{histogram.to.toLocaleString("ja-JP")}</span>
-      </div>
-    </div>
   );
 }
 
@@ -404,62 +330,10 @@ const styles = {
     fontSize: "0.9rem",
     color: LOOK.osd,
   },
-  histogram: { width: "min(100%, 16rem)" },
-  bars: {
-    display: "flex",
-    alignItems: "flex-end",
-    gap: "2px",
-    height: "3.5rem",
-    borderBottom: "1px solid rgba(255, 255, 255, 0.4)",
-  },
-  bar: { flex: 1, borderRadius: "2px 2px 0 0" },
-  axis: {
-    display: "flex",
-    justifyContent: "space-between",
-    gap: "0.5rem",
-    fontSize: "0.7rem",
-    opacity: 0.7,
-    marginTop: "0.2rem",
-    fontVariantNumeric: "tabular-nums",
-  },
-  author: { fontSize: "1rem", margin: 0, opacity: 0.9 },
-  // 共有の 2 つ（run#A.14）。「もう一回」といいねより小さく
-  share: { ...quietButton, fontSize: "0.9rem", padding: "0.5rem 1rem" },
-  shareX: {
-    ...quietButton,
-    fontSize: "0.9rem",
-    padding: "0.5rem 1.2rem",
-    textDecoration: "none",
-    display: "inline-flex",
-    alignItems: "center",
-  },
-  deviation: {
-    fontFamily: LOOK.osdFont,
-    fontWeight: 400,
-    fontSize: "1rem",
-    margin: 0,
-    color: LOOK.osd,
-  },
-  deviationValue: {
-    ...telop("1.8rem"),
-    color: "#ffffff",
-    textShadow: "none",
-    marginLeft: "0.3rem",
-    fontVariantNumeric: "tabular-nums",
-  },
   button: primaryButton,
   like: quietButton,
-  liked: { ...quietButton, cursor: "default", borderColor: LOOK.down, color: LOOK.down },
   small: { fontSize: "0.8rem", opacity: 0.7, margin: 0 },
   over: { fontSize: "0.8rem", color: LOOK.down, margin: 0 },
-  reportLink: {
-    all: "unset",
-    fontSize: "0.8rem",
-    opacity: 0.7,
-    padding: "0.7rem",
-    textDecoration: "underline",
-    cursor: "pointer",
-  },
   // 9:16 の枠に収まらない端末では、この中だけを縦に送る
   report: {
     display: "flex",

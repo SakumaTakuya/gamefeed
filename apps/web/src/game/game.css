@@ -1,0 +1,253 @@
+/* ゲームページの結果の幕（run.md A.14「結果の幕の並び」、host-design.md A.2、A.3）。
+   寸法は、キャンバス「GameFeed 主な画面」の「ゲームページ 結果」（#362）のもの。色の組はゴールデンに固定。 */
+.gp {
+  --ink: #0d0d1d;
+  --line: #33335c;
+  --tel: #ffe600;
+  --hot: #e6002d;
+  --osd: #3dff7f;
+  --dim: #aab0d6;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--ink);
+  color: #fff;
+  font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+}
+.gp p,
+.gp h1 {
+  margin: 0;
+}
+.gp button {
+  font: inherit;
+  cursor: pointer;
+}
+.gp-band {
+  flex-shrink: 0;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: #000;
+  color: var(--osd);
+  font-family: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.gp-band a {
+  color: var(--osd);
+  text-decoration: none;
+  /* 押せる高さを帯いっぱいに取る */
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+}
+.gp-pad {
+  flex-grow: 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 16px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.gp-head > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gp-title {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.gp-dim {
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 14px;
+}
+.gp-like {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  background: transparent;
+  color: #fff;
+  font-weight: 900;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.gp-like[aria-pressed="true"] {
+  border-color: #ff5a78;
+  color: #ff5a78;
+  cursor: default;
+}
+.gp-card {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: repeating-conic-gradient(from 0deg at 50% 46%, #15153a 0 9deg, #1e1e52 9deg 18deg);
+}
+.gp-tel {
+  font-family: "Dela Gothic One", "Zen Kaku Gothic New", "Hiragino Sans", sans-serif;
+  font-weight: 400;
+  color: var(--tel);
+  -webkit-text-stroke: 6px #000;
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--hot);
+  line-height: 1.2;
+}
+.gp-word {
+  font-size: 30px;
+  transform: rotate(-3deg);
+}
+.gp-score {
+  font-size: 64px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.gp-score small {
+  font-size: 22px;
+}
+.gp-osd {
+  font-family: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  font-weight: 400;
+  color: var(--osd);
+}
+.gp-chart {
+  position: relative;
+  align-self: stretch;
+  padding-top: 38px;
+}
+.gp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 88px;
+  border-bottom: 2px solid #fff;
+}
+.gp-bars span {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: rgba(255, 255, 255, 0.55);
+}
+.gp-bars span[data-mine] {
+  background: var(--tel);
+}
+/* 「あなたはここ！」の札と、札から棒へ下ろす線。位置は --at（図の幅に対する比） */
+.gp-here {
+  position: absolute;
+  top: 0;
+  left: clamp(4.6em, calc(var(--at) * 100%), calc(100% - 4.6em));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #000;
+  border: 2px solid var(--osd);
+  padding: 0 8px;
+  font-size: 14px;
+}
+.gp-here b {
+  font-weight: 400;
+  color: #fff;
+  font-size: 20px;
+}
+.gp-stem {
+  position: absolute;
+  top: 30px;
+  left: calc(var(--at) * 100%);
+  width: 2px;
+  height: 30px;
+  margin-left: -1px;
+  background: #fff;
+}
+.gp-axis {
+  align-self: stretch;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.gp-btn {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 99px;
+  padding: 13px;
+  background: var(--tel);
+  color: #000;
+  font-size: 19px;
+  font-weight: 900;
+  text-align: center;
+}
+.gp-share {
+  display: flex;
+  gap: 10px;
+}
+.gp-btn2 {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  background: transparent;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.gp-x {
+  width: 64px;
+  flex-shrink: 0;
+}
+.gp-sheet {
+  flex-grow: 1;
+}
+.gp-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gp-foot a {
+  color: #fff;
+  padding: 10px;
+}
+.gp-text {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 13px;
+  text-decoration: underline;
+}
