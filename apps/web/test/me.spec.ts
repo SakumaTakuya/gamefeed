@@ -2,9 +2,12 @@
 import { describe, expect, it } from "vitest";
 import {
   actionText,
+  connectPrompt,
+  FIRST_PROMPT,
   type MyGameRow,
   readActionReply,
   readGames,
+  openInAiUrl,
   rowView,
   shareTargetOf,
 } from "../src/me/me.ts";
@@ -232,5 +235,39 @@ describe("R-mc.A13-3 応答の読み方", () => {
       "反映できませんでした。もう一度試してください。",
     );
     expect(actionText({ kind: "failed", detail: "500" })).toBe("うまくいきませんでした（500）。");
+  });
+});
+
+describe("R-mc.A13-6 「<AI> で開く」のリンクと、Muse に頼む文", () => {
+  it("Muse は https://muse.ai/?prompt=、Claude は https://claude.ai/new?q= に、文を encodeURIComponent して付ける", () => {
+    expect(openInAiUrl("muse", "テスト")).toBe(
+      "https://muse.ai/?prompt=%E3%83%86%E3%82%B9%E3%83%88",
+    );
+    expect(openInAiUrl("claude", "テスト")).toBe(
+      "https://claude.ai/new?q=%E3%83%86%E3%82%B9%E3%83%88",
+    );
+  });
+
+  it("空白・記号・URL が入った文も、1 つの値として渡る（& や # で切れない）", () => {
+    const say = "a b&c=d#e?f/g 「か」";
+    for (const ai of ["muse", "claude"] as const) {
+      const url = new URL(openInAiUrl(ai, say));
+      const key = ai === "muse" ? "prompt" : "q";
+      expect([...url.searchParams.keys()]).toEqual([key]);
+      expect(url.searchParams.get(key)).toBe(say);
+      expect(url.hash).toBe("");
+    }
+    expect(new URL(openInAiUrl("muse", FIRST_PROMPT)).searchParams.get("prompt")).toBe(
+      FIRST_PROMPT,
+    );
+  });
+
+  it("Muse に頼む文は、コネクタの URL を入れた 1 文", () => {
+    expect(connectPrompt(ORIGIN)).toBe(
+      "https://gamefeed.example/api/mcp の MCP サーバー（GameFeed）につなぐカスタムコネクタを作って。",
+    );
+    expect(new URL(openInAiUrl("muse", connectPrompt(ORIGIN))).searchParams.get("prompt")).toBe(
+      connectPrompt(ORIGIN),
+    );
   });
 });

@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MeScreen, type MeState } from "../src/me/MeScreen.tsx";
-import { FIRST_PROMPT, type MyGameRow } from "../src/me/me.ts";
+import { connectPrompt, FIRST_PROMPT, type MyGameRow, openInAiUrl } from "../src/me/me.ts";
 
 const ORIGIN = "https://gamefeed.example";
 const noop = () => {};
@@ -67,10 +67,12 @@ describe("R-mc.A13-3 / A13-5 ログイン前", () => {
     expect(t).toContain("STEP 1 AI につなぐ");
     expect(t).toContain("STEP 2 AI に頼んで、遊んで確かめる");
     expect(t).toContain("STEP 3 公開する");
-    // STEP 1: コネクタの URL と「コピー」、AI の切り替え、手順
-    expect(t).toContain(`${ORIGIN}/api/mcp コピー Muse Claude`);
-    // STEP 2: 最初に頼む文と「文をコピー」
-    expect(t).toContain(`${FIRST_PROMPT} 文をコピー`);
+    // STEP 1（Muse）: AI の切り替えがいちばん上、頼む文、「Muse で開く」、「文をコピー」（#373）
+    expect(t).toContain(
+      `STEP 1 AI につなぐ Muse Claude ${connectPrompt(ORIGIN)} Muse で開く 文をコピー`,
+    );
+    // STEP 2: 最初に頼む文、「Muse で開く」、「文をコピー」
+    expect(t).toContain(`${FIRST_PROMPT} Muse で開く 文をコピー`);
     expect(FIRST_PROMPT).toBe(
       "GameFeed に投稿する、数秒で終わるミクロゲームを作って。まず下書きで投稿して、試遊の URL を教えて",
     );
@@ -88,14 +90,47 @@ describe("R-mc.A13-3 / A13-5 ログイン前", () => {
     expect(html).not.toContain("me-card");
   });
 
-  it("AI ごとの手順を切り替える（Muse / Claude）", () => {
-    const muse = text(draw({ kind: "guest" }, { ai: "muse" }));
-    const claude = text(draw({ kind: "guest" }, { ai: "claude" }));
-    expect(muse).toContain("Muse の設定");
-    expect(muse).not.toContain("claude.ai");
-    expect(claude).toContain("claude.ai");
-    expect(claude).not.toContain("Muse の設定");
+  it("R-mc.A13-6 Muse: STEP 1 は頼む文と「Muse で開く」。設定の手順と URL の箱は出さない", () => {
+    const html = draw({ kind: "guest" }, { ai: "muse" });
+    const t = text(html);
+    expect(t).toContain(
+      "文が入った Muse が開きます。送ると、Muse がコネクタを作ります。ブラウザが開いたら、Google でログインして「許可する」",
+    );
+    expect(t).toContain("文が入った Muse が開きます。送ると、AI が試遊のリンクをくれます");
+    expect(t).not.toContain("設定");
+    expect(t).not.toContain("claude.ai");
+    expect(html).not.toContain("me-url");
+    // 「開く」は 2 つ（STEP 1・2）。新しいタブで、文が入った Muse へ
+    const hrefs = [...html.matchAll(/<a [^>]*href="(https:\/\/muse\.ai\/[^"]*)"[^>]*>/g)];
+    expect(hrefs.map((m) => m[1]?.replace(/&amp;/g, "&"))).toEqual([
+      openInAiUrl("muse", connectPrompt(ORIGIN)),
+      openInAiUrl("muse", FIRST_PROMPT),
+    ]);
+    for (const m of hrefs) {
+      expect(m[0]).toContain('target="_blank"');
+      expect(m[0]).toContain('rel="noopener noreferrer"');
+      expect(m[0]).toContain("me-pill-main");
+    }
+    expect(html).not.toContain("claude.ai/new");
+    // 「文をコピー」は残す（リンクは非公式）
+    expect(count(t, "文をコピー")).toBe(2);
+  });
+
+  it("R-mc.A13-6 Claude: STEP 1 は URL・「コピー」・設定の手順のまま。「開く」は STEP 2 だけ", () => {
     const html = draw({ kind: "guest" }, { ai: "claude" });
+    const t = text(html);
+    expect(t).toContain(`STEP 1 AI につなぐ Muse Claude ${ORIGIN}/api/mcp コピー`);
+    expect(t).toContain("claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る");
+    expect(t).toContain("「接続」を押すとブラウザが開く。Google でログインして「許可する」");
+    expect(t).not.toContain("カスタムコネクタを作って");
+    expect(t).toContain(`${FIRST_PROMPT} Claude で開く 文をコピー`);
+    expect(t).toContain("文が入った Claude が開きます。送ると、AI が試遊のリンクをくれます");
+    const hrefs = [...html.matchAll(/<a [^>]*href="(https:\/\/claude\.ai\/[^"]*)"/g)];
+    expect(hrefs.map((m) => m[1]?.replace(/&amp;/g, "&"))).toEqual([
+      openInAiUrl("claude", FIRST_PROMPT),
+    ]);
+    expect(html).not.toContain("muse.ai");
+    expect(count(t, "文をコピー")).toBe(1);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Claude</);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Muse</);
   });
