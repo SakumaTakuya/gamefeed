@@ -45,8 +45,8 @@ curl -si -X POST https://gamefeed-seven.vercel.app/api/mcp -H 'content-type: app
 
 ### MC-1 Muse にコネクタを登録する
 
-1. Muse の設定からカスタムコネクタを追加し、URL に `https://gamefeed-seven.vercel.app/api/mcp` を入れる。
-2. 接続ボタンを押す。ブラウザ（またはアプリ内ブラウザ）で GameFeed のログイン画面が開く。
+1. Muse のチャットで、コネクタを作るよう頼む（Muse には、コネクタを足す設定が無い。2026-12-20、#373。それまでの手順は「Muse の設定からカスタムコネクタを追加し、URL を入れる」と書いていた）。文は「`https://gamefeed-seven.vercel.app/api/mcp` の MCP サーバー（GameFeed）につなぐカスタムコネクタを作って。」。「作る」ページの「Muse で開く」からでもよい。
+2. Muse が出す接続のボタンを押す。ブラウザ（またはアプリ内ブラウザ）で GameFeed のログイン画面が開く。
 3. 「Google でログイン」→ テストユーザーの Google アカウントでログイン。
 4. 同意画面（クライアント ID とスコープ `openid profile email offline_access` が表示される）で「許可する」。
 5. Muse に戻り、コネクタが「接続済み」になる。
