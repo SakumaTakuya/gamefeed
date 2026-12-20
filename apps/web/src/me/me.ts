@@ -43,8 +43,7 @@ export const LEAD = [
   "つなぐと、頼むだけで数秒のゲームが放送できます。",
 ] as const;
 
-/** STEP 2・3 のカードの文 */
-export const STEP2_NOTE = "AI が試遊のリンクをくれます";
+/** STEP 3 のカードの文 */
 export const STEP3_NOTE = "遊んでよければ、AI に「公開して」と頼む。数分で「放送中」になります。";
 
 /** コネクタの URL（`<app-origin>/api/mcp`） */
@@ -53,17 +52,39 @@ export const connectorUrl = (origin: string): string => `${origin}/api/mcp`;
 export type Ai = "muse" | "claude";
 export const AI_NAME: Record<Ai, string> = { muse: "Muse", claude: "Claude" };
 
-/** AI ごとの手順（`docs/manual-tests/muse-connect.md` の MC-1・MC-3 と同じ手順） */
-export const AI_STEPS: Record<Ai, readonly string[]> = {
-  muse: [
-    "Muse の設定で「カスタムコネクタを追加」を選び、上の URL を貼る",
-    "「接続」を押すとブラウザが開く。Google でログインして「許可する」",
-  ],
-  claude: [
-    "claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る",
-    "「接続」を押すとブラウザが開く。Google でログインして「許可する」",
-  ],
+/**
+ * Muse に頼む文（STEP 1）。Muse は会話でコネクタを作る。コネクタを足す設定は無い（mc#A.13、#373）
+ */
+export const connectPrompt = (origin: string): string =>
+  `${connectorUrl(origin)} の MCP サーバー（GameFeed）につなぐカスタムコネクタを作って。`;
+
+/** Muse の STEP 1 のひとこと */
+export const MUSE_CONNECT_NOTE =
+  "文が入った Muse が開きます。送ると、Muse がコネクタを作ります。ブラウザが開いたら、Google でログインして「許可する」";
+
+/** Claude の STEP 1 の手順（`docs/manual-tests/muse-connect.md` の MC-3 と同じ） */
+export const CLAUDE_STEPS = [
+  "claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る",
+  "「接続」を押すとブラウザが開く。Google でログインして「許可する」",
+] as const;
+
+/** 「<AI> で開く」の行き先の元。文は `encodeURIComponent` して後ろに付ける */
+const OPEN_IN_AI: Record<Ai, string> = {
+  muse: "https://muse.ai/?prompt=",
+  claude: "https://claude.ai/new?q=",
 };
+
+/**
+ * 「<AI> で開く」のリンク（mc#A.13、#373）。文が入力欄に入った AI が開く。送信はされない。
+ * どちらの形も AI の側の公式の約束ではない（2026-12-20 に iPhone の Safari でオーナーが確かめた）。
+ * 変わると AI のトップが開くだけで文が消えるので、画面には「文をコピー」を必ず残す
+ */
+export const openInAiUrl = (ai: Ai, say: string): string =>
+  `${OPEN_IN_AI[ai]}${encodeURIComponent(say)}`;
+
+/** STEP 2 のひとこと */
+export const firstPromptNote = (ai: Ai): string =>
+  `文が入った ${AI_NAME[ai]} が開きます。送ると、AI が試遊のリンクをくれます`;
 
 /** 最初に頼む文 */
 export const FIRST_PROMPT =

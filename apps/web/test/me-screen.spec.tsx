@@ -120,7 +120,9 @@ describe("R-mc.A13-3 / A13-5 ログイン前", () => {
     const html = draw({ kind: "guest" }, { ai: "claude" });
     const t = text(html);
     expect(t).toContain(`STEP 1 AI につなぐ Muse Claude ${ORIGIN}/api/mcp コピー`);
-    expect(t).toContain("claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る");
+    expect(t).toContain(
+      "claude.ai の 設定 → コネクタ →「カスタムコネクタを追加」に、上の URL を貼る",
+    );
     expect(t).toContain("「接続」を押すとブラウザが開く。Google でログインして「許可する」");
     expect(t).not.toContain("カスタムコネクタを作って");
     expect(t).toContain(`${FIRST_PROMPT} Claude で開く 文をコピー`);

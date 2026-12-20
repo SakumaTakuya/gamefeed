@@ -348,6 +348,11 @@
   align-items: center;
   gap: 8px;
 }
+.me-open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .me-url {
   flex: 1;
   min-width: 0;
@@ -393,6 +398,7 @@
   border-radius: 4px 14px 14px 14px;
   font-size: 14px;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .me-license {
   font-size: 12px;

@@ -6,19 +6,22 @@ import { ShareButtons } from "../run/ShareButtons.tsx";
 import {
   ACTION_LABEL,
   AI_NAME,
-  AI_STEPS,
   type Ai,
+  CLAUDE_STEPS,
   connectorUrl,
+  connectPrompt,
   FIRST_PROMPT,
   FLOW,
+  firstPromptNote,
   LEAD,
   LICENSE_NOTE,
   METER_PIPS,
+  MUSE_CONNECT_NOTE,
   type MyGameRow,
+  openInAiUrl,
   type RowAction,
   rowView,
   type SendAction,
-  STEP2_NOTE,
   STEP3_NOTE,
   shareTargetOf,
 } from "./me.ts";
@@ -262,18 +265,16 @@ function Card({ game, ...props }: { game: MyGameRow } & MeScreenProps) {
   );
 }
 
-/** つなぎ方（接続プロンプト）。流れの 3 つを STEP 1〜3 のカードにし、中身を入れる */
+/**
+ * つなぎ方。流れの 3 つを STEP 1〜3 のカードにし、中身を入れる。
+ * STEP 1 は AI で中身が違う: Muse は会話で頼む、Claude は設定から（mc#A.13、#373）
+ */
 function Connect(props: MeScreenProps) {
   const url = connectorUrl(props.origin);
+  const say = connectPrompt(props.origin);
   return (
     <>
       <Step n={1}>
-        <div className="me-copy">
-          <code className="me-url">{url}</code>
-          <button type="button" className="me-pill me-pill-main" onClick={() => props.onCopy(url)}>
-            コピー
-          </button>
-        </div>
         <div className="me-switch">
           {(Object.keys(AI_NAME) as Ai[]).map((ai) => (
             <button
@@ -286,30 +287,57 @@ function Connect(props: MeScreenProps) {
             </button>
           ))}
         </div>
-        <ol className="me-dim me-steps">
-          {AI_STEPS[props.ai].map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
+        {props.ai === "muse" ? (
+          <>
+            <p className="me-prompt">{say}</p>
+            <OpenOrCopy ai="muse" say={say} onCopy={props.onCopy} />
+            <p className="me-dim">{MUSE_CONNECT_NOTE}</p>
+          </>
+        ) : (
+          <>
+            <div className="me-copy">
+              <code className="me-url">{url}</code>
+              <button type="button" className="me-pill" onClick={() => props.onCopy(url)}>
+                コピー
+              </button>
+            </div>
+            <ol className="me-dim me-steps">
+              {CLAUDE_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </>
+        )}
       </Step>
       <Step n={2}>
         <p className="me-prompt">{FIRST_PROMPT}</p>
-        <div className="me-copy">
-          <button
-            type="button"
-            className="me-pill me-pill-main"
-            onClick={() => props.onCopy(FIRST_PROMPT)}
-          >
-            文をコピー
-          </button>
-          <span className="me-dim">{STEP2_NOTE}</span>
-        </div>
+        <OpenOrCopy ai={props.ai} say={FIRST_PROMPT} onCopy={props.onCopy} />
+        <p className="me-dim">{firstPromptNote(props.ai)}</p>
       </Step>
       <Step n={3}>
         <p className="me-dim">{STEP3_NOTE}</p>
       </Step>
       <p className="me-dim me-license">{LICENSE_NOTE}</p>
     </>
+  );
+}
+
+/** 「<AI> で開く」（主）と「文をコピー」。リンクは非公式なので、コピーは必ず並べる（mc#A.13） */
+function OpenOrCopy(props: { ai: Ai; say: string; onCopy: (text: string) => void }) {
+  return (
+    <div className="me-open">
+      <a
+        className="me-pill me-pill-main"
+        href={openInAiUrl(props.ai, props.say)}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {AI_NAME[props.ai]} で開く
+      </a>
+      <button type="button" className="me-text" onClick={() => props.onCopy(props.say)}>
+        文をコピー
+      </button>
+    </div>
   );
 }
 

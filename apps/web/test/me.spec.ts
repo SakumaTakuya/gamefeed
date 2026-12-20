@@ -5,9 +5,9 @@ import {
   connectPrompt,
   FIRST_PROMPT,
   type MyGameRow,
+  openInAiUrl,
   readActionReply,
   readGames,
-  openInAiUrl,
   rowView,
   shareTargetOf,
 } from "../src/me/me.ts";
