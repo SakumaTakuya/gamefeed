@@ -44,6 +44,7 @@ import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
 import { createRun, parseCreateRunInput, type RunError } from "./runs.ts";
 import { recordSinglePlay } from "./single-plays.ts";
+import { readTodayTheme } from "./themes.ts";
 import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns.ts";
 
 // REST API・Better Auth・MCP サーバはすべてこの app に載せる。
@@ -67,6 +68,7 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/runs/:id/turns/:t 手番 t の結果を記録に足す（そのランの主体だけ。run#A.3、sc#A.2）
 //   /api/runs/:id          閉じたランの成績表を読む（誰でも。返す範囲が主体で変わる。run#A.3）
 //   /api/runs/:id/finish   ランを閉じて成績表を凍結する（そのランの主体だけ。run#A.3、sc#A.9）
+//   /api/themes/today      今日のお題（GET。匿名可。run#A.2、A.3）
 //   /api/posts/:id/plays   ゲームページの結果（sc#A.13）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
 //   /r/:id, /g/:id         共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
@@ -156,6 +158,8 @@ function linkPreviewRoutes(
 const RUN_ERROR_STATUS = {
   invalid_request: 400,
   run_not_found: 404,
+  theme_not_found: 404,
+  theme_closed: 409,
   no_games: 409,
 } as const satisfies Record<RunError, number>;
 
@@ -206,6 +210,7 @@ export function createApp(input: AppInput): Hono {
       "/api/moderation/*",
       "/api/runs",
       "/api/runs/*",
+      "/api/themes/*",
       MCP_PATH,
     ]) {
       app.all(path, notConfigured);
@@ -467,6 +472,14 @@ export function createApp(input: AppInput): Hono {
     return result.ok
       ? c.json(result.value)
       : c.json({ error: result.error }, RESTORE_ERROR_STATUS[result.error]);
+  });
+
+  // 今日のお題（run#A.3、#377）。匿名で呼べ、セッションも端末も引かない。
+  // だれが読んでも同じ内容なので、60 秒（暫定）だけ共有のキャッシュに置く
+  app.get("/api/themes/today", async (c) => {
+    const today = await readTodayTheme(publish);
+    c.header("cache-control", "public, max-age=60");
+    return c.json(today);
   });
 
   // ランの作成（run#A.3）。匿名で呼べる。主体は X-Device-Id から upsert する（dm#A.3、#141）
