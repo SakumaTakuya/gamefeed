@@ -76,7 +76,9 @@ Postgres を正とし、Redis は派生値のキャッシュ、R2 は不変フ�
 | `slug` | text | unique。`/t/<slug>/<date>` |
 | `title` | text | |
 | `status` | text | `draft` / `open` / `closed` |
-| `created_at` | timestamptz | |
+| `created_at` | timestamptz | お題を回す順（`run.md` A.2）。お題を置き換えても変えない |
+
+`open` は同時にいくつあってもよい。どれが「今日のお題」かは列に持たず、`open` のお題と JST の暦日から決める（`run.md` A.2、#377）。
 
 ### theme_posts（お題の 10 本）
 
