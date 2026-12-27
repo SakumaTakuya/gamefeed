@@ -888,9 +888,8 @@ dbSuite("POST /api/runs（run#A.2、A.3）", () => {
       await seedPosts("c", 3);
     });
 
-    it("R-run.A3-2 mode が無い・endless 以外（daily は W4）・本文が JSON でない・from_run が文字列でないなら 400 invalid_request", async () => {
+    it("R-run.A3-2 mode が無い・知らない値・本文が JSON でない・from_run が文字列でないなら 400 invalid_request", async () => {
       await expectError(await postRuns({}), 400, "invalid_request");
-      await expectError(await postRuns({ mode: "daily", theme: "x" }), 400, "invalid_request");
       await expectError(await postRuns({ mode: "sprint" }), 400, "invalid_request");
       await expectError(await postRuns(null, { raw: "not json" }), 400, "invalid_request");
       await expectError(await postRuns(null, { raw: "[]" }), 400, "invalid_request");

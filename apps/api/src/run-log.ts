@@ -70,6 +70,7 @@ export async function readLog(tx: Db, runId: string): Promise<LogRow[]> {
 /**
  * ランを閉じて、成績表の値を記録から凍結する（sc#A.9）。log は足し終えた記録の全手番。
  * `settled` も同じ文で入れる（閉じた後は変えられない。I13）。
+ * 通信エラーで終わったランは記録にしない（run#A.6）。デイリーの初回なら `recorded` を外し、その日の次のランに譲る。
  */
 export async function freezeRun(
   tx: Db,
@@ -84,6 +85,7 @@ export async function freezeRun(
     avgDeviation: summary.avgDeviation === null ? null : summary.avgDeviation.toFixed(1),
     symbols: summary.symbols,
     ended: summary.ended,
+    recorded: run.recorded && summary.ended !== "error",
     endedAt,
   };
   await tx.update(runs).set(frozen).where(eq(runs.id, run.id));

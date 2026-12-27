@@ -5,6 +5,7 @@
  * 手番（`sessions`）はここでは作らない。
  * 山札の組み方は `@gamefeed/domain` の `buildEndlessDeck`、閾値は `missBelow`。ここは DB から集めて写すだけ。
  * エラーの形は run#A.3、「引いた」の定義は run#A.2（#161 の A・B）。`from_run` は run#A.3（#175）。
+ * デイリーの山札は `themes.ts`、記録になるのは同じ主体・お題・日付の初回だけ（I16。#223）。
  */
 
 import {
@@ -14,6 +15,7 @@ import {
   DECK_RECENT_DAYS,
   type Deck,
   type DeckCandidate,
+  dailyDate,
   ENDLESS_LIVES,
   missBelow,
   type RunMode,
@@ -21,8 +23,9 @@ import {
 } from "@gamefeed/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { runs } from "./db/schema.ts";
+import { runs, themes } from "./db/schema.ts";
 import { ulid } from "./id.ts";
+import { themeDeck } from "./themes.ts";
 
 export interface RunDeps {
   db: Db;
@@ -31,11 +34,17 @@ export interface RunDeps {
   random: () => number;
 }
 
-export interface CreateRunInput {
-  mode: "endless";
-  /** 共有リンク `/r/<run_id>` からの再現（run#A.14） */
-  fromRun?: string;
-}
+export type CreateRunInput =
+  | {
+      mode: "endless";
+      /** 共有リンク `/r/<run_id>` からの再現（run#A.14） */
+      fromRun?: string;
+    }
+  | {
+      mode: "daily";
+      /** お題の `slug` */
+      theme: string;
+    };
 
 /** 計画の、山札の 1 つの位置（run#A.3） */
 export interface PlannedTurn {
@@ -54,22 +63,32 @@ export interface CreatedRun {
   seed: number;
   /** 山札の順 */
   deck: PlannedTurn[];
+  /** デイリーだけ。このランが記録になるか（同じ主体・お題・日付の初回だけ true） */
+  recorded?: boolean;
 }
 
-export type RunError = "invalid_request" | "run_not_found" | "no_games";
+export type RunError =
+  | "invalid_request"
+  | "run_not_found"
+  | "theme_not_found"
+  | "theme_closed"
+  | "no_games";
 export type CreateRunResult = { ok: true; value: CreatedRun } | { ok: false; error: RunError };
+
+const isKey = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 64;
 
 /**
  * `POST /runs` の本文 `{mode, theme?, from_run?}`（run#A.3）を読む。形式外は null（400 `invalid_request`）。
- * `mode: daily` と `theme` は W4（デイリー）で受ける。それまでは `endless` だけ。
+ * デイリーは `theme`（お題の `slug`）が要り、`from_run` とは併用しない。
  */
 export function parseCreateRunInput(body: unknown): CreateRunInput | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-  const { mode, from_run: fromRun } = body as Record<string, unknown>;
+  const { mode, theme, from_run: fromRun } = body as Record<string, unknown>;
+  const noFromRun = fromRun === undefined || fromRun === null;
+  if (mode === "daily") return noFromRun && isKey(theme) ? { mode, theme } : null;
   if (mode !== "endless") return null;
-  if (fromRun === undefined || fromRun === null) return { mode };
-  if (typeof fromRun !== "string" || fromRun.length === 0 || fromRun.length > 64) return null;
-  return { mode, fromRun };
+  if (noFromRun) return { mode };
+  return isKey(fromRun) ? { mode, fromRun } : null;
 }
 
 /**
@@ -204,27 +223,52 @@ async function planFor(
   return { gameHashes, targets, turns };
 }
 
-/** エンドレスのランを作る。計画はこの時点で凍結し、以後変わらない（run#A.3、I13） */
+/** 計画のもと: 山札と、デイリーならお題 */
+interface Source {
+  built: Deck;
+  themeId: string | null;
+}
+
+/** 山札を決める。出せるゲームが 1 本も無ければ `no_games` */
+async function sourceOf(
+  deps: RunDeps,
+  actorId: string,
+  input: CreateRunInput,
+): Promise<Source | RunError> {
+  if (input.mode === "daily") {
+    const [theme] = await deps.db
+      .select({ id: themes.id, status: themes.status })
+      .from(themes)
+      .where(eq(themes.slug, input.theme));
+    if (!theme) return "theme_not_found";
+    if (theme.status !== "open") return "theme_closed";
+    const built = await themeDeck(deps.db, theme.id);
+    return built.deck.length === 0 ? "no_games" : { built, themeId: theme.id };
+  }
+  if (input.fromRun !== undefined) {
+    const built = await copyDeck(deps.db, input.fromRun);
+    if (!built) return "run_not_found";
+    return built.deck.length === 0 ? "no_games" : { built, themeId: null };
+  }
+  const built = buildEndlessDeck(await deckCandidates(deps, actorId), deps.random);
+  return built ? { built, themeId: null } : "no_games";
+}
+
+/** ランを作る。計画はこの時点で凍結し、以後変わらない（run#A.3、I13） */
 export async function createRun(
   deps: RunDeps,
   actorId: string,
   input: CreateRunInput,
 ): Promise<CreateRunResult> {
-  let built: Deck | null;
-  if (input.fromRun !== undefined) {
-    built = await copyDeck(deps.db, input.fromRun);
-    if (!built) return { ok: false, error: "run_not_found" };
-    if (built.deck.length === 0) return { ok: false, error: "no_games" };
-  } else {
-    built = buildEndlessDeck(await deckCandidates(deps, actorId), deps.random);
-    if (!built) return { ok: false, error: "no_games" };
-  }
+  const source = await sourceOf(deps, actorId, input);
+  if (typeof source === "string") return { ok: false, error: source };
+  const { built, themeId } = source;
   const plan = await planFor(deps.db, input.mode, built);
   // ランの seed は 32 bit 符号なし（run#A.3）。`from_run` でも写さず、新しく引く
   const seed = Math.floor(deps.random() * 0x1_0000_0000) >>> 0;
   const now = deps.now();
   const id = ulid(now.getTime());
-  await deps.db.insert(runs).values({
+  const row = {
     id,
     mode: input.mode,
     actorId,
@@ -234,9 +278,26 @@ export async function createRun(
     missBelow: plan.turns.map((t) => t.miss_below),
     targets: plan.targets,
     seed,
-    fromRun: input.fromRun ?? null,
-    lives: ENDLESS_LIVES,
     startedAt: now,
-  });
-  return { ok: true, value: { run_id: id, seed, deck: plan.turns } };
+  };
+  const created = { run_id: id, seed, deck: plan.turns };
+  if (input.mode === "endless") {
+    await deps.db
+      .insert(runs)
+      .values({ ...row, fromRun: input.fromRun ?? null, lives: ENDLESS_LIVES });
+    return { ok: true, value: created };
+  }
+  // 初回の判定は部分一意索引で行う（dm#A.3、I16）。同時に作られても、記録になるのは先に入った 1 本だけ
+  const daily = { ...row, themeId, date: dailyDate(now.getTime()), lives: 0 };
+  const first = await deps.db
+    .insert(runs)
+    .values({ ...daily, recorded: true })
+    .onConflictDoNothing({
+      target: [runs.themeId, runs.date, runs.actorId],
+      where: sql`${runs.recorded}`,
+    })
+    .returning({ id: runs.id });
+  const recorded = first.length > 0;
+  if (!recorded) await deps.db.insert(runs).values({ ...daily, recorded });
+  return { ok: true, value: { ...created, recorded } };
 }

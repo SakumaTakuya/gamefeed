@@ -274,7 +274,7 @@ export function useRunHarness(url: string) {
 
   beforeEach(async () => {
     await h.db.execute(
-      sql`truncate table sessions, runs, reports, likes, post_stats, tree_locks, moderation_actions, actors, posts, games, users, auth_user cascade`,
+      sql`truncate table sessions, runs, reports, likes, post_stats, tree_locks, moderation_actions, actors, posts, themes, games, users, auth_user cascade`,
     );
     h.nowMs = START;
     h.replays = new Map();
