@@ -1,0 +1,57 @@
+name: theme-set
+# デイリーのお題を作る・差し替える・開け閉めする（#383、docs/run.md B.3）。手動実行のみ。本番の DB を書き換える。
+# 運営画面（W6）ができるまでの代わり。できたらこのワークフローは消す。
+#
+# 使い方:
+# - 新しいお題: slug・title・post_ids（10 個）を入れる。まず draft で作り、結果のページで 10 本を見てから open にするとよい
+# - 開ける・閉じる: slug と status だけ入れる。title と post_ids は空なら今のまま
+# - 入れられる投稿を知りたいとき: 新しい slug と title だけ入れて動かすと、何も書かずに失敗し、候補の一覧が結果のページに出る
+#
+# open のお題は日替わりで順に回る（作った順）。足した日・閉じた日は、その場で今日のお題が変わることがある（run.md A.2）。
+# GitHub Secrets `SUPABASE_DIRECT_URL` を使う（db-migrate と同じ）。
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: お題の slug（URL に入る。英小文字・数字・ハイフン）
+        required: true
+        type: string
+      status:
+        description: open = 遊べる（日替わりに入る）/ draft = 準備中 / closed = 終わり
+        required: true
+        type: choice
+        options: [draft, open, closed]
+        default: draft
+      title:
+        description: お題の名前（40 文字まで。空なら今のまま）
+        required: false
+        type: string
+      post_ids:
+        description: 投稿 ID を 10 個、遊ぶ順にカンマ区切り（空なら今のまま）
+        required: false
+        type: string
+concurrency:
+  group: theme-set
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamefeed/api theme:set
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+          # 入力は環境変数で渡す（コマンドの文字列に埋め込まない）
+          THEME_SLUG: ${{ inputs.slug }}
+          THEME_STATUS: ${{ inputs.status }}
+          THEME_TITLE: ${{ inputs.title }}
+          THEME_POST_IDS: ${{ inputs.post_ids }}
