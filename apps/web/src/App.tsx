@@ -9,6 +9,8 @@ import { MePage } from "./me/MePage.tsx";
 import { RestorePage } from "./mod/RestorePage.tsx";
 import { routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
+import { SoundTrial } from "./sound/SoundTrial.tsx";
+import { isSoundTrial } from "./sound/trial.ts";
 
 // チャンネルの絵の見本（#321。開発サーバだけ）
 const ChannelSamples = import.meta.env.DEV
@@ -66,7 +68,14 @@ export function App() {
   if (route.page === "harness") return <HarnessPage postId={route.postId} />;
   if (route.page === "me") return <MePage />;
   if (route.page === "run") {
-    return <RunPage source={{ kind: "endless", fromRun: route.fromRun }} />;
+    // 音の試し（#389 の 1 本目。3 本目で消す）。押す前は鳴らせないので、自動で始めずに「スタート」を待つ
+    const trial = isSoundTrial(location.search);
+    return (
+      <>
+        <RunPage source={{ kind: "endless", fromRun: route.fromRun }} waitStart={trial} />
+        {trial && <SoundTrial />}
+      </>
+    );
   }
   if (route.page === "daily") return <RunPage source={{ kind: "daily", link: route.link }} />;
   return <HomePage />;
