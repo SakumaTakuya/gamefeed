@@ -65,6 +65,9 @@ export function App() {
   if (route.page === "restore") return <RestorePage postId={route.postId} />;
   if (route.page === "harness") return <HarnessPage postId={route.postId} />;
   if (route.page === "me") return <MePage />;
-  if (route.page === "run") return <RunPage fromRun={route.fromRun} />;
+  if (route.page === "run") {
+    return <RunPage source={{ kind: "endless", fromRun: route.fromRun }} />;
+  }
+  if (route.page === "daily") return <RunPage source={{ kind: "daily", link: route.link }} />;
   return <HomePage />;
 }

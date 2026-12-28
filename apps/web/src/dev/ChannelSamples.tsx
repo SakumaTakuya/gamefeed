@@ -4,8 +4,16 @@ import "../run/channel.css";
 import { type ReactNode, useEffect, useState } from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import type { RunReport } from "../run/api.ts";
-import { Band, ChannelCol, ChannelPage, Cover, Notice, SwapPage } from "../run/Channel.tsx";
-import { ChannelReportPage, Finale, OffAir } from "../run/ChannelReport.tsx";
+import {
+  Band,
+  ChannelCol,
+  ChannelPage,
+  Cover,
+  DailyCover,
+  Notice,
+  SwapPage,
+} from "../run/Channel.tsx";
+import { ChannelReportPage, Finale, OffAir, ReportNext } from "../run/ChannelReport.tsx";
 import { Result, Voices } from "../run/ChannelResult.tsx";
 import {
   type Burst,
@@ -22,6 +30,7 @@ import {
   swapsBefore,
 } from "../run/channel.ts";
 import type { FlashView } from "../run/controller.ts";
+import { type DailyRecord, dailyCover, dailyHead } from "../run/daily.ts";
 
 /** ゲームの画面の代わり。本番では配信オリジンの iframe（`GameFrame`）がここに来る */
 function Screen({ n }: { n: number }) {
@@ -240,6 +249,135 @@ const report: RunReport = {
 const titles = Object.fromEntries(TITLES.map((t, i) => [`P${i}`, { title: t }]));
 const outside = <Band turn={null} lives={null} deviations={[]} />;
 
+/* ---------- 特番（デイリー。#385）。キャンバス「GameFeed 主な画面」の 2 段目と見比べる ---------- */
+
+const DAILY = {
+  theme: { slug: "reflex", title: "はやく押せ" },
+  date: "2026-12-27",
+  recorded: true,
+};
+const TODAY = { date: DAILY.date, theme: { ...DAILY.theme, games: 10 } };
+const OTHER = { date: DAILY.date, theme: { slug: "rhythm", title: "リズムの日", games: 10 } };
+const KEPT: DailyRecord = {
+  slug: "reflex",
+  date: DAILY.date,
+  runId: "R",
+  done: true,
+  avg: 52.2,
+  symbols: "◎○△○◎×○○△—",
+  titles: {},
+};
+const DAILY_GAMES = [
+  "もぐらたたき",
+  "ほしキャッチ",
+  "ぷちぷち",
+  "いまだ！ボタン",
+  "ふうせん",
+  "れんだロケット",
+  "あめよけ",
+  "いろあわせ",
+  "とびばこ",
+  "まと当て",
+];
+const dailyReport = (deviations: (number | null)[], symbols: string, avg: number): RunReport => ({
+  run_id: "01M782MV00TMYMTHTGG5C6KS3A",
+  mode: "daily",
+  ended: "limit",
+  reached: deviations.length,
+  avg_deviation: avg,
+  symbols,
+  turns: deviations.map((deviation, turn) => ({
+    turn,
+    post_id: `D${turn}`,
+    kind: "ok",
+    deviation,
+    ratio: null,
+    is_new: deviation === null,
+    speed: 1,
+  })),
+  daily: DAILY,
+});
+const dailyTitles = Object.fromEntries(DAILY_GAMES.map((title, i) => [`D${i}`, { title }]));
+const FIRST = dailyReport([62, 55, 44, 51, 66, 35, 57, 52, 48, null], "◎○△○◎×○○△—", 52.2);
+const AGAIN = {
+  ...dailyReport([60, 58, 49, 55, 64, 47, 61, 54, 50, null], "◎○△○◎△◎○○—", 55.3),
+  daily: { ...DAILY, recorded: false },
+};
+
+function DailySamples() {
+  const outside = <Band turn={null} lives={null} deviations={[]} label="特番" />;
+  const cover = (over: Partial<Parameters<typeof dailyCover>[0]>) =>
+    dailyCover({
+      daily: DAILY,
+      games: 10,
+      linkDate: DAILY.date,
+      today: TODAY,
+      record: null,
+      ...over,
+    });
+  const practice = { ...DAILY, recorded: false };
+  const title = "年末年始の特別編成 反射神経と集中力をためす 10 本勝負 総集編";
+  const long = { ...DAILY, theme: { slug: "x", title } };
+  const covers = [
+    ["特番の表紙", {}],
+    ["特番の表紙: 2 回目から", { daily: practice, record: KEPT }],
+    ["特番の表紙: 2 回目から（値なし）", { daily: practice }],
+    ["特番の表紙: 前の日のリンク", { linkDate: "2026-12-25", today: OTHER }],
+    ["特番の表紙: 長い題", { daily: long, today: null }],
+  ] as const;
+  return (
+    <>
+      {covers.map(([name, over]) => (
+        <Frame key={name} name={name} band={outside}>
+          <DailyCover view={cover(over)} onStart={() => {}} waiting={null} />
+        </Frame>
+      ))}
+      <Frame name="特番の表紙: 読み込み中、朝" slot="asa" band={outside}>
+        <DailyCover view={cover({})} onStart={null} waiting="読み込んでいます…" />
+      </Frame>
+      <Frame
+        name="特番の途中（幕間）"
+        band={<Band turn={3} total={10} lives={null} deviations={[62, 55]} />}
+      >
+        <ChannelPage turn={3} meta={{ verb: "れんだ！", input: "tap" }} lap={0} />
+      </Frame>
+      <Frame name="特番の結果発表" band={outside}>
+        <Finale reached={10} avg={52.2} label="平均 偏差値" onSkip={() => {}} still />
+      </Frame>
+      {(
+        [
+          ["特番の成績表", FIRST, TODAY, "gold"],
+          ["特番の成績表: 練習", AGAIN, TODAY, "gold"],
+          ["特番の成績表: 今日のお題でない、深夜", FIRST, OTHER, "yoru"],
+        ] as const
+      ).map(([name, r, today, slot]) => (
+        <Frame
+          key={name}
+          name={name}
+          slot={slot}
+          band={<Band turn={null} lives={null} deviations={[]} label="結果" />}
+        >
+          <ChannelReportPage
+            report={channelReportView(r, {
+              unsettled: 0,
+              titles: dailyTitles,
+              daily: dailyHead(r, r.daily ?? DAILY, { today, record: KEPT }),
+            })}
+            next={
+              <ReportNext
+                daily={{ isToday: today === TODAY }}
+                today={today === TODAY ? null : { title: "リズムの日", href: "#" }}
+              />
+            }
+          >
+            {actions}
+          </ChannelReportPage>
+        </Frame>
+      ))}
+    </>
+  );
+}
+
 /** 本番では `ShareButtons` などが入る。ここでは形だけ */
 const actions = (
   <>
@@ -305,6 +443,7 @@ export function ChannelSamples() {
         minHeight: "100vh",
       }}
     >
+      <DailySamples />
       <Flow />
       <Frame name="表紙" band={outside}>
         <Cover onStart={() => {}} waiting={null} />

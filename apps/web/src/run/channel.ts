@@ -4,6 +4,7 @@
 import { SWAP_EVERY, type TurnOutcome } from "@gamefeed/domain";
 import type { RunReport } from "./api.ts";
 import type { FlashView, RunView } from "./controller.ts";
+import type { DailyHead } from "./daily.ts";
 import { lostLife, reportView } from "./display.ts";
 
 /** 結果のひとこと（hd#A.6）。放送事故・神回！・好評！・まずまず・OK！ */
@@ -309,6 +310,12 @@ export interface ChannelReportRow {
 }
 
 export interface ChannelReportView {
+  /** 見出しの上の 1 行。ランの種類と、終わり方（エンドレス）か日付（特番） */
+  kicker: string;
+  /** お題の題。特番だけ */
+  title: string | null;
+  /** 記号列（◎○△×—）。特番だけ */
+  symbols: string | null;
   heading: string;
   status: string;
   overall: string;
@@ -316,7 +323,7 @@ export interface ChannelReportView {
   word: string | null;
   /** 記録に入らなかった手番の知らせ（run#A.7） */
   notice: string | null;
-  /** `/r/<run_id>` から来たランの、元のランの記録の 1 行（run#A.11）。無ければ null */
+  /** 見出しの下の 1 行。`/r/<run_id>` から来たランの、元のランの記録（run#A.11）か、特番の練習の知らせ。無ければ null */
   record: string | null;
   /** 偏差値の折れ線の点。偏差値の出た手番だけ */
   chart: ChartPoint[];
@@ -334,16 +341,22 @@ export function channelReportView(
     titles: Readonly<Record<string, { title: string }>>;
     /** 元のランの記録の 1 行（`recordLine`）。`/r/` から来たランだけ */
     record?: string | null;
+    /** 特番の見出し（`dailyHead`）。特番だけ */
+    daily?: DailyHead | null;
   },
 ): ChannelReportView {
   const base = reportView(report, opts);
+  const daily = opts.daily ?? null;
   return {
-    heading: base.heading,
+    kicker: daily?.kicker ?? `エンドレス・${base.status}`,
+    title: daily?.title ?? null,
+    symbols: daily ? report.symbols || null : null,
+    heading: daily?.heading ?? base.heading,
     status: base.status,
-    overall: base.overall,
+    overall: daily?.overall ?? base.overall,
     word: finaleWord(report.avg_deviation),
     notice: base.notice,
-    record: opts.record ?? null,
+    record: daily?.note ?? opts.record ?? null,
     chart: chartPoints(
       report.turns.map((t) => ({
         deviation: t.kind === "skip" ? null : t.deviation,

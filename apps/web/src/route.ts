@@ -1,4 +1,5 @@
 // パスから画面を決める。ルーターのライブラリは、画面が増えてから入れる。
+import { parseThemeLink, type ThemeLink } from "@gamefeed/domain";
 
 export type Route =
   /** ホーム（選ぶ場所。hd#A.12、#301）。知らないパスもここ */
@@ -13,7 +14,9 @@ export type Route =
   /** 「作る」ページ。つなぎ方と、自分のゲーム一覧（mc#A.13） */
   | { page: "me" }
   /** エンドレスの表紙（`/endless`）。fromRun があれば（`/r/`）、そのランの山札で新しいランを作る（run#A.14） */
-  | { page: "run"; fromRun: string | null };
+  | { page: "run"; fromRun: string | null }
+  /** 特番（デイリー）の表紙（`/t/<theme>/<date>`。run#A.14） */
+  | { page: "daily"; link: ThemeLink };
 
 /** 試遊 URL は `<app-origin>/draft/<post_id>`（mc#A.9）。 */
 const DRAFT = /^\/draft\/([0-9A-HJKMNP-TV-Z]{26})\/?$/;
@@ -39,5 +42,7 @@ export function routeOf(pathname: string): Route {
   if (pathname === "/endless" || pathname === "/endless/") return { page: "run", fromRun: null };
   const shared = SHARED_RUN.exec(pathname);
   if (shared?.[1]) return { page: "run", fromRun: shared[1] };
+  const link = parseThemeLink(pathname);
+  if (link) return { page: "daily", link };
   return { page: "home" };
 }

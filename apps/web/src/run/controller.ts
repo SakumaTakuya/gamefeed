@@ -434,7 +434,7 @@ export function createRunController(input: {
   }
 
   const initial = initialRunHost({
-    mode: "endless",
+    mode: plan.daily ? "daily" : "endless",
     missBelow: plan.deck.map((d) => d.miss_below),
     tempo,
   });
