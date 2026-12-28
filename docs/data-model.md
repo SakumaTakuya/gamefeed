@@ -188,7 +188,7 @@ pk `(theme_id, position)`、unique `(theme_id, post_id)`。`status = open` の�
 | `started_at` | timestamptz | |
 | `ended_at` | timestamptz null | 閉じた時刻。期限で閉じたランは、次に読むか書くときに `started_at` + 60 分を入れる |
 
-索引: `(actor_id, started_at)`。初回判定は部分一意索引 `(theme_id, date, actor_id) WHERE recorded` で行い、同じ主体の同日のランが同時に作られても `recorded = true` は 1 行しか入らない（2 本目は一意違反を受けて `recorded = false` で作り直す）。
+索引: `(actor_id, started_at)`。初回判定は部分一意索引 `(theme_id, date, actor_id) WHERE recorded` で行い、同じ主体の同日のランが同時に作られても `recorded = true` は 1 行しか入らない（2 本目は一意違反を受けて `recorded = false` で作り直す）。先にある `recorded = true` のランが `settled = 0` なら、同じトランザクションでそれを false にしてから入れる（`run.md` A.2「デイリーの初回」、#381）。`recorded` は計画でも凍結値でもなく、作った後・閉じた後に true から false にだけ変わる。
 
 手番ごとの値は `sessions`（`run_id`, `turn`）にあり、`runs` は集計だけ持つ（`product.md` 5、B.2）。
 
