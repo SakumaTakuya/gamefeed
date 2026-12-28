@@ -1,6 +1,13 @@
-/** デイリーの日付と「今日のお題」（run#A.2、#377）。R-run.A2-3 */
+/** デイリーの日付と「今日のお題」（run#A.2、#377）、共有リンクの形（run#A.14）。R-run.A2-3、R-run.A14-13、R-run.A14-14 */
 import { describe, expect, it } from "vitest";
-import { dailyDate, dailyDay, todayThemeIndex } from "../src/index.ts";
+import {
+  dailyDate,
+  dailyDay,
+  isThemeSlug,
+  parseThemeLink,
+  themeLink,
+  todayThemeIndex,
+} from "../src/index.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const DAY = 24 * 60 * 60 * 1000;
@@ -43,5 +50,43 @@ describe("今日のお題の番目（run#A.2）", () => {
     expect(todayThemeIndex(today, 1)).toBe(0);
     expect(todayThemeIndex(today + DAY, 1)).toBe(0);
     expect(todayThemeIndex(today, 0)).toBeNull();
+  });
+});
+
+describe("特番のリンク /t/<theme>/<date>（run#A.14）", () => {
+  it("R-run.A14-13 組み立てたリンクを読み戻せる。末尾の / は無視する", () => {
+    const link = { theme: "2026-winter", date: "2026-12-27" };
+    expect(themeLink(link)).toBe("/t/2026-winter/2026-12-27");
+    expect(parseThemeLink(themeLink(link))).toEqual(link);
+    expect(parseThemeLink(`${themeLink(link)}/`)).toEqual(link);
+    expect(parseThemeLink("/t/x/2028-02-29")).toEqual({ theme: "x", date: "2028-02-29" });
+  });
+
+  it("R-run.A14-13 日付でない・無い日・slug の形が違う・足りない・余分は null", () => {
+    for (const path of [
+      "/t/x/today",
+      "/t/x/2026-13-01",
+      "/t/x/2026-02-30",
+      "/t/x/2026-1-1",
+      "/t/x/20261227",
+      "/t/X/2026-12-27",
+      "/t/a%2Fb/2026-12-27",
+      `/t/${"a".repeat(65)}/2026-12-27`,
+      "/t//2026-12-27",
+      "/t/x",
+      "/t/x/",
+      "/t/x/2026-12-27/y",
+      "/r/x/2026-12-27",
+      "/t/x/2026-12-27\n",
+    ]) {
+      expect(parseThemeLink(path), path).toBeNull();
+    }
+  });
+
+  it("slug は英小文字・数字・ハイフンで 64 文字まで", () => {
+    for (const ok of ["a", "2026-winter", "a".repeat(64)]) expect(isThemeSlug(ok), ok).toBe(true);
+    for (const ng of ["", "A", "-a", "a-", "a--b", "a b", "a".repeat(65)]) {
+      expect(isThemeSlug(ng), ng).toBe(false);
+    }
   });
 });

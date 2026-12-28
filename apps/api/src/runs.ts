@@ -25,7 +25,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { actors, runs, themes } from "./db/schema.ts";
 import { ulid } from "./id.ts";
-import { themeDeck } from "./themes.ts";
+import { type DailyInfo, themeDeck } from "./themes.ts";
 
 export interface RunDeps {
   db: Db;
@@ -63,8 +63,11 @@ export interface CreatedRun {
   seed: number;
   /** 山札の順 */
   deck: PlannedTurn[];
-  /** デイリーだけ。このランが記録になるか（同じ主体・お題・日付の初回だけ true） */
+  /** デイリーだけ。作成の時点で、このランが記録になるか（同じ主体・お題・日付の初回だけ true） */
   recorded?: boolean;
+  /** デイリーだけ（#385） */
+  theme?: DailyInfo["theme"];
+  date?: string;
 }
 
 export type RunError =
@@ -226,7 +229,7 @@ async function planFor(
 /** 計画のもと: 山札と、デイリーならお題 */
 interface Source {
   built: Deck;
-  themeId: string | null;
+  theme: { id: string; slug: string; title: string } | null;
 }
 
 /** 山札を決める。出せるゲームが 1 本も無ければ `no_games` */
@@ -237,21 +240,21 @@ async function sourceOf(
 ): Promise<Source | RunError> {
   if (input.mode === "daily") {
     const [theme] = await deps.db
-      .select({ id: themes.id, status: themes.status })
+      .select({ id: themes.id, slug: themes.slug, title: themes.title, status: themes.status })
       .from(themes)
       .where(eq(themes.slug, input.theme));
     if (!theme) return "theme_not_found";
     if (theme.status !== "open") return "theme_closed";
     const built = await themeDeck(deps.db, theme.id);
-    return built.deck.length === 0 ? "no_games" : { built, themeId: theme.id };
+    return built.deck.length === 0 ? "no_games" : { built, theme };
   }
   if (input.fromRun !== undefined) {
     const built = await copyDeck(deps.db, input.fromRun);
     if (!built) return "run_not_found";
-    return built.deck.length === 0 ? "no_games" : { built, themeId: null };
+    return built.deck.length === 0 ? "no_games" : { built, theme: null };
   }
   const built = buildEndlessDeck(await deckCandidates(deps, actorId), deps.random);
-  return built ? { built, themeId: null } : "no_games";
+  return built ? { built, theme: null } : "no_games";
 }
 
 /** ランを作る。計画はこの時点で凍結し、以後変わらない（run#A.3、I13） */
@@ -262,7 +265,7 @@ export async function createRun(
 ): Promise<CreateRunResult> {
   const source = await sourceOf(deps, actorId, input);
   if (typeof source === "string") return { ok: false, error: source };
-  const { built, themeId } = source;
+  const { built, theme } = source;
   const plan = await planFor(deps.db, input.mode, built);
   // ランの seed は 32 bit 符号なし（run#A.3）。`from_run` でも写さず、新しく引く
   const seed = Math.floor(deps.random() * 0x1_0000_0000) >>> 0;
@@ -281,18 +284,15 @@ export async function createRun(
     startedAt: now,
   };
   const created = { run_id: id, seed, deck: plan.turns };
-  if (themeId === null) {
+  if (theme === null) {
     const fromRun = input.mode === "endless" ? (input.fromRun ?? null) : null;
     await deps.db.insert(runs).values({ ...row, fromRun, lives: ENDLESS_LIVES });
     return { ok: true, value: created };
   }
-  const recorded = await insertDaily(deps.db, {
-    ...row,
-    themeId,
-    date: dailyDate(now.getTime()),
-    lives: 0,
-  });
-  return { ok: true, value: { ...created, recorded } };
+  const date = dailyDate(now.getTime());
+  const recorded = await insertDaily(deps.db, { ...row, themeId: theme.id, date, lives: 0 });
+  const { slug, title } = theme;
+  return { ok: true, value: { ...created, recorded, theme: { slug, title }, date } };
 }
 
 /**

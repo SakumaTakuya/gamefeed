@@ -26,6 +26,26 @@ export async function themeDeck(db: Db, themeId: string): Promise<Deck> {
   };
 }
 
+/** デイリーのランの応答に足す、お題と日付（run#A.3、#385） */
+export interface DailyInfo {
+  theme: { slug: string; title: string };
+  /** ランの日付（`runs.date`） */
+  date: string;
+}
+
+/** ランのお題と日付。エンドレスのランは null */
+export async function dailyInfoOf(
+  db: Db,
+  run: { themeId: string | null; date: string | null },
+): Promise<DailyInfo | null> {
+  if (run.themeId === null || run.date === null) return null;
+  const [theme] = await db
+    .select({ slug: themes.slug, title: themes.title })
+    .from(themes)
+    .where(eq(themes.id, run.themeId));
+  return theme ? { theme, date: run.date } : null;
+}
+
 /** `GET /themes/today` の応答（run#A.3） */
 export interface TodayTheme {
   /** JST の暦日 */
