@@ -25,7 +25,7 @@ Host と Guest は `postMessage` だけで話す。Guest は不透明オリジ�
 
 - Guest は `ready` 以外のすべてのメッセージに `session_id` を載せる
 - 受け取った側はスキーマで検証し、余計なキー・型違い・未知の `type` は**即セッション破棄**（Host は `destroy` を送って iframe を外す。Guest は以後すべて無視する）
-- プロトコルのバージョンは `ready.sdk` で伝える。現在は `"2.0"`。Host は自分が知らないメジャーを拒否する
+- プロトコルのバージョンは `ready.sdk` で伝える。現在は `"2.0"`。`sfx`（A.3）を送る SDK から `"2.1"` にする。Host は自分が知らないメジャーを拒否する
 
 ## A.3 メッセージ一覧
 
@@ -37,6 +37,7 @@ Guest → Host:
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
 | `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は実行した tick の数（`time_limit` で終われば `time_limit`） |
 | `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない。`message` は `String(例外)` の先頭 500 文字（スタックトレースは入れない） |
+| `sfx` | `session_id, name, pitch` | ゲームが `GF.sfx()` を呼んだとき（#389。**未実装**）。`name` は `game-contract.md` B.16 の 12 個のどれか、`pitch` は 0.5〜2 の数。鳴らすだけで、状態・点数・`log` に関わらない |
 
 Host → Guest:
 
@@ -143,9 +144,9 @@ stateDiagram-v2
     DESTROYED --> [*]
 ```
 
-`log` は RUNNING と PAUSED で受理するだけで状態を変えないので、図には描いていない。
+`log` は RUNNING と PAUSED で受理するだけで状態を変えないので、図には描いていない。`sfx` も同じで、受理するのは play の RUNNING だけ（PAUSED では画面が隠れているので鳴らさない）。1 秒に 20 個（暫定）を超えた分は捨てる（#389）。
 
-`session_id` の照合: `log` / `end` / `error` は現在の `session_id` と一致するものだけ受理する。一致しないものは捨てる（古いセッションの遅延到着）。
+`session_id` の照合: `log` / `end` / `error` / `sfx` は現在の `session_id` と一致するものだけ受理する。一致しないものは捨てる（古いセッションの遅延到着）。
 
 `end` の受理条件: RUNNING または PAUSED、`session_id` が一致、**かつ監視タイマーが満了していない**。PAUSED 中はタイマーが止まっているので、PAUSED で届いた `end` は常に受理される。
 
@@ -191,6 +192,7 @@ PAUSED からの `init` は認めない。やり直すなら `destroy` して作
 - `start` は INITED でだけ受理。`pause` は RUNNING でだけ、`resume` は PAUSED でだけ。それ以外は捨てる
 - `destroy` を受けたら音を止め、以後すべてのコールバックを呼ばない
 - コールバック（`onInit` / `onStart` / `onTick` / `onDraw` / `onInput`）で例外が出たら、最初の 1 回だけ `error` を送り、以後そのセッションでは何も送らない。`end` の後の例外は無視する
+- `sfx` は play の RUNNING でだけ、スキーマに合う形にして送る（無い名前は送らない。`pitch` は 0.5〜2 に丸める。1 秒に 20 個を超えた分は送らない）。`replay` では送らない（#389）
 - `GF.score` は `end` を送るときに整数・0 以上・2³¹−1 以下にクランプする。数にならない値（`NaN`、`undefined`、数字でない文字列、数に直すと例外になる値）は 0、`Infinity` は上限、小数は 0 の方へ切り捨てる
 - `Math.random` / `Date.now` / `performance.now` / `setTimeout` / `setInterval` / `requestAnimationFrame` / `fetch` をシード付き乱数・フレーム由来の時刻・無効化に差し替える（`game-contract.md` A.5）。差し替えは `ready` より前に行う
 
@@ -212,6 +214,7 @@ PAUSED からの `init` は認めない。やり直すなら `destroy` して作
 | P11 | 監視タイマー満了で ENDED になるのは RUNNING のときだけで、満了時刻を過ぎている |
 | P12 | 満了後にその `session_id` の `end` が受理されることはない |
 | P13 | PAUSED の間、残り時間は減らない |
+| P14 | `sfx` は、届いても届かなくても、状態・結果・`log`・監視タイマーを変えない |
 
 ---
 
@@ -254,6 +257,14 @@ Host が毎フレーム `tick` を送る方式は、postMessage の遅延がそ�
 ## B.9 Guest 側で `origin` を検査しない理由
 
 Guest は CSP の `sandbox` で不透明オリジンになり、`event.origin` は `"null"` になる。Host の `origin` を Guest に教える手段が別に要る。`event.source === window.parent` の照合で、親以外からのメッセージは防げる。親は Host 以外ありえない（`frame-ancestors`、`security.md`）。
+
+## B.10 効果音を Guest で鳴らさず、名前だけを Host に送る理由（#389）
+
+- iOS の Safari では、`AudioContext` は遊ぶ側がその文書を操作した後でないと鳴らない（#191）。ランは手番ごとに iframe を作るので、Guest で鳴らすと、毎回最初のタップまで無音になる。Host の `AudioContext` なら、ランの始めに 1 回有効にすれば済む見込み（実機で確かめる。`host-design.md` 未解決）
+- 音の入り切りと音量が Host の 1 か所で効く。ゲームの書き方に頼らない
+- 遅れは `postMessage` 1 回ぶんで、音では気付かない見込み
+- 却下した案: `init` に音量を足して Guest で鳴らす（上の無音が残る）。`log` に音を混ぜる（64 フレームごとにまとめて送るので遅れる。リプレイの材料が汚れる）
+- **出す順は Host → SDK → ガイド**。古い Host は `sfx` を知らず、セッションを破棄する（A.2）。古い SDK には `GF.sfx` が無く、呼んだゲームが例外で止まる
 
 ---
 
