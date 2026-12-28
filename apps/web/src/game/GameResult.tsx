@@ -3,6 +3,7 @@
 import "./game.css";
 import type { CSSProperties } from "react";
 import { ShareButtons } from "../run/ShareButtons.tsx";
+import { SoundButton } from "../sound/SoundButton.tsx";
 import type { GameView, HistogramView } from "./view.ts";
 
 export type ResultView = Extract<GameView, { kind: "result" }>;
@@ -24,7 +25,10 @@ export function GameResult(props: {
     <div className="gp">
       <header className="gp-band">
         <a href="/">GameFeed</a>
-        <span>1 本だけ</span>
+        <span className="snd-side">
+          1 本だけ
+          <SoundButton />
+        </span>
       </header>
       <div className="gp-pad">
         <div className="gp-head">

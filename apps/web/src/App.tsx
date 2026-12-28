@@ -10,8 +10,8 @@ import { RestorePage } from "./mod/RestorePage.tsx";
 import { openedAt, placeStep } from "./place.ts";
 import { routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
-import { SoundTrial } from "./sound/SoundTrial.tsx";
-import { isSoundTrial } from "./sound/trial.ts";
+import { createHostSound, isSoundPreview } from "./sound/host-sound.ts";
+import { SoundContext } from "./sound/SoundButton.tsx";
 
 // チャンネルの絵の見本（#321。開発サーバだけ）
 const ChannelSamples = import.meta.env.DEV
@@ -73,17 +73,18 @@ function Pages() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  // 音の試し（#389。3 本目で消す）。成績表で URL が替わっても続くように、開いたときの印を覚える
-  const [trial] = useState(() => isSoundTrial(location.search));
+  // Host の音は、ページの間に 1 つ（hd#A.13）。曲と音量が決まるまでは、印つきで開いたページだけ（#402）。
+  // 成績表で URL が替わっても続くように、開いたときの印を覚える
+  const [sound] = useState(() => (isSoundPreview(location.search) ? createHostSound() : null));
+  useEffect(() => sound?.listen(), [sound]);
   const start = () => {
     history.pushState(null, "", "/endless");
     go({ type: "start" });
   };
   return (
-    <>
+    <SoundContext value={sound}>
       <Page key={place.n} path={place.path} autoStart={place.autoStart} onStart={start} />
-      {trial && <SoundTrial />}
-    </>
+    </SoundContext>
   );
 }
 

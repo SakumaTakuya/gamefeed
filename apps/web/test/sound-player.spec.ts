@@ -43,7 +43,13 @@ const bgm = { slot: "gold", speed: 1, muffled: false } as const;
 describe("R-hd.A13-1 効果音は、場面が変わったときに 1 回だけ", () => {
   it("同じ場面を何度渡しても、鳴らし直さない", () => {
     const { player, log } = rig();
-    const s = scene({ key: "interlude:0", cues: [{ sound: "zap", at: 0 }, { sound: "telop", at: 0.12 }] });
+    const s = scene({
+      key: "interlude:0",
+      cues: [
+        { sound: "zap", at: 0 },
+        { sound: "telop", at: 0.12 },
+      ],
+    });
     player.show(s);
     player.show({ ...s });
     expect(log).toEqual(["zap@0.00", "telop@0.12"]);
@@ -115,7 +121,7 @@ describe("R-hd.A13-1 BGM", () => {
     player.show(scene({ key: "a", bgm }));
     pass(3);
     player.show(scene({ key: "b", bgm: { ...bgm, muffled: true } }));
-    player.show(scene({ key: "c", bgm: null }));
+    player.show(scene({ key: "c", bgm: "pause" }));
     const n = steps.length;
     pass(1);
     expect(steps).toHaveLength(n);
@@ -125,6 +131,18 @@ describe("R-hd.A13-1 BGM", () => {
     const back = steps[n]?.step ?? -1;
     expect(back % 16).toBe(0);
     expect(back).toBeGreaterThan(0);
+  });
+
+  it("ランが終わって次のランを始めたら、曲の頭から", () => {
+    const { player, steps, pass } = rig();
+    player.show(scene({ key: "a", bgm }));
+    pass(3);
+    player.show(SILENT);
+    pass(1);
+    const n = steps.length;
+    player.show(scene({ key: "a", bgm }));
+    pass(0.1);
+    expect(steps[n]?.step).toBe(0);
   });
 
   it("組が替わったら、鳴り残りを切って、次の曲の頭から", () => {

@@ -2,6 +2,7 @@
 // 見た目は `channel.css`（読み込むのはページの側）。ひとこと・熱・色の組の計算は `channel.ts`。
 import { ENDLESS_LIVES, ENDLESS_TURN_LIMIT, type InputKind } from "@gamefeed/domain";
 import { type ReactNode, useEffect, useRef } from "react";
+import { SoundButton } from "../sound/SoundButton.tsx";
 import { channelLabel, type Heat, type Punch, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
 import type { DailyCoverView } from "./daily.ts";
 import { inputLabel, lapLabel } from "./display.ts";
@@ -89,7 +90,10 @@ export function Band(props: {
         {/* ランの外では、左の「GameFeed」でホームへ戻る。種類は右（hd#A.3、#301） */}
         <a href="/">GameFeed</a>
         <span />
-        <span className="ch-band-label">{label ?? "エンドレス"}</span>
+        <span className="ch-band-label snd-side">
+          {label ?? "エンドレス"}
+          <SoundButton />
+        </span>
       </header>
     );
   }
@@ -104,20 +108,21 @@ export function Band(props: {
       <span className="ch-rating" data-trend={rating.trend ?? undefined}>
         {rating.text}
       </span>
-      {lives === null ? (
-        <span />
-      ) : (
-        <span className="ch-lives" role="img" aria-label={`のこり ${left}`}>
-          {Array.from({ length: ENDLESS_LIVES }, (_, i) => (
-            <i
-              key={i}
-              className="ch-life"
-              data-on={i < left ? "" : undefined}
-              data-lost={lost && i === left ? "" : undefined}
-            />
-          ))}
-        </span>
-      )}
+      <span className="ch-band-label snd-side">
+        {lives !== null && (
+          <span className="ch-lives" role="img" aria-label={`のこり ${left}`}>
+            {Array.from({ length: ENDLESS_LIVES }, (_, i) => (
+              <i
+                key={i}
+                className="ch-life"
+                data-on={i < left ? "" : undefined}
+                data-lost={lost && i === left ? "" : undefined}
+              />
+            ))}
+          </span>
+        )}
+        <SoundButton />
+      </span>
     </header>
   );
 }

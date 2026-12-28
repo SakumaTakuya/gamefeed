@@ -5,6 +5,7 @@ import { isPlainClick } from "../place.ts";
 import { type Best, bestLine } from "../run/best.ts";
 import type { HomeCard } from "../run/daily.ts";
 import { Symbols } from "../run/Symbols.tsx";
+import { SoundButton } from "../sound/SoundButton.tsx";
 import type { NewGame } from "./api.ts";
 
 /** 今日の特番（#385）。遊ぶ前は「あそぶ」、遊んだ後は今日の結果を残す */
@@ -58,7 +59,10 @@ export function HomeScreen(props: {
     <main className="hm">
       <header className="hm-band">
         <span>GameFeed</span>
-        <span>{props.slotName}</span>
+        <span className="snd-side">
+          {props.slotName}
+          <SoundButton />
+        </span>
       </header>
       <div className="hm-pad">
         <section className="hm-endless">

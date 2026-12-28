@@ -56,7 +56,7 @@ describe("R-hd.A13-1 場面ごとの音", () => {
   it("「続きから」の幕間も同じ。速さは、いまの手番", () => {
     const v = view({ phase: "resuming", current: 2, outcomes: ["ok", "ok"], speed: 1.25 });
     expect(names(v)).toEqual(["zap", "telop"]);
-    expect(soundScene(v, "gold").bgm?.speed).toBe(1.25);
+    expect(soundScene(v, "gold").bgm).toMatchObject({ speed: 1.25 });
   });
 
   it("ゲーム中: Host は鳴らさず、BGM が流れる", () => {
@@ -69,7 +69,7 @@ describe("R-hd.A13-1 場面ごとの音", () => {
     const base = { phase: "flash", outcomes: ["ok"] };
     const s = soundScene(view({ ...base, flash: {} }), "gold");
     expect(s.cues).toEqual([{ sound: "count", at: 0 }]);
-    expect(s.bgm?.muffled).toBe(true);
+    expect(s.bgm).toEqual({ slot: "gold", speed: null, muffled: true });
     expect(s.word).toBeNull();
     const word = (deviation: number | null) =>
       soundScene(view({ ...base, flash: { replied: true, deviation } }), "gold").word?.sound ??
@@ -103,14 +103,14 @@ describe("R-hd.A13-1 場面ごとの音", () => {
     );
     expect(s.cues).toEqual([{ sound: "jiko", at: 0 }]);
     expect(s.word).toBeNull();
-    expect(s.bgm).toBeNull();
+    expect(s.bgm).toBe("pause");
   });
 
   it("結果、skip（時間切れ・エラー）: 効果音は無し。BGM はこもる", () => {
     for (const via of ["timeout", "error"] as const) {
       const s = soundScene(view({ phase: "flash", outcomes: ["skip"], flash: { via } }), "gold");
       expect(s.cues, via).toEqual([]);
-      expect(s.bgm?.muffled, via).toBe(true);
+      expect(s.bgm, via).toMatchObject({ muffled: true });
     }
   });
 
@@ -127,7 +127,7 @@ describe("R-hd.A13-1 場面ごとの音", () => {
   it("番組替わり: その音を鳴らし、BGM は次の組の曲", () => {
     const v = view({ phase: "swap", outcomes: Array(10).fill("ok"), pending: [10] });
     expect(names(v)).toEqual(["program"]);
-    expect(soundScene(v, "gold").bgm?.slot).toBe("yoru");
+    expect(soundScene(v, "gold").bgm).toMatchObject({ slot: "yoru" });
   });
 
   it("放送終了: その音を鳴らし、BGM は止まる。中断では鳴らさない", () => {
