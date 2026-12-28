@@ -1,6 +1,6 @@
 /**
  * デイリーのラン（`POST /api/runs` の `mode: daily`）と今日のお題（`GET /api/themes/today`）の integration テスト。
- * run#A.2 / A.3 / A.6、sc#A.6 / A.9、dm#A.5 I16。R-run.A2-1、R-run.A2-2、R-run.A2-3（#223、#377、#379）。
+ * run#A.2 / A.3 / A.6、sc#A.6 / A.9、dm#A.5 I16。R-run.A2-1〜4（#223、#377、#379、#381）。
  * Postgres は本物。時計はテストが進める。日次ジョブのテストは daily.spec.ts。
  */
 import { deviation } from "@gamefeed/domain";
@@ -62,6 +62,10 @@ dbSuite("デイリー（run#A.2、A.3）", () => {
     expect(res.status, JSON.stringify(body)).toBe(201);
     return body;
   }
+  const recordedIds = async () =>
+    (await h.db.select({ id: s.runs.id }).from(s.runs).where(eq(s.runs.recorded, true))).map(
+      (r) => r.id,
+    );
   const runCount = async () =>
     (await h.db.execute<{ n: number }>(sql`select count(*)::int as n from runs`))[0]?.n;
 
@@ -121,9 +125,10 @@ dbSuite("デイリー（run#A.2、A.3）", () => {
   describe("日付と記録（I16）", () => {
     it("R-run.A2-2 同じ日の 2 回目は recorded: false。JST の 0 時をまたぐと日付が変わり true に戻る", async () => {
       await seedDaily();
-      h.nowMs = Date.parse("2026-11-19T23:59:58+09:00");
+      h.nowMs = Date.parse("2026-11-19T23:59:40+09:00");
       const first = await create();
-      h.nowMs += 1000;
+      await h.settle(first.run_id, 0, guest());
+      h.nowMs = Date.parse("2026-11-19T23:59:59+09:00");
       const second = await create();
       h.nowMs += 1000;
       const next = await create();
@@ -142,12 +147,68 @@ dbSuite("デイリー（run#A.2、A.3）", () => {
       expect((await create({}, "y")).recorded).toBe(true);
     });
 
-    it("R-run.A2-2 同時に 3 本作っても、recorded は 1 本だけ", async () => {
+    it("R-run.A2-2 同時に 3 本作っても、記録になるのは 1 本だけ", async () => {
       await seedDaily();
       // 主体の行は先に作っておく（競わせたいのは初回の判定）
       await h.createRun();
-      const runs = await Promise.all([create(), create(), create()]);
-      expect(runs.filter((r) => r.recorded)).toHaveLength(1);
+      await Promise.all([create(), create(), create()]);
+      expect(await recordedIds()).toHaveLength(1);
+    });
+
+    describe("手番が 1 つも無いラン（デイリーの初回。#381）", () => {
+      it("R-run.A2-4 開いただけのランは初回に数えない。次に作るランが記録になり、前のランは練習になる", async () => {
+        await seedDaily();
+        const opened: string[] = [];
+        for (let i = 0; i < 3; i++) {
+          const run = await create();
+          expect(run.recorded).toBe(true);
+          opened.push(run.run_id);
+          expect(await recordedIds()).toEqual([run.run_id]);
+        }
+        // 3 本目を遊ぶと初回が決まり、以後は練習
+        const last = opened[2] as string;
+        await h.settle(last, 0, guest());
+        expect((await create()).recorded).toBe(false);
+        expect(await recordedIds()).toEqual([last]);
+      });
+
+      it("R-run.A2-4 1 手番も遊ばずに閉じたランでも同じ", async () => {
+        await seedDaily();
+        const closed = await create();
+        await h.finish(closed.run_id);
+        expect(await h.runRow(closed.run_id)).toMatchObject({ settled: 0, recorded: true });
+        const next = await create();
+        expect(next.recorded).toBe(true);
+        expect(await recordedIds()).toEqual([next.run_id]);
+      });
+
+      it("R-run.A2-4 読み込みの skip も 1 手番に数える", async () => {
+        await seedDaily();
+        const first = await create();
+        await h.settle(first.run_id, 0, { via: "noload" });
+        expect((await create()).recorded).toBe(false);
+        expect(await recordedIds()).toEqual([first.run_id]);
+      });
+
+      it("R-run.A2-4 前のランを後から遊んでも、記録は新しいランのまま（2 つのタブ）", async () => {
+        await seedDaily();
+        const tabA = await create();
+        const tabB = await create();
+        await h.settle(tabA.run_id, 0, guest());
+        await h.finish(tabA.run_id);
+        expect(await recordedIds()).toEqual([tabB.run_id]);
+      });
+
+      it("R-run.A2-4 別の主体・お題・日付のランには触らない", async () => {
+        await seedDaily();
+        await seedTheme("y", ["c0", "c1"]);
+        const others = [await create({ device: device(1) }), await create({}, "y"), await create()];
+        h.nowMs += DAY;
+        const today = await create();
+        expect((await recordedIds()).sort()).toEqual(
+          [...others, today].map((r) => r.run_id).sort(),
+        );
+      });
     });
 
     it("R-run.A2-1 同じ日に 2 回遊んで閉じると、どちらも成績表が出て、記録は初回の 1 つ", async () => {
@@ -174,7 +235,9 @@ dbSuite("デイリー（run#A.2、A.3）", () => {
       expect(lost.recorded).toBe(true);
       for (const t of [0, 1, 2]) await h.settle(lost.run_id, t, { via: "noload" });
       expect(await h.runRow(lost.run_id)).toMatchObject({ ended: "error", recorded: false });
-      expect((await create()).recorded).toBe(true);
+      const next = await create();
+      expect(next.recorded).toBe(true);
+      await h.settle(next.run_id, 0, guest());
       expect((await create()).recorded).toBe(false);
     });
   });

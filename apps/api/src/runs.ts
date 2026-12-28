@@ -23,7 +23,7 @@ import {
 } from "@gamefeed/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { runs, themes } from "./db/schema.ts";
+import { actors, runs, themes } from "./db/schema.ts";
 import { ulid } from "./id.ts";
 import { themeDeck } from "./themes.ts";
 
@@ -281,23 +281,60 @@ export async function createRun(
     startedAt: now,
   };
   const created = { run_id: id, seed, deck: plan.turns };
-  if (input.mode === "endless") {
-    await deps.db
-      .insert(runs)
-      .values({ ...row, fromRun: input.fromRun ?? null, lives: ENDLESS_LIVES });
+  if (themeId === null) {
+    const fromRun = input.mode === "endless" ? (input.fromRun ?? null) : null;
+    await deps.db.insert(runs).values({ ...row, fromRun, lives: ENDLESS_LIVES });
     return { ok: true, value: created };
   }
-  // 初回の判定は部分一意索引で行う（dm#A.3、I16）。同時に作られても、記録になるのは先に入った 1 本だけ
-  const daily = { ...row, themeId, date: dailyDate(now.getTime()), lives: 0 };
-  const first = await deps.db
-    .insert(runs)
-    .values({ ...daily, recorded: true })
-    .onConflictDoNothing({
-      target: [runs.themeId, runs.date, runs.actorId],
-      where: sql`${runs.recorded}`,
-    })
-    .returning({ id: runs.id });
-  const recorded = first.length > 0;
-  if (!recorded) await deps.db.insert(runs).values({ ...daily, recorded });
+  const recorded = await insertDaily(deps.db, {
+    ...row,
+    themeId,
+    date: dailyDate(now.getTime()),
+    lives: 0,
+  });
   return { ok: true, value: { ...created, recorded } };
+}
+
+/**
+ * デイリーのランを入れ、記録になるか（`recorded`）を返す（run#A.2「デイリーの初回」、I16）。
+ * 記録になっているランに手番が 1 つも無ければ、記録を新しいランに移す。Host は表紙を出す時点でランを作るので、
+ * 開いただけで初回を使わせないため（#381）。
+ */
+async function insertDaily(
+  db: Db,
+  run: typeof runs.$inferInsert & { themeId: string; date: string },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // 同じ主体の作成を直列にする（同時に作られたランも、互いの記録を見て移せるように）
+    await tx
+      .select({ id: actors.id })
+      .from(actors)
+      .where(eq(actors.id, run.actorId))
+      .for("no key update");
+    // 手番の受理は runs の行ロックを取る（`turns.ts`）。途中なら待ち、`settled` が進んでいれば当たらない
+    await tx
+      .update(runs)
+      .set({ recorded: false })
+      .where(
+        and(
+          eq(runs.themeId, run.themeId),
+          eq(runs.date, run.date),
+          eq(runs.actorId, run.actorId),
+          eq(runs.recorded, true),
+          eq(runs.settled, 0),
+        ),
+      );
+    // 初回の判定は部分一意索引で行う（dm#A.3）
+    const first = await tx
+      .insert(runs)
+      .values({ ...run, recorded: true })
+      .onConflictDoNothing({
+        target: [runs.themeId, runs.date, runs.actorId],
+        where: sql`${runs.recorded}`,
+      })
+      .returning({ id: runs.id });
+    if (first.length > 0) return true;
+    await tx.insert(runs).values({ ...run, recorded: false });
+    return false;
+  });
 }
