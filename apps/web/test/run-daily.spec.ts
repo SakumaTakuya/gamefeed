@@ -7,6 +7,7 @@ import {
   dailyHead,
   dailyRecords,
   dayLabel,
+  homeCard,
   isToday,
   todayCard,
 } from "../src/run/daily.ts";
@@ -202,6 +203,43 @@ describe("R-run.A11-3 特番の共有の文面（run#A.11）", () => {
   it("本数は山札の本数。途中でやめたランで山札の本数が分からなければ、本数を言わない", () => {
     expect(text({ ended: "abandoned", reached: 3 }, { games: 9 })).toContain("同じ 9 本で挑戦 →");
     expect(text({ ended: "abandoned", reached: 3 })).toContain("同じ特番で挑戦 →");
+  });
+});
+
+describe("R-hd.A12-4 ホームのカードの中身（hd#A.12）", () => {
+  it("まだ: 本数と「まだ遊んでいません」、「あそぶ」は今日の表紙へ", () => {
+    expect(homeCard(today, null)).toEqual({
+      state: "new",
+      title: "はやく押せ",
+      sub: "10 本・まだ遊んでいません",
+      button: "あそぶ",
+      href: "/t/reflex/2026-12-27",
+    });
+  });
+
+  it("途中: 「途中まで遊びました」と「練習する」", () => {
+    expect(homeCard(today, record({ done: false, avg: null, symbols: null }))).toMatchObject({
+      state: "half",
+      sub: "10 本・途中まで遊びました",
+      button: "練習する",
+      href: "/t/reflex/2026-12-27",
+    });
+  });
+
+  it("遊んだ後: 平均偏差値と記号列、成績表は `/r/<run_id>`。平均偏差値が無ければ「--.-」", () => {
+    expect(homeCard(today, record({ avg: 48 }))).toEqual({
+      state: "done",
+      title: "はやく押せ",
+      avg: "48.0",
+      symbols: "◎○△○◎×○○△—",
+      href: `/r/${RUN}`,
+    });
+    expect(homeCard(today, record({ avg: null }))).toMatchObject({ state: "done", avg: "--.-" });
+  });
+
+  it("お題が無い・読めないときは、カードごと出さない", () => {
+    expect(homeCard(null, null)).toBeNull();
+    expect(homeCard({ date: DATE, theme: null }, null)).toBeNull();
   });
 });
 

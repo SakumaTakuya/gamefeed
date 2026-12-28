@@ -98,6 +98,87 @@
   font-size: 19px;
   font-weight: 900;
 }
+/* 今日の特番（#385） */
+.hm-special {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.hm-special > div:first-child,
+.hm-special-head > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hm-special h2 {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.hm-special p:not([class]),
+.hm-special-foot span {
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 14px;
+}
+.hm a.hm-btn2 {
+  flex-shrink: 0;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  padding: 10px 20px;
+  font-size: 16px;
+  font-weight: 900;
+}
+/* 遊んだ後: 平均偏差値、記号列、成績表への道 */
+.hm-special[data-done] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.hm-special[data-done] > .hm-special-head,
+.hm-special-foot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hm-special .hm-tel {
+  flex-shrink: 0;
+  font-size: 34px;
+}
+.hm-special-foot a {
+  padding: 6px 0;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.hm-symbols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  font-family: "DotGothic16", ui-monospace, "Hiragino Sans", monospace;
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--dim);
+}
+.hm-symbols [data-s="a"] {
+  color: var(--tel);
+}
+.hm-symbols [data-s="b"] {
+  color: var(--osd);
+}
+.hm-symbols [data-s="d"] {
+  color: #ff5a78;
+}
 /* 新しいゲーム。3 本を横に並べる */
 .hm-new {
   display: flex;

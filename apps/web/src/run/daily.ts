@@ -115,6 +115,31 @@ export function todayCard(
   return { title, href: themeLink({ theme: slug, date: today.date }) };
 }
 
+/* ---------- ホームのカード（hd#A.12） ---------- */
+
+export type HomeCard =
+  /** まだ遊んでいない・途中でやめた。`href` は今日の表紙 */
+  | { state: "new" | "half"; title: string; sub: string; button: string; href: string }
+  /** 成績表まで出した。`href` は成績表（`/r/<run_id>`） */
+  | { state: "done"; title: string; avg: string; symbols: string | null; href: string };
+
+/** ホームの「今日の特番」。お題が無い・読めなければ null（カードごと出さない） */
+export function homeCard(today: Today | null, record: DailyRecord | null): HomeCard | null {
+  if (!today?.theme) return null;
+  const { slug, title, games } = today.theme;
+  if (record?.done) {
+    const avg = record.avg === null ? "--.-" : record.avg.toFixed(1);
+    return { state: "done", title, avg, symbols: record.symbols, href: `/r/${record.runId}` };
+  }
+  return {
+    state: record ? "half" : "new",
+    title,
+    sub: `${games} 本・${record ? "途中まで遊びました" : "まだ遊んでいません"}`,
+    button: record ? "練習する" : "あそぶ",
+    href: themeLink({ theme: slug, date: today.date }),
+  };
+}
+
 /* ---------- 端末の記憶（hd#A.12） ---------- */
 
 /** この端末で、記録になるランを遊んだこと。お題と日付ごとに 1 つ */
