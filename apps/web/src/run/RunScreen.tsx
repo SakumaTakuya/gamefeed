@@ -159,6 +159,8 @@ export function RunScreen(props: {
   onAgain: () => void;
   onRetryFinish: () => void;
   onSkipFinale: () => void;
+  /** 結果発表で数字が止まった（音を鳴らす。hd#A.13） */
+  onFinaleSettled?: (avg: number) => void;
   /** ゲームの iframe */
   children?: ReactNode;
 }) {
@@ -239,7 +241,10 @@ export function RunScreen(props: {
           avg={avg}
           {...(daily ? { label: "平均 偏差値" } : {})}
           onSkip={props.onSkipFinale}
-          onSettle={() => setSettled({ burst: finaleBurst(avg), punch: finalePunch(avg) })}
+          onSettle={() => {
+            setSettled({ burst: finaleBurst(avg), punch: finalePunch(avg) });
+            props.onFinaleSettled?.(avg);
+          }}
         />
       );
     } else if (screen === "report") {

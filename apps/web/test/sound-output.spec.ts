@@ -1,7 +1,6 @@
 // 音の出口（hd#A.13、#389）。端末の AudioContext は境界の外なので、状態だけを真似たもので確かめる。
 import { describe, expect, it } from "vitest";
 import { type AudioDevice, createSoundOutput } from "../src/sound/output.ts";
-import { isSoundTrial } from "../src/sound/trial.ts";
 
 /** `resume` / `suspend` を呼んだ順に覚え、`allow` のときだけ状態を変える */
 function device(opts: { allow?: boolean; fail?: "throw" | "reject" } = {}) {
@@ -106,11 +105,36 @@ describe("音の出口（hd#A.13）", () => {
   });
 });
 
-describe("音の試し（/endless?sound=1）", () => {
-  it("`sound=1` のときだけ", () => {
-    expect(isSoundTrial("?sound=1")).toBe(true);
-    expect(isSoundTrial("?a=b&sound=1")).toBe(true);
-    for (const s of ["", "?", "?sound=0", "?sound", "?sounds=1"])
-      expect(isSoundTrial(s)).toBe(false);
+describe("音の切り（H10）", () => {
+  it("R-hd.A13-1 切りの間は、押されても作らない。入れたら作って鳴らす", () => {
+    let made = 0;
+    const d = device();
+    const out = createSoundOutput(
+      () => {
+        made++;
+        return d;
+      },
+      { on: false },
+    );
+    out.unlock();
+    out.setHidden(true);
+    out.setHidden(false);
+    expect(made).toBe(0);
+    out.setOn(true);
+    expect(out.state).toBe("running");
+  });
+
+  it("R-hd.A13-1 途中で切ったら止め、隠れて戻っても、押されても鳴らさない", () => {
+    const d = device();
+    const out = createSoundOutput(() => d);
+    out.unlock();
+    out.setOn(false);
+    expect(out.state).toBe("suspended");
+    out.setHidden(true);
+    out.setHidden(false);
+    out.unlock();
+    expect(out.state).toBe("suspended");
+    out.setOn(true);
+    expect(out.state).toBe("running");
   });
 });

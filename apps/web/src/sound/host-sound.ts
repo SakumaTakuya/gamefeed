@@ -1,0 +1,76 @@
+// Host の音のまとめ役（hd#A.13、#389）。出口（`output.ts`）・合成（`synth.ts`）・順番（`player.ts`）・入り切り（`setting.ts`）をつなぐ。
+// ページの間に 1 つだけ作る。画面は、場面を渡す（`show`）か、入り切りを押す（`toggle`）だけ。
+import { createSoundOutput } from "./output.ts";
+import { createSoundPlayer, type Synth } from "./player.ts";
+import type { HostSoundName, SoundScene } from "./scene.ts";
+import { soundSetting } from "./setting.ts";
+import { createSynth } from "./synth.ts";
+
+/** 音を先に聴くための印（#402）。オーナーが曲と音量を決めるまでは、`?sound=1` で開いたページだけで鳴らす */
+export const isSoundPreview = (search: string): boolean =>
+  new URLSearchParams(search).get("sound") === "1";
+
+export interface HostSound {
+  readonly on: boolean;
+  toggle(): void;
+  /** 入り切りが変わったら呼ぶ。返り値でやめる */
+  subscribe(changed: () => void): () => void;
+  show(scene: SoundScene): void;
+  play(name: HostSoundName): void;
+  /** 画面の操作と表示・非表示を見始める。返り値でやめる */
+  listen(): () => void;
+}
+
+export function createHostSound(): HostSound {
+  const setting = soundSetting({
+    getItem: (k) => window.localStorage.getItem(k),
+    setItem: (k, v) => window.localStorage.setItem(k, v),
+  });
+  let on = setting.read();
+  const out = createSoundOutput(() => new AudioContext({ latencyHint: "interactive" }), { on });
+  let made: { ctx: AudioContext; synth: Synth } | null = null;
+  const synth = (): Synth | null => {
+    const ctx = out.device;
+    if (!ctx) return null;
+    if (made?.ctx !== ctx) made = { ctx, synth: createSynth(ctx) };
+    return made.synth;
+  };
+  const player = createSoundPlayer({
+    synth,
+    running: () => out.state === "running",
+    clock: () => performance.now(),
+  });
+  const listeners = new Set<() => void>();
+
+  return {
+    get on() {
+      return on;
+    },
+    toggle() {
+      on = !on;
+      setting.write(on);
+      out.setOn(on);
+      for (const l of listeners) l();
+    },
+    subscribe(changed) {
+      listeners.add(changed);
+      return () => listeners.delete(changed);
+    },
+    show: player.show,
+    play: player.play,
+    listen() {
+      // Host の画面のどこを押しても有効にする。ゲームの iframe の中のタップは、ここには届かない
+      const onPress = () => out.unlock();
+      const onVisibility = () => out.setHidden(document.hidden);
+      window.addEventListener("click", onPress, true);
+      document.addEventListener("visibilitychange", onVisibility);
+      onVisibility();
+      const timer = window.setInterval(player.tick, 50);
+      return () => {
+        window.clearInterval(timer);
+        window.removeEventListener("click", onPress, true);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    },
+  };
+}

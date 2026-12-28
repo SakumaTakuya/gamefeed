@@ -3,10 +3,21 @@
 // Host の層の見た目はチャンネルの絵（host-design.md）。組み立ては `RunScreen.tsx`、見た目は `channel.css`。
 import "./channel.css";
 import { type ThemeLink, themeLink } from "@gamefeed/domain";
-import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
+import { SoundContext } from "../sound/SoundButton.tsx";
+import { finaleSound, SILENT, soundScene } from "../sound/scene.ts";
 import {
   createDailyRun,
   createRun,
@@ -496,6 +507,13 @@ function Player(props: {
     ctl.begin();
   }, [startable, ctl]);
 
+  // 場面ごとの音（hd#A.13）。描くたびに場面を渡すだけ。同じ場面なら、鳴らし直さない
+  const sound = useContext(SoundContext);
+  useLayoutEffect(() => {
+    if (view0) sound?.show(soundScene(view0, startSlot));
+  });
+  useEffect(() => () => sound?.show(SILENT), [sound]);
+
   // 特番の表紙と成績表に出す値。端末の記憶は、ランを始める前のもの（練習の成績表に出す「今日の記録」）
   const daily = useMemo(() => {
     if (!plan.daily || !props.special) return null;
@@ -545,6 +563,10 @@ function Player(props: {
       onAgain={onAgainPressed}
       onRetryFinish={() => ctl.retryFinish()}
       onSkipFinale={() => ctl.skipFinale()}
+      onFinaleSettled={(avg) => {
+        const name = finaleSound(avg);
+        if (name) sound?.play(name);
+      }}
     >
       {busy
         ? null

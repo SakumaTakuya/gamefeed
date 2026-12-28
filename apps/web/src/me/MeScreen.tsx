@@ -3,6 +3,7 @@
 // ここは描くだけ。通信と状態は `MePage.tsx`、行に何を出すかは `me.ts`、見た目は `me.css`。
 import "./me.css";
 import { ShareButtons } from "../run/ShareButtons.tsx";
+import { SoundButton } from "../sound/SoundButton.tsx";
 import {
   ACTION_LABEL,
   AI_NAME,
@@ -66,7 +67,10 @@ export function MeScreen(props: MeScreenProps) {
     <main className="me">
       <header className="me-band">
         <a href="/">GameFeed</a>
-        <span>つくる</span>
+        <span className="snd-side">
+          つくる
+          <SoundButton />
+        </span>
       </header>
       <div className="me-column">
         {hero && (
