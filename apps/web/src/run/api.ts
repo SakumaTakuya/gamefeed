@@ -1,5 +1,6 @@
 // ラン API（run#A.3）の呼び出しと、応答の読み方。主体は `X-Device-Id`（#161 の 1）。
 // 応答はサーバのものでも形を確かめてから使う（古いデプロイや途中のプロキシの応答で画面を壊さない）。
+import { parseThemeLink, type ThemeLink, themeLink } from "@gamefeed/domain";
 import type { InputLogEntry } from "@gamefeed/sdk";
 import { DEVICE_ID_HEADER } from "./device-id.ts";
 
@@ -13,12 +14,23 @@ export interface PlanEntry {
   time_limit: number;
 }
 
+/** デイリーのランのお題・日付・記録になるか（run#A.3、#385） */
+export interface DailyInfo {
+  theme: { slug: string; title: string };
+  /** ランの日付（JST の暦日、`YYYY-MM-DD`） */
+  date: string;
+  /** 計画では作成の時点、成績表では今の値 */
+  recorded: boolean;
+}
+
 /** 凍結した計画（`POST /runs` の応答） */
 export interface RunPlan {
   runId: string;
   /** ランの seed。32 bit 符号なし */
   seed: number;
   deck: PlanEntry[];
+  /** デイリーだけ */
+  daily?: DailyInfo;
 }
 
 /** 手番の結果の本文（sc#A.2 の 4 つの形） */
@@ -63,6 +75,8 @@ export interface RunReport {
   avg_deviation: number | null;
   symbols: string | null;
   turns: ReportTurn[];
+  /** デイリーだけ */
+  daily?: DailyInfo;
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> =>
@@ -70,6 +84,22 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 const isCount = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
 const isNumberOrNull = (x: unknown): x is number | null =>
   x === null || (typeof x === "number" && Number.isFinite(x));
+
+/** `slug` と日付の形を確かめる。どちらもリンクに入れるので、リンクとして読めるものだけ通す */
+function readLink(theme: unknown, date: unknown): ThemeLink | null {
+  if (typeof theme !== "string" || typeof date !== "string") return null;
+  return parseThemeLink(themeLink({ theme, date }));
+}
+
+/** デイリーの応答に付くお題・日付・記録。無い・形が違うときは null */
+function readDaily(body: Record<string, unknown>): DailyInfo | null {
+  const { theme, date, recorded } = body;
+  if (!isObject(theme) || typeof theme.title !== "string" || typeof recorded !== "boolean") {
+    return null;
+  }
+  const link = readLink(theme.slug, date);
+  return link && { theme: { slug: link.theme, title: theme.title }, date: link.date, recorded };
+}
 
 export function readPlan(body: unknown): RunPlan | null {
   if (!isObject(body) || typeof body.run_id !== "string") return null;
@@ -87,7 +117,8 @@ export function readPlan(body: unknown): RunPlan | null {
       time_limit: e.time_limit,
     });
   }
-  return { runId: body.run_id, seed: body.seed, deck };
+  const daily = readDaily(body);
+  return { runId: body.run_id, seed: body.seed, deck, ...(daily ? { daily } : {}) };
 }
 
 export function readTurnReply(status: number, body: unknown): TurnReply {
@@ -133,6 +164,7 @@ export function readReport(body: unknown): RunReport | null {
       speed: t.speed,
     });
   }
+  const daily = body.mode === "daily" ? readDaily(body) : null;
   return {
     run_id: body.run_id,
     mode: body.mode,
@@ -141,6 +173,7 @@ export function readReport(body: unknown): RunReport | null {
     avg_deviation: body.avg_deviation,
     symbols: body.symbols,
     turns,
+    ...(daily ? { daily } : {}),
   };
 }
 
@@ -150,6 +183,8 @@ export type CreateRunResult =
   | { ok: false; error: "no_games" }
   /** 共有リンクのランが無い（404 `run_not_found`） */
   | { ok: false; error: "run_not_found" }
+  /** 特番のリンクのお題が無い（404）・終わった（409） */
+  | { ok: false; error: "theme_not_found" | "theme_closed" }
   | { ok: false; error: "failed"; status: number };
 
 const jsonHeaders = (device: string): Record<string, string> => ({
@@ -159,11 +194,21 @@ const jsonHeaders = (device: string): Record<string, string> => ({
 });
 
 /** エンドレスのランを作る。fromRun があれば、そのランの山札を写す（run#A.3） */
-export async function createRun(device: string, fromRun: string | null): Promise<CreateRunResult> {
+export const createRun = (device: string, fromRun: string | null): Promise<CreateRunResult> =>
+  postRun(device, fromRun ? { mode: "endless", from_run: fromRun } : { mode: "endless" });
+
+/** デイリーのランを作る。theme はお題の `slug`。日付はサーバが決める（run#A.3） */
+export const createDailyRun = (device: string, theme: string): Promise<CreateRunResult> =>
+  postRun(device, { mode: "daily", theme });
+
+async function postRun(
+  device: string,
+  input: { mode: "endless"; from_run?: string } | { mode: "daily"; theme: string },
+): Promise<CreateRunResult> {
   const res = await fetch("/api/runs", {
     method: "POST",
     headers: jsonHeaders(device),
-    body: JSON.stringify(fromRun ? { mode: "endless", from_run: fromRun } : { mode: "endless" }),
+    body: JSON.stringify(input),
   });
   const body: unknown = await res.json().catch(() => null);
   if (res.status === 201) {
@@ -172,7 +217,10 @@ export async function createRun(device: string, fromRun: string | null): Promise
   }
   const error = isObject(body) ? body.error : undefined;
   if (res.status === 409 && error === "no_games") return { ok: false, error: "no_games" };
-  if (res.status === 404 && error === "run_not_found") return { ok: false, error: "run_not_found" };
+  if (res.status === 404 && (error === "run_not_found" || error === "theme_not_found")) {
+    return { ok: false, error };
+  }
+  if (res.status === 409 && error === "theme_closed") return { ok: false, error };
   return { ok: false, error: "failed", status: res.status };
 }
 
@@ -180,8 +228,8 @@ export async function createRun(device: string, fromRun: string | null): Promise
 export type RunLookup =
   /** ランを作った主体: `finish` と同じ成績表 */
   | { kind: "report"; report: RunReport }
-  /** ほかの主体: 本数と総合偏差値だけ */
-  | { kind: "brief"; reached: number; avg: number | null }
+  /** ほかの主体: 本数と総合偏差値だけ。デイリーなら、その特番のリンクも */
+  | { kind: "brief"; reached: number; avg: number | null; link?: ThemeLink }
   /** 開いているラン・通信エラーで終わったラン・無いラン・読めない応答 */
   | { kind: "none" };
 
@@ -195,7 +243,9 @@ export function readRunLookup(status: number, body: unknown): RunLookup {
     return { kind: "none" };
   }
   if (avg !== null && typeof avg !== "number") return { kind: "none" };
-  return { kind: "brief", reached, avg };
+  const link =
+    body.mode === "daily" && isObject(body.theme) ? readLink(body.theme.slug, body.date) : null;
+  return { kind: "brief", reached, avg, ...(link ? { link } : {}) };
 }
 
 /** 閉じたランの成績表を読む（run#A.3）。通信の失敗も「読めない」として返す（例外にしない） */
@@ -244,4 +294,44 @@ export async function finishRun(device: string, runId: string): Promise<RunRepor
   } catch {
     return null;
   }
+}
+
+/** 今日のお題（`GET /themes/today`。run#A.3） */
+export interface Today {
+  /** JST の暦日 */
+  date: string;
+  /** 今日のお題。無い日は null。`games` は今ランに出せる本数 */
+  theme: { slug: string; title: string; games: number } | null;
+}
+
+export function readToday(status: number, body: unknown): Today | null {
+  if (status !== 200 || !isObject(body)) return null;
+  const { date, theme } = body;
+  if (theme === null) {
+    // 日付だけを確かめる（お題の側は仮の値）
+    const ok = readLink("x", date);
+    return ok && { date: ok.date, theme: null };
+  }
+  if (!isObject(theme) || typeof theme.title !== "string") return null;
+  if (!isCount(theme.games) || theme.games < 1) return null;
+  const link = readLink(theme.slug, date);
+  return (
+    link && {
+      date: link.date,
+      theme: { slug: link.theme, title: theme.title, games: theme.games },
+    }
+  );
+}
+
+/** 今日のお題を待つ上限（ms。暫定）。表紙はこれを待つので、遅ければ「読めなかった」として進む */
+const TODAY_TIMEOUT_MS = 1500;
+
+/** 今日のお題を読む。読めない・遅いときは null（出さないだけで、ほかは止めない） */
+export async function fetchToday(): Promise<Today | null> {
+  const read = async (): Promise<Today | null> => {
+    const res = await fetch("/api/themes/today", { headers: { accept: "application/json" } });
+    return readToday(res.status, await res.json());
+  };
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), TODAY_TIMEOUT_MS));
+  return Promise.race([read().catch(() => null), late]);
 }

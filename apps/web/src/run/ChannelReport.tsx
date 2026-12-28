@@ -11,6 +11,7 @@ import {
   finaleWord,
   peakAt,
 } from "./channel.ts";
+import { Symbols } from "./Symbols.tsx";
 
 /** 動きを減らす設定（hd#A.10）。設定を読めない環境では、動かす */
 function reducedMotion(): boolean {
@@ -49,8 +50,10 @@ export function Finale(props: {
   onSkip: () => void;
   onSettle?: () => void;
   still?: boolean;
+  /** 数字の上の言葉。特番は「平均 偏差値」 */
+  label?: string;
 }) {
-  const { reached, avg, onSkip, onSettle, still } = props;
+  const { reached, avg, onSkip, onSettle, still, label } = props;
   const [settled, setSettled] = useState(still ?? false);
   const [rolling, setRolling] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 回すのは出したときの 1 回だけ。onSettle は毎回作り直される
@@ -89,7 +92,7 @@ export function Finale(props: {
         <span className="ch-kicker">結果発表</span>
         <span className="ch-tag">{reached} 本 放送</span>
         <span className="ch-total" data-rolling={settled ? undefined : ""}>
-          <span>総合 偏差値</span>
+          <span>{label ?? "総合 偏差値"}</span>
           <b>{settled ? avg.toFixed(1) : (rolling ?? "--.-")}</b>
         </span>
         {word && <span className="ch-rank">{word}</span>}
@@ -125,24 +128,61 @@ function Chart({ points }: { points: readonly ChartPoint[] }) {
   );
 }
 
+/**
+ * ボタンの下、赤い帯の上に置く行き先（hd#A.8、#385）。
+ * 「今日の特番」（まだ遊んでいないときだけ）と、特番の成績表の「次の特番は 0 時から」「エンドレス」
+ */
+export function ReportNext(props: {
+  today?: { title: string; href: string } | null;
+  /** 特番の成績表。今日のお題のランか（「次の特番は 0 時から」を出す） */
+  daily?: { isToday: boolean } | null;
+}) {
+  const { today, daily } = props;
+  return (
+    <>
+      {daily?.isToday && <p className="ch-next-note">次の特番は 0 時から</p>}
+      {today && (
+        <a className="ch-next" href={today.href}>
+          <span>今日の特番「{today.title}」</span>
+          <span>あそぶ ›</span>
+        </a>
+      )}
+      {daily && (
+        <a className="ch-next" href="/endless">
+          <span>エンドレス</span>
+          <span>はじめる ›</span>
+        </a>
+      )}
+    </>
+  );
+}
+
 /** 成績表（hd#A.8）。項目は run#A.11 のとおりで、`channelReportView` が組んだ値を描くだけ */
-export function ChannelReportPage(props: { report: ChannelReportView; children?: ReactNode }) {
+export function ChannelReportPage(props: {
+  report: ChannelReportView;
+  /** ボタン（「もう一回」と共有） */
+  children?: ReactNode;
+  /** ボタンと赤い帯の間（`ReportNext`） */
+  next?: ReactNode;
+}) {
   const r = props.report;
   // 「23 本」の数字だけを大きく書く
   const head = /^(\d+) (.+)$/.exec(r.heading);
   return (
     <div className="ch-page ch-report">
-      <div className="ch-report-head">
-        <p className="ch-osd">エンドレス・{r.status}</p>
+      <div className="ch-report-head" data-daily={r.title === null ? undefined : ""}>
+        <p className="ch-osd">{r.kicker}</p>
+        {r.title !== null && <h1 className="ch-report-title">{r.title}</h1>}
         <p className="ch-reached">
           {head ? head[1] : r.heading}
           {head && <small>{head[2]}</small>}
         </p>
-        <p className="ch-osd">{r.overall}</p>
+        <p className="ch-osd ch-overall">{r.overall}</p>
         {r.word && <p className="ch-rank">{r.word}</p>}
       </div>
       {r.record && <p className="ch-osd ch-record">{r.record}</p>}
       {r.notice && <p className="ch-warn">{r.notice}</p>}
+      {r.symbols && <Symbols className="ch-symbols" symbols={r.symbols} />}
       {r.chart.length > 0 && <Chart points={r.chart} />}
       <ol className="ch-rows">
         {r.rows.map((row, i) => (
@@ -169,7 +209,8 @@ export function ChannelReportPage(props: { report: ChannelReportView; children?:
       </ol>
       <div className="ch-actions">
         {props.children}
-        {/* 赤い帯（run#A.11、hd#A.8）。全員に出す。「今日の特番」のカードはデイリーができてから足す */}
+        {props.next}
+        {/* 赤い帯（run#A.11、hd#A.8）。全員に出す */}
         <a className="ch-make" href="/me">
           <span>ゲームをつくる</span>
           <span aria-hidden="true">›</span>

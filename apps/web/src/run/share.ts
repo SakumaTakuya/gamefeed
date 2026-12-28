@@ -18,6 +18,27 @@ export function runShareText(report: { reached: number; avg_deviation: number | 
 }
 
 /**
+ * 特番（デイリー）の成績表の文面（run#A.11、#385）。リンクは後ろに付く。
+ * @param o.games 山札の本数。途中でやめたランを読み直したときは分からない（null）ので、本数を言わない
+ */
+export function dailyShareText(
+  report: { ended: string; reached: number; avg_deviation: number | null; symbols: string | null },
+  daily: { theme: { title: string }; date: string; recorded: boolean },
+  o: { isToday: boolean; games: number | null },
+): string {
+  const [, month, day] = daily.date.split("-").map(Number);
+  const games = o.games ?? (report.ended === "limit" ? report.reached : null);
+  return [
+    `${o.isToday ? "今日の特番" : "特番"}「${daily.theme.title}」${month}/${day}${daily.recorded ? "" : "（練習）"}`,
+    report.avg_deviation === null ? "" : `平均偏差値 ${report.avg_deviation.toFixed(1)}`,
+    report.symbols ?? "",
+    `同じ${games === null ? "特番" : ` ${games} 本`}で挑戦 →`,
+  ]
+    .filter((x) => x !== "")
+    .join("　");
+}
+
+/**
  * X の投稿画面を、文面とリンクを入れた状態で開く URL（X の Web Intent。`text` と `url` を別々に渡す）。
  * アプリが入っている端末では、このリンクからアプリが開く（実機で確かめる。#308）
  */

@@ -133,6 +133,15 @@ describe("R-run.A14-10 自分のランを開く（run#A.14）", () => {
     expect(other).toMatchObject({ kind: "play", created: { ok: false, error: "no_games" } });
   });
 
+  it("R-run.A14-13 ほかの人のデイリーのランは、その特番のリンクへ移す（from_run で写せず、作れないので）", async () => {
+    const link = { theme: "reflex", date: "2026-12-27" };
+    const { d } = deps({
+      fetchRun: async () => ({ kind: "brief", reached: 10, avg: 52.2, link }),
+      createRun: async () => ({ ok: false, error: "run_not_found" }),
+    });
+    expect(await openRun(RUN, d)).toEqual({ kind: "moved", link });
+  });
+
   it("ほかの人のラン・`/` では `own` は null", async () => {
     for (const from of [RUN, null]) {
       const opened = await openRun(from, deps().d);

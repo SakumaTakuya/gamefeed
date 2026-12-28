@@ -3,6 +3,7 @@
 import { ENDLESS_LIVES, ENDLESS_TURN_LIMIT, type InputKind } from "@gamefeed/domain";
 import { type ReactNode, useEffect, useRef } from "react";
 import { channelLabel, type Heat, type Punch, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
+import type { DailyCoverView } from "./daily.ts";
 import { inputLabel, lapLabel } from "./display.ts";
 import { InputIcon } from "./input-icon.tsx";
 
@@ -70,6 +71,8 @@ export function ChannelCol(props: {
 export function Band(props: {
   /** ランの中なら、何本目か（1 始まり）。外なら null */
   turn: number | null;
+  /** 山札の本数。デイリーだけ、手番の後ろに「/ m」を付ける */
+  total?: number | null;
   /** 残機。デイリーとランの外は null */
   lives: number | null;
   /** このランでここまでに応答の届いた偏差値。平均と ▲▼ を出す。表示だけ（H5） */
@@ -79,7 +82,7 @@ export function Band(props: {
   /** ランの外で中央に出す文字。既定はランの種類 */
   label?: string;
 }) {
-  const { turn, lives, deviations, lost, label } = props;
+  const { turn, total, lives, deviations, lost, label } = props;
   if (turn === null) {
     return (
       <header className="ch-band">
@@ -94,7 +97,10 @@ export function Band(props: {
   const left = lives === null ? 0 : Math.max(0, Math.min(ENDLESS_LIVES, lives));
   return (
     <header className="ch-band">
-      <span>{channelLabel(turn)}</span>
+      <span>
+        {channelLabel(turn)}
+        {total ? ` / ${total}` : null}
+      </span>
       <span className="ch-rating" data-trend={rating.trend ?? undefined}>
         {rating.text}
       </span>
@@ -199,6 +205,48 @@ export function Cover(props: {
         <span className="ch-osd">{waiting}</span>
       )}
     </button>
+  );
+}
+
+/**
+ * 特番（デイリー）の表紙（hd#A.4、#385）。今日の特番へのリンクを中に置くので、全面のボタンにはしない。
+ * 自動では始めない
+ */
+export function DailyCover(props: {
+  view: DailyCoverView;
+  onStart: (() => void) | null;
+  waiting: string | null;
+}) {
+  const { view: v, onStart, waiting } = props;
+  // 題は 40 文字まで（お題の上限）。短い題は大きく、長い題は折り返す
+  const size = Math.max(7.2, Math.min(12.8, 84 / Math.max(1, [...v.title].length)));
+  return (
+    <div className="ch-page ch-rays ch-cover ch-daily">
+      <span className="ch-tag">{v.tag}</span>
+      <h1 className="ch-title" style={{ fontSize: `${size.toFixed(1)}cqw` }}>
+        {v.title}
+      </h1>
+      <p className="ch-daily-sub">{v.sub}</p>
+      {v.record && (
+        <p className="ch-cover-record">
+          {v.record.head && <small>{v.record.head}</small>}
+          <b>{v.record.value}</b>
+        </p>
+      )}
+      {onStart ? (
+        <button type="button" className="ch-button" onClick={onStart}>
+          {v.start}
+        </button>
+      ) : (
+        <span className="ch-osd">{waiting}</span>
+      )}
+      {v.foot && <p className="ch-daily-foot">{v.foot}</p>}
+      {v.todayHref && (
+        <a className="ch-daily-today" href={v.todayHref}>
+          今日の特番はこちら ›
+        </a>
+      )}
+    </div>
   );
 }
 

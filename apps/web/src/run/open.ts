@@ -1,7 +1,9 @@
 // `/r/<run_id>` の開き方（run#A.14。#296、#299）。
 // - ほかの人のラン: その山札で新しいランを作る。並べて元のランの記録（本数と総合偏差値）を読み、表紙と成績表に出す
+// - ほかの人のデイリーのラン: その特番のリンク（`/t/<theme>/<date>`）へ移す（#385。アドレス欄の URL を写して送った人のため）
 // - 自分のラン: 成績表を読み直して出す。新しいランは作らない（ゲームページから戻る、読み込み直す、自分の共有リンクを開く）
 // 通信と保存は渡してもらう（テストで差し替える）。進行（`controller.ts`）には関わらない。
+import type { ThemeLink } from "@gamefeed/domain";
 import type { CreateRunResult, RunLookup, RunReport } from "./api.ts";
 
 /** 元のランの記録。表紙の札と、成績表の 1 行に出す */
@@ -20,6 +22,8 @@ export interface OpenDeps {
 export type Opened =
   /** 自分のランの成績表を出す。新しいランは作っていない */
   | { kind: "report"; report: RunReport }
+  /** ほかの人のデイリーのラン。デイリーは `from_run` で写せないので、特番のリンクへ移す */
+  | { kind: "moved"; link: ThemeLink }
   /**
    * ランを作った（か、作れなかった）。`record` は元のランの記録で、後から届く。読めなければ null。
    * `own` は、端末が覚えていなかったのに自分のランだったときの成績表（覚えるのは 10 本まで）。
@@ -61,6 +65,8 @@ export async function openRun(fromRun: string | null, deps: OpenDeps): Promise<O
     // ランを作れなかった。自分のランなら、読めた成績表を出す（エラーの画面にしない）
     const report = await own;
     if (report) return { kind: "report", report };
+    const f = await found;
+    if (f.kind === "brief" && f.link) return { kind: "moved", link: f.link };
   }
   return { kind: "play", created, record: found.then(recordOf), own };
 }

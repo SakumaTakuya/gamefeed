@@ -18,6 +18,21 @@ describe("routeOf", () => {
     expect(routeOf(`/r/${id}/`)).toEqual({ page: "run", fromRun: id });
   });
 
+  it("R-run.A14-13 /t/<theme>/<date> は特番の表紙（run#A.14）。日付や slug の形が違えばホーム", () => {
+    const link = { theme: "reflex", date: "2026-12-27" };
+    expect(routeOf("/t/reflex/2026-12-27")).toEqual({ page: "daily", link });
+    expect(routeOf("/t/reflex/2026-12-27/")).toEqual({ page: "daily", link });
+    for (const p of [
+      "/t",
+      "/t/reflex",
+      "/t/reflex/today",
+      "/t/reflex/2026-02-30",
+      "/t/A/2026-12-27",
+    ]) {
+      expect(routeOf(p), p).toEqual({ page: "home" });
+    }
+  });
+
   it("R-run.A14-1 /g/<post_id> はゲームページ（run#A.14、mc#A.9）。末尾スラッシュも受ける", () => {
     const id = "01M782MV00TMYMTHTGG5C6KS3T";
     expect(routeOf(`/g/${id}`)).toEqual({ page: "game", postId: id });

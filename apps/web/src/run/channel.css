@@ -216,6 +216,55 @@
   padding: 3cqw 12cqw;
 }
 
+/* 特番（デイリー）の表紙（hd#A.4、#385）。押せるのはボタンとリンクだけ */
+.ch-daily {
+  cursor: default;
+  /* 1 列を舞台の幅いっぱいに取り、縦だけ中央に寄せる（ボタンを広げるため） */
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center stretch;
+  gap: 4.6cqw;
+  padding: 0 4.6cqw;
+  box-sizing: border-box;
+}
+.ch-daily p,
+.ch-daily h1 {
+  margin: 0;
+}
+.ch-daily .ch-title {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* 光の筋の上の文字は、どの色の組でも読めるように黒い地を敷く（朝は地も文字も水色） */
+.ch-daily .ch-daily-sub,
+.ch-daily .ch-daily-foot,
+.ch-daily .ch-daily-today {
+  background: var(--ink);
+}
+.ch-daily-sub {
+  padding: 0.6cqw 4cqw;
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 5cqw;
+  color: var(--osd);
+}
+.ch-daily .ch-cover-record {
+  margin: 0;
+}
+.ch-daily .ch-button {
+  justify-self: stretch;
+  margin-top: 3cqw;
+}
+.ch-daily-foot {
+  padding: 0.8cqw 3cqw;
+  font-size: 3.7cqw;
+}
+.ch-daily-today {
+  padding: 2cqw 4cqw;
+  font-size: 4cqw;
+  color: #ffffff;
+}
+
 /* 砂嵐。幕間と番組替わりの始めの 0.16 秒（暫定） */
 .ch-noise {
   position: absolute;
@@ -685,6 +734,59 @@
   transform: rotate(6deg);
   animation: none;
 }
+/* 特番の成績表の見出し: お題の題が数字の上に入り、「平均偏差値」とひとことの札は数字の右（#385） */
+.ch-report-title {
+  margin: 0;
+  font-weight: 900;
+  font-size: 5.2cqw;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* 右に 4 文字の札（「打ち切り」）が入る幅を空ける */
+.ch-report-head[data-daily] .ch-reached {
+  font-size: 19cqw;
+}
+.ch-report-head[data-daily] .ch-overall {
+  position: absolute;
+  right: 0;
+  bottom: 0.6cqw;
+}
+.ch-report-head[data-daily] .ch-rank {
+  top: auto;
+  bottom: 8cqw;
+}
+/* 練習の知らせ（「今日の記録は … のまま」）。1 行に収める */
+.ch-report-head[data-daily] + .ch-record {
+  font-family: var(--body);
+  font-weight: 500;
+  font-size: 3.7cqw;
+  color: #aab0d6;
+}
+/* 記号列（◎○△×—） */
+.ch-symbols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 0 3cqw;
+  padding: 2cqw 1.5cqw;
+  background: var(--ink);
+  border: 0.4cqw solid #33335c;
+  font-family: var(--osd-font);
+  font-weight: 400;
+  font-size: 6.6cqw;
+  line-height: 1.2;
+  text-align: center;
+  color: #aab0d6;
+}
+.ch-symbols [data-s="a"] {
+  color: var(--tel);
+}
+.ch-symbols [data-s="b"] {
+  color: var(--osd);
+}
+.ch-symbols [data-s="d"] {
+  color: var(--down);
+}
 .ch-record {
   margin: 0 0 3cqw;
 }
@@ -824,6 +926,36 @@
 .ch-share > a {
   min-width: 14cqw;
   box-sizing: border-box;
+}
+/* ボタンと赤い帯の間の行き先（「今日の特番」「エンドレス」。hd#A.8、#385） */
+.ch-next-note {
+  margin: 3cqw 0 0;
+  text-align: center;
+  font-size: 3.6cqw;
+  font-weight: 500;
+  color: #aab0d6;
+}
+.ch-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqw;
+  margin-top: 2cqw;
+  padding: 3cqw 4cqw;
+  border: 0.5cqw solid #33335c;
+  border-radius: 3cqw;
+  background: #15153a;
+  color: #ffffff;
+  font-size: 4cqw;
+  text-decoration: none;
+}
+.ch-next + .ch-next,
+.ch-next-note + .ch-next,
+.ch-next + .ch-make {
+  margin-top: 0;
+}
+.ch-next span:last-child {
+  flex-shrink: 0;
 }
 /* ボタンの下の赤い帯（「ゲームをつくる」。run#A.11、hd#A.8） */
 .ch-make {
