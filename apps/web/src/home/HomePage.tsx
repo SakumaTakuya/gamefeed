@@ -16,7 +16,7 @@ const store = {
 const best = bestRun(store);
 const special = dailyRecords(store);
 
-export function HomePage() {
+export function HomePage({ onStart }: { onStart: () => void }) {
   useEffect(loadChannelFonts, []);
   // 開いたままのホームに戻ってきた回数。「戻る」でそのまま復元された（bfcache）ときと、タブが表示に戻ったとき。
   // 遊んだ後の記録と、日が替わったかもしれない今日のお題を読み直す
@@ -60,6 +60,7 @@ export function HomePage() {
       best={best.read()}
       special={homeCard(today, played)}
       games={games}
+      onStart={onStart}
     />
   );
 }
