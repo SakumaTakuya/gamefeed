@@ -1,12 +1,13 @@
 // 画面は 4 種だけ（お題一覧、ラン、ラン結果、投稿の試遊）＋運営画面。CLAUDE.md 参照。
 // ラン再生は domain の状態機械を呼ぶだけの薄い殻にする。
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useReducer, useState } from "react";
 import { DraftPage } from "./draft/DraftPage.tsx";
 import { GamePage } from "./game/GamePage.tsx";
 import { HarnessPage } from "./harness/HarnessPage.tsx";
 import { HomePage } from "./home/HomePage.tsx";
 import { MePage } from "./me/MePage.tsx";
 import { RestorePage } from "./mod/RestorePage.tsx";
+import { openedAt, placeStep } from "./place.ts";
 import { routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
 import { SoundTrial } from "./sound/SoundTrial.tsx";
@@ -61,22 +62,43 @@ export function App() {
       </Suspense>
     );
   }
-  const route = routeOf(location.pathname);
+  return <Pages />;
+}
+
+/** 本番の画面。ホームの「はじめる」だけは、ページを読み込み直さずに移る（`place.ts`） */
+function Pages() {
+  const [place, go] = useReducer(placeStep, location.pathname, openedAt);
+  useEffect(() => {
+    const onPop = () => go({ type: "pop", path: location.pathname });
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // 音の試し（#389。3 本目で消す）。成績表で URL が替わっても続くように、開いたときの印を覚える
+  const [trial] = useState(() => isSoundTrial(location.search));
+  const start = () => {
+    history.pushState(null, "", "/endless");
+    go({ type: "start" });
+  };
+  return (
+    <>
+      <Page key={place.n} path={place.path} autoStart={place.autoStart} onStart={start} />
+      {trial && <SoundTrial />}
+    </>
+  );
+}
+
+function Page(props: { path: string; autoStart: boolean; onStart: () => void }) {
+  const route = routeOf(props.path);
   if (route.page === "draft") return <DraftPage postId={route.postId} />;
   if (route.page === "game") return <GamePage postId={route.postId} />;
   if (route.page === "restore") return <RestorePage postId={route.postId} />;
   if (route.page === "harness") return <HarnessPage postId={route.postId} />;
   if (route.page === "me") return <MePage />;
   if (route.page === "run") {
-    // 音の試し（#389 の 1 本目。3 本目で消す）。押す前は鳴らせないので、自動で始めずに「スタート」を待つ
-    const trial = isSoundTrial(location.search);
     return (
-      <>
-        <RunPage source={{ kind: "endless", fromRun: route.fromRun }} waitStart={trial} />
-        {trial && <SoundTrial />}
-      </>
+      <RunPage source={{ kind: "endless", fromRun: route.fromRun }} autoStart={props.autoStart} />
     );
   }
   if (route.page === "daily") return <RunPage source={{ kind: "daily", link: route.link }} />;
-  return <HomePage />;
+  return <HomePage onStart={props.onStart} />;
 }

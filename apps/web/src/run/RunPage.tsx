@@ -158,10 +158,10 @@ const titlesOf = (runId: string) => ({ ...special.titles(runId), ...mine.titles(
 /** `/endless`・`/r/<run_id>`・`/t/<theme>/<date>`（run#A.14） */
 export function RunPage(props: {
   source: RunSource;
-  /** 自動で始めずに「スタート」を待つ（音の試し。#389） */
-  waitStart?: boolean;
+  /** ホームの「はじめる」から来た。最初のランだけ、準備ができたら自動で始める（hd#A.4） */
+  autoStart?: boolean;
 }) {
-  const { source, waitStart = false } = props;
+  const { source, autoStart = false } = props;
   // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
   // ほかのページ（試遊・ゲームページ）では読み込まない
   useEffect(loadChannelFonts, []);
@@ -201,11 +201,9 @@ export function RunPage(props: {
   return (
     <Attempt
       key={attempt.n}
-      // `/endless` を開いた最初のランだけ、準備ができたら自動で始める（hd#A.4）。
-      // `/r/` は記録を読む時間が要り、「もう一回」の後と特番はスタートの操作を省かない（#243、#385）
-      autoStart={
-        !waitStart && attempt.n === 0 && source.kind === "endless" && source.fromRun === null
-      }
+      // ホームの「はじめる」から来た最初のランだけ、準備ができたら自動で始める（hd#A.4）。
+      // 直接開いた `/endless` と `/r/`、「もう一回」の後、特番は、スタートの操作を省かない（#243、#385、#389）
+      autoStart={autoStart && attempt.n === 0}
       source={attempt.source}
       preloaded={attempt.preloaded}
       previous={attempt.previous}
@@ -372,7 +370,7 @@ function useToday(active: boolean): Today | null {
 
 function Player(props: {
   plan: RunPlan;
-  /** 表紙を出して、準備ができたら自動で始める（`/endless` の最初のラン。hd#A.4） */
+  /** 表紙を出して、準備ができたら自動で始める（ホームから来た最初のラン。hd#A.4） */
   autoStart: boolean;
   /** `/r/` の元のランの記録。届いたら表紙の札と成績表に出す */
   record: Promise<RunRecord | null>;
@@ -487,7 +485,7 @@ function Player(props: {
     if (shownReport?.mode === "endless") best.offer(shownReport);
   }, [shownReport]);
 
-  // `/endless` の最初のラン: 表紙を出し、最初のゲームの準備ができたら自動で始める（押すのはホームの 1 回。hd#A.4）
+  // ホームから来た最初のラン: 表紙を出し、最初のゲームの準備ができたら自動で始める（押すのはホームの 1 回。hd#A.4）
   const startable = props.autoStart && ctl !== null && ctl.view.startable;
   const autoBegun = useRef(false);
   // 始めるのは準備ができた 1 回だけ（onBegun は毎回作り直されるので、依存に入れない）
