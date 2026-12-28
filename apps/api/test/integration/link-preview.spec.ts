@@ -1,6 +1,6 @@
 /**
- * 共有リンクのプレビュー（`/r/<run_id>`、`/g/<post_id>` が返す HTML の `<head>`）の integration テスト。
- * run#A.14、R-run.A14-8。Postgres は本物。ランは API で本当に作って閉じる。
+ * 共有リンクのプレビュー（`/r/<run_id>`、`/g/<post_id>`、`/t/<theme>/<date>` が返す HTML の `<head>`）の integration テスト。
+ * run#A.14、R-run.A14-8、R-run.A14-14。Postgres は本物。ランは API で本当に作って閉じる。
  */
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -135,6 +135,68 @@ dbSuite("共有リンクのプレビュー（run#A.14、R-run.A14-8）", () => {
         expect(res.status, path).toBe(200);
         expectDefault(html);
       }
+    });
+  });
+
+  describe("/t/<theme>/<date>", () => {
+    const seedTheme = async (status = "open", title = "はやく押せ") => {
+      await h.seedCalibrated(3);
+      await h.db.execute(
+        sql`insert into themes (id, slug, title, status) values ('t-1', 'reflex', ${title}, ${status})`,
+      );
+      await h.db.execute(
+        sql`insert into theme_posts (theme_id, position, post_id) values ('t-1', 0, 'c0'), ('t-1', 1, 'c1'), ('t-1', 2, 'c2')`,
+      );
+    };
+
+    it("R-run.A14-14 題はリンクの日付とお題の題、説明は今出せる本数、絵は固定の 1 枚", async () => {
+      await seedTheme();
+      const { res, html } = await get("/t/reflex/2026-12-07");
+      expect(res.status).toBe(200);
+      expect(content(html, "og:title")).toBe("12月7日の特番「はやく押せ」");
+      expect(content(html, "og:description")).toBe("同じ 3 本で挑戦する");
+      expect(content(html, "og:image")).toBe(`${BASE}/og.png`);
+      expect(content(html, "twitter:card")).toBe("summary_large_image");
+      expect(content(html, "og:url")).toBe(`${BASE}/t/reflex/2026-12-07`);
+      expect(html).toContain('<div id="root"></div>');
+
+      await h.db.execute(sql`update posts set indiv_restricted = true where id = 'c1'`);
+      const less = await get("/t/reflex/2026-12-07");
+      expect(content(less.html, "og:description")).toBe("同じ 2 本で挑戦する");
+    });
+
+    it("R-run.A14-14 無いお題・形の違うリンクは `/` と同じ値で、200 で開く", async () => {
+      await seedTheme();
+      for (const path of [
+        "/t/nope/2026-12-07",
+        "/t/reflex/today",
+        "/t/reflex/2026-02-30",
+        "/t/reflex",
+        "/t/",
+        "/t/reflex/2026-12-07/x",
+        "/t/%E3%81%82/2026-12-07",
+      ]) {
+        const { res, html } = await get(path);
+        expect(res.status, path).toBe(200);
+        expectDefault(html);
+      }
+    });
+
+    it("R-run.A14-14 閉じたお題・準備中のお題・出せる投稿が 0 本のお題は `/` と同じ値", async () => {
+      await seedTheme("draft");
+      expectDefault((await get("/t/reflex/2026-12-07")).html);
+      await h.db.execute(sql`update themes set status = 'closed'`);
+      expectDefault((await get("/t/reflex/2026-12-07")).html);
+      await h.db.execute(sql`update themes set status = 'open'`);
+      await h.db.execute(sql`update posts set indiv_restricted = true`);
+      expectDefault((await get("/t/reflex/2026-12-07")).html);
+    });
+
+    it("R-run.A14-14 お題の題も HTML として解釈されない", async () => {
+      await seedTheme("open", '"><script>alert(1)</script>');
+      const { html } = await get("/t/reflex/2026-12-07");
+      expect(html).not.toContain("<script>alert(1)</script>");
+      expect(content(html, "og:title")).toContain("&lt;script&gt;");
     });
   });
 

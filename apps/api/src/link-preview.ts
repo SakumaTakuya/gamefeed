@@ -1,14 +1,16 @@
-// 共有リンクのプレビュー（run#A.14）。`/r/<run_id>` と `/g/<post_id>` を X などに貼ったときに出る
+// 共有リンクのプレビュー（run#A.14）。`/r/<run_id>`・`/g/<post_id>`・`/t/<theme>/<date>` を X などに貼ったときに出る
 // 題・説明・絵を、SPA の HTML（apps/web の index.html）の <head> に入れて返す。
 //
-// - 値が決まらないとき（閉じていないラン、無いラン、見えない投稿）は、理由を区別せず `/` と同じ値（DEFAULT_PREVIEW）
+// - 値が決まらないとき（閉じていないラン、無いラン、見えない投稿、遊べないお題）は、理由を区別せず `/` と同じ値（DEFAULT_PREVIEW）
 // - 題と作者名は投稿者が決めた文字列。属性値と本文のどちらに入れても HTML として解釈されないようにする
 // - ページは必ず開く。DB が読めなくても、ひな形に目印が無くても、SPA の HTML は返す
 
+import { parseThemeLink } from "@gamefeed/domain";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { posts, runs, users } from "./db/schema.ts";
+import { posts, runs, themes, users } from "./db/schema.ts";
 import { MANUAL_THUMB_KEY } from "./manual-thumb.ts";
+import { themeDeck } from "./themes.ts";
 
 /** apps/web/index.html の、差し替える範囲の目印。Vite のビルドは HTML のコメントを残す */
 export const HEAD_OPEN = "<!--gf:head-->";
@@ -122,5 +124,28 @@ export async function postPreview(
     description: `つくった人: ${row.handle}`,
     image: thumb ? `/api/posts/${postId}/thumb` : FIXED_IMAGE,
     card: thumb ? "summary" : "summary_large_image",
+  };
+}
+
+/**
+ * `/t/<theme>/<date>`。遊べるお題（`open` で、今出せる投稿が 1 本以上ある）だけ。
+ * 題は「今日の特番」としない。プレビューは貼った先に残り、翌日には今日でなくなる（#385）
+ */
+export async function themePreview(db: Db, path: string): Promise<LinkPreview | null> {
+  const link = parseThemeLink(path);
+  if (!link) return null;
+  const [theme] = await db
+    .select({ id: themes.id, title: themes.title })
+    .from(themes)
+    .where(and(eq(themes.slug, link.theme), eq(themes.status, "open")));
+  if (!theme) return null;
+  const games = (await themeDeck(db, theme.id)).deck.length;
+  if (games === 0) return null;
+  const [, month, day] = link.date.split("-").map(Number);
+  return {
+    title: `${month}月${day}日の特番「${theme.title}」`,
+    description: `同じ ${games} 本で挑戦する`,
+    image: FIXED_IMAGE,
+    card: "summary_large_image",
   };
 }

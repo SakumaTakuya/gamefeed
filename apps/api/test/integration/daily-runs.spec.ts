@@ -1,6 +1,6 @@
 /**
  * デイリーのラン（`POST /api/runs` の `mode: daily`）と今日のお題（`GET /api/themes/today`）の integration テスト。
- * run#A.2 / A.3 / A.6、sc#A.6 / A.9、dm#A.5 I16。R-run.A2-1〜4（#223、#377、#379、#381）。
+ * run#A.2 / A.3 / A.6、sc#A.6 / A.9、dm#A.5 I16。R-run.A2-1〜4、R-run.A3-6（#223、#377、#379、#381、#385）。
  * Postgres は本物。時計はテストが進める。日次ジョブのテストは daily.spec.ts。
  */
 import { deviation } from "@gamefeed/domain";
@@ -23,7 +23,8 @@ if (!url) console.warn("DATABASE_URL が未設定なのでデイリーの integr
 const dbSuite = url ? describe : describe.skip;
 
 const DAY = 24 * 60 * 60 * 1000;
-type DailyPlan = Plan & { recorded: boolean };
+type Daily = { theme: { slug: string; title: string }; date: string; recorded: boolean };
+type DailyPlan = Plan & Daily;
 
 dbSuite("デイリー（run#A.2、A.3）", () => {
   const h = useRunHarness(url as string);
@@ -256,6 +257,67 @@ dbSuite("デイリー（run#A.2、A.3）", () => {
     expect(report.turns.every((t) => t.speed === 1)).toBe(true);
     expect([...(report.symbols ?? "")]).toHaveLength(10);
     expect(report.symbols?.endsWith("—")).toBe(true);
+  });
+
+  describe("応答のお題・日付・記録（run#A.3。#385）", () => {
+    const x = { theme: { slug: "x", title: "お題 x" }, date: "2026-11-19" };
+
+    it("R-run.A3-6 作成・finish・本人の GET は、お題と日付と recorded を返す", async () => {
+      await seedDaily();
+      const run = await create();
+      expect(run).toMatchObject({ ...x, recorded: true });
+      await h.settle(run.run_id, 0, guest());
+      const report = await h.finish(run.run_id);
+      expect(report).toMatchObject({ ...x, recorded: true, mode: "daily", reached: 1 });
+      expect(await (await h.getRun(run.run_id)).json()).toEqual(report);
+
+      const again = await create();
+      expect(again).toMatchObject({ ...x, recorded: false });
+      expect(await h.finish(again.run_id)).toMatchObject({ ...x, recorded: false });
+    });
+
+    it("R-run.A3-6 記録が後のランに移ったら、閉じた後でも finish と GET の recorded は今の値（false）", async () => {
+      await seedDaily();
+      const tabA = await create();
+      expect(await h.finish(tabA.run_id)).toMatchObject({ recorded: true, reached: 0 });
+      await create();
+      expect(await h.finish(tabA.run_id)).toMatchObject({ recorded: false });
+      expect(await (await h.getRun(tabA.run_id)).json()).toMatchObject({ recorded: false });
+    });
+
+    it("R-run.A3-6 ほかの主体の GET は要約とお題・日付だけ。記録かどうかも手番も返さない", async () => {
+      await seedDaily();
+      const run = await create();
+      await h.settle(run.run_id, 0, guest());
+      const { avg_deviation } = await h.finish(run.run_id);
+      const other = await h.getRun(run.run_id, { device: device(1) });
+      expect(await other.json()).toEqual({
+        run_id: run.run_id,
+        mode: "daily",
+        reached: 1,
+        avg_deviation,
+        ...x,
+      });
+    });
+
+    it("R-run.A3-6 日付はランを作った日。翌日に閉じて読んでも変わらない", async () => {
+      await seedDaily();
+      h.nowMs = Date.parse("2026-11-19T23:59:50+09:00");
+      const run = await create();
+      h.nowMs += 60_000;
+      expect(await h.finish(run.run_id)).toMatchObject({ date: "2026-11-19" });
+    });
+
+    it("R-run.A3-6 エンドレスの応答には足さない", async () => {
+      await h.seedCalibrated(4);
+      const run = await h.createRun();
+      await h.settle(run.run_id, 0, guest());
+      const report = await h.finish(run.run_id);
+      const brief = await (await h.getRun(run.run_id, { device: device(1) })).json();
+      for (const body of [run, report, brief]) {
+        for (const key of ["theme", "date", "recorded"]) expect(body).not.toHaveProperty(key);
+      }
+    });
   });
 
   describe("エラー", () => {

@@ -5,6 +5,7 @@
  * お題は `slug` で引き、題と 10 本を置き換える。`created_at` は変えない（お題を回す順。dm#A.3、#377）。
  * 遊んでいる途中のランは計画が凍結されているので、差し替えの影響を受けない（I13）。
  */
+import { isThemeSlug } from "@gamefeed/domain";
 import { asc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { themePosts, themes } from "./db/schema.ts";
@@ -12,12 +13,9 @@ import { ulid } from "./id.ts";
 
 /** お題の本数（dm#A.3） */
 export const THEME_POSTS = 10;
-/** `POST /runs` の `theme` と `/t/<theme>/<date>` に入る（`runs.ts` の上限と同じ） */
-export const THEME_SLUG_MAX = 64;
 /** 投稿の題（`TITLE_MAX`）と同じ */
 export const THEME_TITLE_MAX = 40;
 
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** ULID（Crockford Base32、26 文字、大文字） */
 const POST_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const STATUSES = ["draft", "open", "closed"] as const;
@@ -46,7 +44,7 @@ export function parseThemeSet(raw: {
   postIds: string;
 }): ParsedThemeSet {
   const slug = raw.slug.trim();
-  if (!SLUG.test(slug) || slug.length > THEME_SLUG_MAX) return { ok: false, error: "bad_slug" };
+  if (!isThemeSlug(slug)) return { ok: false, error: "bad_slug" };
   const status = STATUSES.find((s) => s === raw.status.trim());
   if (!status) return { ok: false, error: "bad_status" };
   const title = raw.title.trim();

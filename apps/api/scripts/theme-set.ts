@@ -1,10 +1,10 @@
 import { appendFileSync } from "node:fs";
+import { THEME_SLUG_MAX } from "@gamefeed/domain";
 import { createDb } from "../src/db/client.ts";
 import {
   parseThemeSet,
   setTheme,
   THEME_POSTS,
-  THEME_SLUG_MAX,
   THEME_TITLE_MAX,
   themeCandidates,
 } from "../src/theme-set.ts";

@@ -9,6 +9,7 @@
     { "source": "/.well-known/(.*)", "destination": "/api" },
     { "source": "/r/(.*)", "destination": "/api" },
     { "source": "/g/(.*)", "destination": "/api" },
+    { "source": "/t/(.*)", "destination": "/api" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

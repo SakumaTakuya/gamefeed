@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 /**
  * `/` の絵（run#A.14 の「固定の 1 枚」）。`og:image` は絶対 URL でないと読まれないので、
  * 本番のホスト名が分かるビルド（Vercel が `VERCEL_PROJECT_PRODUCTION_URL` を渡す）でだけ入れる。
- * 共有リンク（/r/、/g/）は API が目印の間ごと差し替えるので、ここで入れた値は `/` にだけ効く
+ * 共有リンク（/r/、/g/、/t/）は API が目印の間ごと差し替えるので、ここで入れた値は `/` にだけ効く
  */
 function fixedOgImage(host: string | undefined): Plugin {
   return {

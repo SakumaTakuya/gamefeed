@@ -24,6 +24,7 @@ import {
   postPreview,
   renderIndex,
   runPreview,
+  themePreview,
 } from "./link-preview.ts";
 import { createMcpFetchHandler } from "./mcp.ts";
 import { parseModerationReason, restorePost } from "./moderation.ts";
@@ -71,7 +72,7 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/themes/today      今日のお題（GET。匿名可。run#A.2、A.3）
 //   /api/posts/:id/plays   ゲームページの結果（sc#A.13）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
-//   /r/:id, /g/:id         共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
+//   /r/:id, /g/:id, /t/:theme/:date  共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
 // Vercel の rewrite は vercel.json。/.well-known/* も関数に流す必要がある。
 
 export interface AppDeps {
@@ -92,7 +93,7 @@ export interface AppDeps {
   /** [0, 1) の乱数。山札の抽選（run#A.10）とランの seed に使う。既定は Math.random。テストは seed から決まるものを渡す */
   random?: () => number;
   /**
-   * SPA の HTML（apps/web をビルドした index.html）。共有リンク `/r/*`・`/g/*` のひな形（run#A.14）。
+   * SPA の HTML（apps/web をビルドした index.html）。共有リンク `/r/*`・`/g/*`・`/t/*` のひな形（run#A.14）。
    * 無ければその経路は作らない（手元では Vite が SPA を配る）
    */
   spaIndexHtml?: string;
@@ -118,10 +119,10 @@ function linkPreviewRoutes(
   template: string,
   o: {
     origin?: string;
-    lookup?: (kind: "r" | "g", id: string) => Promise<LinkPreview | null>;
+    lookup?: (kind: "r" | "g" | "t", id: string) => Promise<LinkPreview | null>;
   },
 ): void {
-  const handle = (kind: "r" | "g") => async (c: Context) => {
+  const handle = (kind: "r" | "g" | "t") => async (c: Context) => {
     const url = new URL(c.req.url);
     const id = url.pathname.slice(3).replace(/\/$/, "");
     let preview: LinkPreview | null = null;
@@ -153,6 +154,7 @@ function linkPreviewRoutes(
   };
   app.get("/r/*", handle("r"));
   app.get("/g/*", handle("g"));
+  app.get("/t/*", handle("t"));
 }
 
 const RUN_ERROR_STATUS = {
@@ -234,7 +236,9 @@ export function createApp(input: AppInput): Hono {
       lookup: (kind, id) =>
         kind === "r"
           ? runPreview(publish.db, id)
-          : postPreview(publish.db, id, input.thumbs !== undefined),
+          : kind === "t"
+            ? themePreview(publish.db, `/t/${id}`)
+            : postPreview(publish.db, id, input.thumbs !== undefined),
     });
   }
 

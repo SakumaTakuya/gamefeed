@@ -23,6 +23,7 @@ import {
   type RunRow,
   readLog,
 } from "./run-log.ts";
+import { type DailyInfo, dailyInfoOf } from "./themes.ts";
 
 export interface FinishDeps {
   db: Db;
@@ -55,6 +56,11 @@ export interface RunReport {
   /** デイリーの記号列。エンドレスは null */
   symbols: string | null;
   turns: ReportTurn[];
+  /** デイリーだけ（#385） */
+  theme?: DailyInfo["theme"];
+  date?: string;
+  /** デイリーだけ。凍結値ではなく今の値（後のランに記録が移ると false になる。run#A.2「デイリーの初回」） */
+  recorded?: boolean;
 }
 
 export type FinishResult = { ok: true; value: RunReport } | { ok: false; error: "run_not_found" };
@@ -77,8 +83,17 @@ export async function finishRun(
     const run =
       opened.run.endedAt === null ? await freezeRun(tx, opened.run, log, now) : opened.run;
 
-    return { ok: true, value: reportOf(run, log) };
+    return { ok: true, value: { ...reportOf(run, log), ...(await dailyPart(tx, run)) } };
   });
+}
+
+/** 本人の成績表に足す、デイリーの分。エンドレスなら何も足さない */
+async function dailyPart(
+  db: Db,
+  run: RunRow,
+): Promise<Pick<RunReport, "theme" | "date" | "recorded">> {
+  const info = await dailyInfoOf(db, run);
+  return info ? { ...info, recorded: run.recorded } : {};
 }
 
 /**
@@ -112,12 +127,14 @@ function reportOf(run: RunRow, log: readonly LogRow[]): RunReport {
   };
 }
 
-/** ほかの主体に返す、ランの記録の要約（run#A.3）。本数と総合偏差値だけ */
+/** ほかの主体に返す、ランの記録の要約（run#A.3）。本数と総合偏差値だけ（デイリーは、特番のリンクに移すためのお題と日付も） */
 export interface RunBrief {
   run_id: string;
   mode: RunMode;
   reached: number;
   avg_deviation: number | null;
+  theme?: DailyInfo["theme"];
+  date?: string;
 }
 
 export type ReadRunResult =
@@ -146,7 +163,10 @@ export async function readRun(
   const [owner] = await deps.db.execute<{ id: string }>(
     sql`select id from actors where id = ${run.actorId} and device_id = ${input.deviceId}`,
   );
-  if (owner) return { ok: true, value: reportOf(run, await readLog(deps.db, run.id)) };
+  if (owner) {
+    const report = reportOf(run, await readLog(deps.db, run.id));
+    return { ok: true, value: { ...report, ...(await dailyPart(deps.db, run)) } };
+  }
   return {
     ok: true,
     value: {
@@ -154,6 +174,7 @@ export async function readRun(
       mode: run.mode,
       reached: run.reached ?? 0,
       avg_deviation: run.avgDeviation === null ? null : Number(run.avgDeviation),
+      ...(await dailyInfoOf(deps.db, run)),
     },
   };
 }
