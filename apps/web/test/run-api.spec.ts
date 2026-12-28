@@ -1,6 +1,14 @@
 // ラン API の応答の読み方（run#A.3）。通信そのものは実機で確かめる（manual）。
-import { describe, expect, it } from "vitest";
-import { readPlan, readReport, readRunLookup, readToday, readTurnReply } from "../src/run/api.ts";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createDailyRun,
+  createRun,
+  readPlan,
+  readReport,
+  readRunLookup,
+  readToday,
+  readTurnReply,
+} from "../src/run/api.ts";
 
 const ID = "01M782MV00TMYMTHTGG5C6KS3T";
 
@@ -69,7 +77,35 @@ describe("R-run.A3-6 デイリーの応答（お題・日付・記録）", () =>
     expect(readReport({ ...report, mode: "endless", symbols: null })).not.toHaveProperty("daily");
   });
 
-  it("デイリーの形が壊れていれば、付けない（計画は読めたことにする）", () => {
+  it("デイリーのランを作った応答に daily が無い・壊れているときは、作れなかったことにする（エンドレスとして進めない）", async () => {
+    const answer = (body: unknown) => {
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status: 201 }));
+    };
+    try {
+      answer({ ...plan, ...daily });
+      expect(await createDailyRun("device", "reflex")).toMatchObject({ ok: true, plan: { daily } });
+      for (const bad of [plan, { ...plan, ...daily, date: "today" }]) {
+        answer(bad);
+        expect(await createDailyRun("device", "reflex")).toEqual({
+          ok: false,
+          error: "failed",
+          status: 201,
+        });
+      }
+      // エンドレスには要らない
+      answer(plan);
+      expect(await createRun("device", null)).toMatchObject({ ok: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("デイリーの成績表に daily が無い・壊れているときは、読めない", () => {
+    expect(readReport(report)).toBeNull();
+    expect(readReport({ ...report, ...daily, theme: null })).toBeNull();
+  });
+
+  it("デイリーの形が壊れていれば、計画に付けない", () => {
     for (const bad of [
       { ...daily, theme: null },
       { ...daily, theme: { slug: "reflex" } },

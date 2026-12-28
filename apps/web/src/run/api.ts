@@ -165,6 +165,7 @@ export function readReport(body: unknown): RunReport | null {
     });
   }
   const daily = body.mode === "daily" ? readDaily(body) : null;
+  if (body.mode === "daily" && !daily) return null;
   return {
     run_id: body.run_id,
     mode: body.mode,
@@ -213,7 +214,9 @@ async function postRun(
   const body: unknown = await res.json().catch(() => null);
   if (res.status === 201) {
     const plan = readPlan(body);
-    return plan ? { ok: true, plan } : { ok: false, error: "failed", status: res.status };
+    // デイリーなのにお題と日付が読めない計画で進めると、エンドレスとして遊ばせてしまう（`controller.ts` の mode）
+    const usable = plan && (input.mode === "endless" || plan.daily);
+    return usable ? { ok: true, plan } : { ok: false, error: "failed", status: res.status };
   }
   const error = isObject(body) ? body.error : undefined;
   if (res.status === 409 && error === "no_games") return { ok: false, error: "no_games" };
