@@ -110,6 +110,7 @@ describe("音の試し（/endless?sound=1）", () => {
   it("`sound=1` のときだけ", () => {
     expect(isSoundTrial("?sound=1")).toBe(true);
     expect(isSoundTrial("?a=b&sound=1")).toBe(true);
-    for (const s of ["", "?", "?sound=0", "?sound", "?sounds=1"]) expect(isSoundTrial(s)).toBe(false);
+    for (const s of ["", "?", "?sound=0", "?sound", "?sounds=1"])
+      expect(isSoundTrial(s)).toBe(false);
   });
 });

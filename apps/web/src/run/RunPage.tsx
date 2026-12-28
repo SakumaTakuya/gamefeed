@@ -156,7 +156,12 @@ async function loadPlan(source: RunSource): Promise<Loaded> {
 const titlesOf = (runId: string) => ({ ...special.titles(runId), ...mine.titles(runId) });
 
 /** `/endless`・`/r/<run_id>`・`/t/<theme>/<date>`（run#A.14） */
-export function RunPage({ source }: { source: RunSource }) {
+export function RunPage(props: {
+  source: RunSource;
+  /** 自動で始めずに「スタート」を待つ（音の試し。#389） */
+  waitStart?: boolean;
+}) {
+  const { source, waitStart = false } = props;
   // 書体は、この画面を出すときに後から読み込む（hd#A.2）。読み込めるまで、読み込めなくても、端末の書体で出る。
   // ほかのページ（試遊・ゲームページ）では読み込まない
   useEffect(loadChannelFonts, []);
@@ -198,7 +203,9 @@ export function RunPage({ source }: { source: RunSource }) {
       key={attempt.n}
       // `/endless` を開いた最初のランだけ、準備ができたら自動で始める（hd#A.4）。
       // `/r/` は記録を読む時間が要り、「もう一回」の後と特番はスタートの操作を省かない（#243、#385）
-      autoStart={attempt.n === 0 && source.kind === "endless" && source.fromRun === null}
+      autoStart={
+        !waitStart && attempt.n === 0 && source.kind === "endless" && source.fromRun === null
+      }
       source={attempt.source}
       preloaded={attempt.preloaded}
       previous={attempt.previous}
