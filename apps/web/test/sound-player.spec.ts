@@ -78,6 +78,16 @@ describe("R-hd.A13-1 効果音は、場面が変わったときに 1 回だけ",
     expect(log.filter((l) => l.includes("@"))).toEqual([]);
   });
 
+  it("待っている間に場面が変わったら、前の場面の音は捨てる", () => {
+    const { player, log, state, pass } = rig({ ready: false });
+    player.show(scene({ key: "interlude:0", cues: [{ sound: "zap", at: 0 }] }));
+    pass(0.1);
+    player.show(scene({ key: "game:0" }));
+    state.ready = true;
+    pass(0.1);
+    expect(log.filter((l) => l.includes("@"))).toEqual([]);
+  });
+
   it("「スタート」を押した直後は、有効になるのを少しだけ待って鳴らす", () => {
     const { player, log, state, pass } = rig({ ready: false });
     player.show(scene({ key: "interlude:0", cues: [{ sound: "zap", at: 0 }] }));

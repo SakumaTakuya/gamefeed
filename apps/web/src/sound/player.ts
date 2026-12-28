@@ -110,7 +110,11 @@ export function createSoundPlayer(env: {
       guard(() => {
         const prev = scene;
         scene = next;
-        if (next.key !== prev.key) sound(next.cues);
+        if (next.key !== prev.key) {
+          // 鳴らせるのを待っていた前の場面の音は、もう画面に合わない
+          waiting = null;
+          sound(next.cues);
+        }
         if (next.word && next.word.key !== prev.word?.key) {
           sound([{ sound: next.word.sound, at: 0 }]);
         }
