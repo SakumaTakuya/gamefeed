@@ -4,7 +4,7 @@ import { loadChannelFonts } from "../fonts.ts";
 import { fetchToday, type Today } from "../run/api.ts";
 import { bestRun } from "../run/best.ts";
 import { SLOT_NAME, slotAt } from "../run/channel.ts";
-import { dailyRecords, homeCard } from "../run/daily.ts";
+import { dailyRecords, homeCard, keepToday } from "../run/daily.ts";
 import { fetchNewGames, type NewGame } from "./api.ts";
 import { HomeScreen } from "./HomeScreen.tsx";
 
@@ -18,21 +18,34 @@ const special = dailyRecords(store);
 
 export function HomePage() {
   useEffect(loadChannelFonts, []);
-  // 「戻る」でこのページがそのまま復元されたら（bfcache）、遊んだ後の記録を読み直す
-  const [, reread] = useReducer((n: number) => n + 1, 0);
+  // 開いたままのホームに戻ってきた回数。「戻る」でそのまま復元された（bfcache）ときと、タブが表示に戻ったとき。
+  // 遊んだ後の記録と、日が替わったかもしれない今日のお題を読み直す
+  const [visit, comeBack] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const onShow = (e: PageTransitionEvent) => e.persisted && reread();
+    const onShow = (e: PageTransitionEvent) => e.persisted && comeBack();
+    const onVisible = () => !document.hidden && comeBack();
     window.addEventListener("pageshow", onShow);
-    return () => window.removeEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   // 今日の特番と新しいゲームは後から届く。届くまで・読めなかったときは出さない（「はじめる」を待たせない）
   const [today, setToday] = useState<Today | null>(null);
-  const [games, setGames] = useState<NewGame[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 戻ってくるたびに読み直す
   useEffect(() => {
     let alive = true;
     void fetchToday().then((t) => {
-      if (alive) setToday(t);
+      if (alive) setToday((prev) => keepToday(prev, t, Date.now()));
     });
+    return () => {
+      alive = false;
+    };
+  }, [visit]);
+  const [games, setGames] = useState<NewGame[]>([]);
+  useEffect(() => {
+    let alive = true;
     void fetchNewGames().then((g) => {
       if (alive) setGames(g);
     });

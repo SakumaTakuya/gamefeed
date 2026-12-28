@@ -1,6 +1,6 @@
 // 特番（デイリー）の値の組み立てと、端末の記憶（host-design.md A.4、A.8、A.12、run#A.11。#385）。
 // DOM と通信には触らない。偏差値と記号列は `finish` の凍結値を文字にするだけで、計算しない（H5）。
-import { themeLink } from "@gamefeed/domain";
+import { dailyDate, themeLink } from "@gamefeed/domain";
 import type { DailyInfo, RunReport, Today } from "./api.ts";
 
 type Titles = Readonly<Record<string, { title: string }>>;
@@ -24,6 +24,13 @@ export function dayLabel(date: string, o: { week?: boolean } = {}): string {
  */
 export const isToday = (run: At, today: Today | null): boolean =>
   today?.theme?.slug === run.theme.slug && today.date === run.date;
+
+/**
+ * 今日のお題を読み直した後に、どれを出すか。読めなかったときは、まだ同じ日（JST）なら前のものを残し、
+ * 日が替わっていれば出さない（前の日の特番を「今日の」と言わない）
+ */
+export const keepToday = (prev: Today | null, next: Today | null, nowMs: number): Today | null =>
+  next ?? (prev?.date === dailyDate(nowMs) ? prev : null);
 
 /* ---------- 表紙（hd#A.4） ---------- */
 

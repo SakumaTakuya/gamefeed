@@ -9,6 +9,7 @@ import {
   dayLabel,
   homeCard,
   isToday,
+  keepToday,
   todayCard,
 } from "../src/run/daily.ts";
 import { dailyShareText } from "../src/run/share.ts";
@@ -235,6 +236,19 @@ describe("R-hd.A12-4 ホームのカードの中身（hd#A.12）", () => {
       href: `/r/${RUN}`,
     });
     expect(homeCard(today, record({ avg: null }))).toMatchObject({ state: "done", avg: "--.-" });
+  });
+
+  it("タブに戻って読み直す: 届けば替える。読めなければ、まだ同じ日のうちだけ前のものを残す", () => {
+    const noon = Date.parse("2026-12-27T12:00:00+09:00");
+    const next: Today = {
+      date: "2026-12-28",
+      theme: { slug: "rhythm", title: "リズムの日", games: 10 },
+    };
+    expect(keepToday(today, next, noon)).toBe(next);
+    expect(keepToday(today, null, noon)).toBe(today);
+    // JST の 0 時を過ぎたら、前の日の特番を「今日の」と言わない
+    expect(keepToday(today, null, Date.parse("2026-12-28T00:00:00+09:00"))).toBeNull();
+    expect(keepToday(null, null, noon)).toBeNull();
   });
 
   it("お題が無い・読めないときは、カードごと出さない", () => {
