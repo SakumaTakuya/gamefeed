@@ -25,6 +25,8 @@ export function createHostSound(): HostSound {
     setItem: (k, v) => window.localStorage.setItem(k, v),
   });
   let on = setting.read();
+  /** 音を鳴らす画面にいるか（`listen` の間） */
+  let listening = false;
   const out = createSoundOutput(() => new AudioContext({ latencyHint: "interactive" }), { on });
   let made: { ctx: AudioContext; synth: Synth } | null = null;
   const synth = (): Synth | null => {
@@ -48,6 +50,8 @@ export function createHostSound(): HostSound {
       on = !on;
       setting.write(on);
       out.setOn(on);
+      // 押したことは `listen` が先に受け取っているが、そのときはまだ切り。入れた今、有効にし直す
+      if (listening) out.unlock();
       for (const l of listeners) l();
     },
     subscribe(changed) {
@@ -63,8 +67,10 @@ export function createHostSound(): HostSound {
       window.addEventListener("click", onPress, true);
       document.addEventListener("visibilitychange", onVisibility);
       onVisibility();
+      listening = true;
       const timer = window.setInterval(player.tick, 50);
       return () => {
+        listening = false;
         window.clearInterval(timer);
         window.removeEventListener("click", onPress, true);
         document.removeEventListener("visibilitychange", onVisibility);
