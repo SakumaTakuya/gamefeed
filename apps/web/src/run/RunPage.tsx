@@ -17,7 +17,7 @@ import { loadChannelFonts } from "../fonts.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { HOST_STAGE } from "../host-stage.ts";
 import { SoundContext } from "../sound/SoundButton.tsx";
-import { finaleSound, SILENT, soundScene } from "../sound/scene.ts";
+import { coverScene, reportScene, SILENT, soundScene } from "../sound/scene.ts";
 import {
   createDailyRun,
   createRun,
@@ -267,6 +267,21 @@ function Attempt(props: {
     };
   }, [own]);
 
+  // 遊び終えた自分のランの、色の組（始めた枠から、番組替わりの回数だけ進める。hd#A.2）
+  const reached = loaded.kind === "report" ? loaded.report.reached : 0;
+  const slot = slotAfter(slotAt(new Date().getHours()), swapsBefore(Math.max(0, reached - 1)));
+
+  // 場面ごとの音（hd#A.13）。ランを作っている間は表紙と同じ場面。ランがあれば `Player` が受け持つ。
+  // 前のランの片付けが、次のランの表紙の音を消さないように、描く前（layout effect）にそろえる
+  const sound = useContext(SoundContext);
+  // 時刻で色の組が変わっても、出ている画面の曲は替えない（`slot` を依存に入れない）
+  useLayoutEffect(() => {
+    if (loaded.kind === "ok") return;
+    if (loaded.kind === "loading") sound?.show(coverScene(slot));
+    else sound?.show(loaded.kind === "report" ? reportScene(slot) : SILENT);
+  }, [sound, loaded.kind]);
+  useLayoutEffect(() => () => sound?.show(SILENT), [sound]);
+
   if (loaded.kind === "ok" && GAMES_ORIGIN) {
     return (
       <Player
@@ -291,11 +306,7 @@ function Attempt(props: {
       <OwnReportScreen
         report={report}
         titles={titlesOf(report.run_id)}
-        // 遊び終えたときと同じ色の組（始めた枠から、番組替わりの回数だけ進める。hd#A.2）
-        slot={slotAfter(
-          slotAt(new Date().getHours()),
-          swapsBefore(Math.max(0, report.reached - 1)),
-        )}
+        slot={slot}
         shareUrl={shareUrlOf(report.run_id, report)}
         daily={daily ? { today, record: special.find(daily), games: null } : null}
         todayCard={cardOf(today)}
@@ -509,10 +520,10 @@ function Player(props: {
 
   // 場面ごとの音（hd#A.13）。描くたびに場面を渡すだけ。同じ場面なら、鳴らし直さない
   const sound = useContext(SoundContext);
+  const [settled, setSettled] = useState(false);
   useLayoutEffect(() => {
-    if (view0) sound?.show(soundScene(view0, startSlot));
+    if (view0) sound?.show(soundScene(view0, startSlot, settled));
   });
-  useEffect(() => () => sound?.show(SILENT), [sound]);
 
   // 特番の表紙と成績表に出す値。端末の記憶は、ランを始める前のもの（練習の成績表に出す「今日の記録」）
   const daily = useMemo(() => {
@@ -563,10 +574,7 @@ function Player(props: {
       onAgain={onAgainPressed}
       onRetryFinish={() => ctl.retryFinish()}
       onSkipFinale={() => ctl.skipFinale()}
-      onFinaleSettled={(avg) => {
-        const name = finaleSound(avg);
-        if (name) sound?.play(name);
-      }}
+      onFinaleSettled={() => setSettled(true)}
     >
       {busy
         ? null

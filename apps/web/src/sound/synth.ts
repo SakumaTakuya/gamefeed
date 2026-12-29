@@ -2,7 +2,7 @@
 // 1 つの音は、層（波かノイズ）の重ね合わせ。
 import type { Slot } from "../run/channel.ts";
 import type { BgmMode, Synth } from "./player.ts";
-import type { HostSoundName } from "./scene.ts";
+import type { Bgm, HostSoundName } from "./scene.ts";
 import { SONGS } from "./songs.ts";
 
 interface Layer {
@@ -33,7 +33,7 @@ interface Layer {
 /** 音量（暫定。hd の未解決）。BGM は効果音より小さくする */
 const VOLUME = { master: 0.8, bgm: 0.47, sound: 0.75 };
 
-/** 8 つの効果音。`gain` は、聞こえる大きさをそろえる倍率 */
+/** 9 つの効果音。`gain` は、聞こえる大きさをそろえる倍率 */
 const SOUNDS: Record<HostSoundName, { gain: number; layers: readonly Layer[] }> = {
   zap: {
     gain: 0.84,
@@ -128,7 +128,25 @@ const SOUNDS: Record<HostSoundName, { gain: number; layers: readonly Layer[] }> 
       { at: 0.96, wave: "triangle", freq: 262, dur: 1.1, vol: 0.25 },
     ],
   },
+  jan: {
+    gain: 0.9,
+    layers: [
+      { noise: "highpass", freq: 5000, dur: 0.7, vol: 0.28 },
+      { wave: "sine", freq: 260, to: 70, dur: 0.22, vol: 0.6 },
+      ...[523, 659, 784].map((freq) => ({
+        wave: "square" as const,
+        freq,
+        dur: 0.45,
+        vol: 0.12,
+        cut: 3600,
+      })),
+      { wave: "triangle", freq: 262, dur: 0.5, vol: 0.28 },
+    ],
+  },
 };
+
+/** ドラムロールが盛り上がりきるまでの刻みの数。およそ `FINALE_ROLL_MS` */
+const ROLL_STEPS = 13;
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
@@ -166,8 +184,75 @@ const ARRANGE: Record<
   },
 };
 
-/** 曲の 1 刻みで鳴らす層。`len` は 1 刻みの長さ（秒） */
-export function bgmLayers(slot: Slot, step: number, len: number): Layer[] {
+/** BGM の 1 刻みで鳴らす層。`len` は 1 刻みの長さ（秒） */
+function bgmLayers({ slot, part }: Pick<Bgm, "slot" | "part">, step: number, len: number): Layer[] {
+  if (part === "roll") return rollLayers(step, len);
+  if (part === "full") return songLayers(slot, step, len);
+  return quietLayers(slot, part, step, len);
+}
+
+/** ドラムロール（結果発表）。1 刻みに 2 回たたき、だんだん大きく */
+function rollLayers(step: number, len: number): Layer[] {
+  const vol = 0.14 + 0.3 * Math.min(1, step / ROLL_STEPS);
+  return [0, len / 2].flatMap((at): Layer[] => [
+    { at, noise: "bandpass", freq: 1900, q: 0.6, dur: 0.07, vol },
+    { at, wave: "triangle", freq: 200, to: 150, dur: 0.05, vol: vol * 0.7 },
+  ]);
+}
+
+/** 太鼓を抜いた形。表紙は旋律も抜いて刻みを残し、成績表は旋律を 1 オクターブ下げて静かに歌わせる */
+function quietLayers(slot: Slot, part: "cover" | "report", step: number, len: number): Layer[] {
+  const song = SONGS[slot];
+  const i = step % 16;
+  const chord = song.chords[(step >> 4) % song.chords.length] ?? [0, 4, 7];
+  const cover = part === "cover";
+  const out: Layer[] = [];
+  if (i % 8 === 0) {
+    let midi = song.key - 24 + (chord[0] % 12);
+    while (midi < 40) midi += 12;
+    out.push({ wave: "triangle", freq: hz(midi), dur: len * 7, vol: 0.26, cut: 700 });
+  }
+  if (i === 0) {
+    for (const tone of chord) {
+      out.push({
+        wave: "triangle",
+        freq: hz(song.key - 12 + (tone % 12)),
+        dur: len * 15,
+        vol: 0.09,
+        attack: 0.08,
+      });
+    }
+  }
+  if (i % 2 === 0) {
+    const tone = chord[song.arp[(i / 2) % 4] ?? 0] ?? 0;
+    out.push({
+      wave: "sine",
+      freq: hz(song.key + (tone % 12) + (i % 8 >= 4 ? 12 : 0)),
+      dur: len * 2.4,
+      vol: cover ? 0.15 : 0.1,
+      echo: true,
+    });
+  }
+  if (cover) {
+    if (i % 4 === 2) out.push({ noise: "highpass", freq: 7500, dur: 0.03, vol: 0.12 });
+    return out;
+  }
+  const note = song.melody.find((n) => n[0] === step);
+  if (note) {
+    out.push({
+      wave: "triangle",
+      freq: hz(note[1] - 12),
+      dur: Math.max(0.2, len * note[2] * 1.3),
+      vol: 0.22,
+      attack: 0.02,
+      echo: true,
+    });
+  }
+  return out;
+}
+
+/** ランの間の形。全部の楽器 */
+function songLayers(slot: Slot, step: number, len: number): Layer[] {
   const song = SONGS[slot];
   const a = ARRANGE[slot];
   const i = step % 16;
@@ -353,9 +438,9 @@ export function createSynth(ctx: BaseAudioContext): Synth {
       const { gain: scale, layers } = SOUNDS[name];
       for (const l of layers) voice(l, at, sounds, scale);
     },
-    step(slot, step, at, length) {
+    step(bgm, step, at, length) {
       delay.delayTime.value = Math.min(0.9, length * 3);
-      for (const l of bgmLayers(slot, step, length)) voice(l, at, deck, 1);
+      for (const l of bgmLayers(bgm, step, length)) voice(l, at, deck, 1);
     },
     bgm(mode) {
       const m = MODE[mode];
@@ -363,9 +448,12 @@ export function createSynth(ctx: BaseAudioContext): Synth {
       duck.gain.setTargetAtTime(m.vol, ctx.currentTime, m.ease);
     },
     cut() {
-      // 予約ずみの音は古い口に付いている。口ごと外せば聞こえなくなる
-      deck.disconnect();
-      send.disconnect();
+      // 予約ずみの音は古い口に付いている。プツッと言わないように、すぐ絞ってから外す
+      const old = [deck, send];
+      for (const g of old) g.gain.setTargetAtTime(0, ctx.currentTime, 0.008);
+      setTimeout(() => {
+        for (const g of old) g.disconnect();
+      }, 200);
       deck = gain(1);
       send = gain(0.3);
       plug();

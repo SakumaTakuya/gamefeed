@@ -1,7 +1,7 @@
 // 音を鳴らす順番と時刻（hd#A.13、#389）。場面（`SoundScene`）を受け取り、効果音を 1 回だけ鳴らし、BGM を途切れなく予約する。
 // 合成そのものは `Synth`（`synth.ts`）。どこで例外が出ても呼ぶ側には出さず、あとは黙る（H9）。
 import type { Slot } from "../run/channel.ts";
-import { type Cue, type HostSoundName, SILENT, type SoundScene } from "./scene.ts";
+import { type Bgm, type Cue, type HostSoundName, SILENT, type SoundScene } from "./scene.ts";
 import { SONG_STEPS, SONGS } from "./songs.ts";
 
 export type BgmMode = "play" | "muffle" | "stop";
@@ -11,16 +11,14 @@ export interface Synth {
   now(): number;
   sound(name: HostSoundName, at: number): void;
   /** BGM の 1 刻み。`length` は 1 刻みの長さ（秒） */
-  step(slot: Slot, step: number, at: number, length: number): void;
+  step(bgm: Pick<Bgm, "slot" | "part">, step: number, at: number, length: number): void;
   bgm(mode: BgmMode): void;
-  /** 予約ずみの BGM を切る（曲を替えるとき） */
+  /** 予約ずみの BGM を切る（曲や組み方を替えるとき、止めるとき） */
   cut(): void;
 }
 
 export interface SoundPlayer {
   show(scene: SoundScene): void;
-  /** 場面と関わりなく 1 つ鳴らす（結果発表） */
-  play(name: HostSoundName): void;
   /** 少し先までの BGM を予約する。0.05 秒ごとに呼ぶ */
   tick(): void;
 }
@@ -99,7 +97,7 @@ export function createSoundPlayer(env: {
     if (nextAt === null || nextAt < now) nextAt = now + 0.02;
     const length = 60 / SONGS[bgm.slot].bpm / 4 / speed;
     while (nextAt < now + AHEAD) {
-      synth.step(bgm.slot, pos, nextAt, length);
+      synth.step(bgm, pos, nextAt, length);
       nextAt += length;
       pos = (pos + 1) % SONG_STEPS;
     }
@@ -122,7 +120,7 @@ export function createSoundPlayer(env: {
         const before = playing(prev);
         if (bgm) {
           if (bgm.speed !== null) speed = bgm.speed;
-          if (before && before.slot !== bgm.slot) {
+          if (before && (before.slot !== bgm.slot || before.part !== bgm.part)) {
             env.synth()?.cut();
             pos = 0;
             nextAt = null;
@@ -134,13 +132,11 @@ export function createSoundPlayer(env: {
           lastSlot = bgm.slot;
         } else if (next.bgm === null) {
           lastSlot = null;
+          if (before) env.synth()?.cut();
         }
         mode = !bgm ? "stop" : bgm.muffled ? "muffle" : "play";
         tell();
       });
-    },
-    play(name) {
-      guard(() => sound([{ sound: name, at: 0 }]));
     },
     tick() {
       guard(() => {
