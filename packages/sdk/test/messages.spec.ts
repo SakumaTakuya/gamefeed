@@ -4,6 +4,7 @@ import {
   DURATION_MIN,
   initialSession,
   type SessionEvent,
+  SFX_NAMES,
   SPEEDS,
   transition,
   VERB_MAX_CHARS,
@@ -55,7 +56,9 @@ const log = {
 const end = { type: "end", session_id: SID, score: 42, frames: 180 } as const;
 const error = { type: "error", session_id: SID, message: "TypeError: x is undefined" } as const;
 
-const guestOk: Record<string, unknown>[] = [ready, log, end, error];
+const sfx = { type: "sfx", session_id: SID, name: "get", pitch: 1.5 } as const;
+
+const guestOk: Record<string, unknown>[] = [ready, log, sfx, end, error];
 const hostOk: Record<string, unknown>[] = [
   init,
   { type: "start" },
@@ -73,10 +76,10 @@ function expectReject(r: { ok: true } | { ok: false; reason: string }, contains?
   if (contains !== undefined) expect(r.reason).toContain(contains);
 }
 
-describe("R-6.1-5 9 種のメッセージをスキーマで検証する（pr#A.3）", () => {
-  it("型の一覧は pr#A.3 の 9 種と一致する", () => {
+describe("R-6.1-5 10 種のメッセージをスキーマで検証する（pr#A.3）", () => {
+  it("型の一覧は pr#A.3 の 10 種と一致する", () => {
     expect([...MESSAGE_TYPES].sort()).toEqual(
-      ["ready", "log", "end", "error", "init", "start", "pause", "resume", "destroy"].sort(),
+      ["ready", "log", "sfx", "end", "error", "init", "start", "pause", "resume", "destroy"].sort(),
     );
   });
 
@@ -131,6 +134,28 @@ describe("R-6.1-5 9 種のメッセージをスキーマで検証する（pr#A.3
     expectReject(parseHostMessage(noSeed));
     const { speed: _sp, ...noSpeed } = init;
     expectReject(parseHostMessage(noSpeed), "speed");
+  });
+});
+
+describe("R-pr.A3-1 sfx（pr#A.3、gc#B.16、#389）", () => {
+  it("12 個の名前だけを受理する", () => {
+    expect([...SFX_NAMES].sort()).toEqual(
+      "get good bad tap hit jump swish charge crack boom tick win".split(" ").sort(),
+    );
+    for (const name of SFX_NAMES) expectOk(parseGuestMessage({ ...sfx, name }));
+    for (const name of ["", "GET", "zap", "toString", 1, null]) {
+      expectReject(parseGuestMessage({ ...sfx, name }));
+    }
+  });
+  it("pitch は 0.5〜2 の数。境界を含む。省略はできない（SDK が 1 を入れて送る）", () => {
+    for (const pitch of [0.5, 1, 2]) expectOk(parseGuestMessage({ ...sfx, pitch }));
+    for (const pitch of [0.49, 2.01, Number.NaN, Number.POSITIVE_INFINITY, "1", null]) {
+      expectReject(parseGuestMessage({ ...sfx, pitch }));
+    }
+    expectReject(parseGuestMessage({ type: "sfx", session_id: SID, name: "get" }));
+  });
+  it("Host からは送れない", () => {
+    expectReject(parseHostMessage(sfx));
   });
 });
 
@@ -387,6 +412,7 @@ describe("R-6.1-5 Guest メッセージは domain の SessionEvent に 1 対 1 �
       fromFrame: 0,
       inputFrames: [12, 30, 40, 48, 50, 60],
     });
+    expect(step(expectOk(parseGuestMessage(sfx)))).toEqual({ type: "sfx", sessionId: SID });
     expect(step(expectOk(parseHostMessage({ type: "pause" })))).toEqual({ type: "pause" });
     expect(step(expectOk(parseHostMessage({ type: "resume" })))).toEqual({ type: "resume" });
     // 180 フレームぶんの実時間が経ってから end が届く（Host は実時間より多い frames を捨てる。sc#A.2）

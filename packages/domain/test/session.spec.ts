@@ -25,6 +25,8 @@ const end = (frames: number, score = 1, sessionId = SID) =>
 const log = (fromFrame: number, inputFrames: number[] = [], sessionId = SID) =>
   ({ type: "log", sessionId, fromFrame, inputFrames }) as const;
 
+const sfx = (sessionId = SID) => ({ type: "sfx", sessionId }) as const;
+
 /** 典型の経路を一気に進めるヘルパ。各ステップは ok であることを前提にする。 */
 function run(
   state: SessionState,
@@ -141,6 +143,8 @@ describe("R-6.4-3 遷移表の網羅: 許されない (状態, イベント) は
         return end(1);
       case "log":
         return log(0);
+      case "sfx":
+        return sfx();
       case "error":
         return { type, sessionId: SID, message: "x" } as const;
       default:
@@ -150,7 +154,7 @@ describe("R-6.4-3 遷移表の網羅: 許されない (状態, イベント) は
 
   it("イベントの一覧に media は無い（pr#B.1）", () => {
     expect(EVENT_TYPES).not.toContain("media");
-    expect(EVENT_TYPES).toHaveLength(10);
+    expect(EVENT_TYPES).toHaveLength(11);
   });
 
   for (const kind of STATE_KINDS) {
@@ -192,6 +196,30 @@ describe("R-6.4-3 遷移表の網羅: 許されない (状態, イベント) は
       if (kind === "DESTROYED") expect(r.ok).toBe(false);
       else expect(r.ok && r.state.kind).toBe("DESTROYED");
     }
+  });
+});
+
+describe("R-pr.A3-1 sfx は鳴らすだけで、何も変えない（P14、#389）", () => {
+  it("play の RUNNING で受理し、状態も監視タイマーもそのまま", () => {
+    const before = toRunning();
+    const r = transition(before, sfx(), 10);
+    expect(r.ok).toBe(true);
+    expect(r.state).toBe(before);
+    expect(r.ok && r.effects).toEqual([]);
+  });
+  it("一時停止中（画面が隠れている）と、終わった後は捨てる", () => {
+    const paused = run(toRunning(), [{ type: "pause" }]);
+    expect(transition(paused, sfx(), 10)).toMatchObject({ ok: false, reason: "not_allowed" });
+    const ended = run(toRunning(), [end(1, 0)]);
+    expect(transition(ended, sfx(), 10)).toMatchObject({ ok: false, reason: "not_allowed" });
+  });
+  it("古い session_id と、replay は捨てる", () => {
+    expect(transition(toRunning(), sfx("old"), 10)).toMatchObject({
+      ok: false,
+      reason: "stale_session",
+    });
+    const replay = run(toInited("replay"), [{ type: "start" }]);
+    expect(transition(replay, sfx(), 10)).toMatchObject({ ok: false, reason: "not_allowed" });
   });
 });
 
