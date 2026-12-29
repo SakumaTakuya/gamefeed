@@ -2,10 +2,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HomeScreen } from "../src/home/HomeScreen.tsx";
+import { playsSound, routeOf } from "../src/route.ts";
 import { Band } from "../src/run/Channel.tsx";
-import { type HostSound, isSoundPreview } from "../src/sound/host-sound.ts";
+import type { HostSound } from "../src/sound/host-sound.ts";
 import { SoundContext } from "../src/sound/SoundButton.tsx";
 import { soundSetting } from "../src/sound/setting.ts";
+
+const ID = "01M782MV00TMYMTHTGG5C6KS0T";
 
 const store = (init: Record<string, string> = {}) => {
   const data = { ...init };
@@ -66,19 +69,20 @@ describe("R-hd.A13-2 帯の右端のボタン", () => {
     expect(draw(sound(true), run)).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="音"/);
     expect(draw(sound(false), run)).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="音"/);
   });
-  it("音がまだ出ない間（印なし）は、ボタンも出さない", () => {
+  it("音を渡さない画面（開発の見本）では、ボタンも出さない", () => {
     for (const el of [home, outside, run]) {
       expect(draw(null, el).split("</header>")[0]).not.toContain("<button");
     }
   });
 });
 
-describe("音を先に聴く印（?sound=1）", () => {
-  it("`sound=1` のときだけ", () => {
-    expect(isSoundPreview("?sound=1")).toBe(true);
-    expect(isSoundPreview("?a=b&sound=1")).toBe(true);
-    for (const s of ["", "?", "?sound=0", "?sound", "?sounds=1"]) {
-      expect(isSoundPreview(s), s).toBe(false);
+describe("音を鳴らす画面", () => {
+  it("ホーム・ラン・ゲームページ・試遊。ほかでは、押しても音の準備をしない", () => {
+    const at = (path: string) => playsSound(routeOf(path));
+    for (const path of ["/", "/endless", `/r/${ID}`, `/g/${ID}`, `/draft/${ID}`]) {
+      expect(at(path), path).toBe(true);
     }
+    // 音の無い画面で音の準備をすると、端末で流している音楽を止めるおそれがある
+    expect(at("/me")).toBe(false);
   });
 });

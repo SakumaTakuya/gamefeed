@@ -7,10 +7,6 @@ import type { SoundScene } from "./scene.ts";
 import { soundSetting } from "./setting.ts";
 import { createSynth } from "./synth.ts";
 
-/** 音を先に聴くための印（#402）。オーナーが曲と音量を決めるまでは、`?sound=1` で開いたページだけで鳴らす */
-export const isSoundPreview = (search: string): boolean =>
-  new URLSearchParams(search).get("sound") === "1";
-
 export interface HostSound {
   readonly on: boolean;
   toggle(): void;

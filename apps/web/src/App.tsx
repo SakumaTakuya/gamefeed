@@ -8,9 +8,9 @@ import { HomePage } from "./home/HomePage.tsx";
 import { MePage } from "./me/MePage.tsx";
 import { RestorePage } from "./mod/RestorePage.tsx";
 import { openedAt, placeStep } from "./place.ts";
-import { routeOf } from "./route.ts";
+import { playsSound, routeOf } from "./route.ts";
 import { RunPage } from "./run/RunPage.tsx";
-import { createHostSound, isSoundPreview } from "./sound/host-sound.ts";
+import { createHostSound } from "./sound/host-sound.ts";
 import { SoundContext } from "./sound/SoundButton.tsx";
 
 // チャンネルの絵の見本（#321。開発サーバだけ）
@@ -73,10 +73,10 @@ function Pages() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  // Host の音は、ページの間に 1 つ（hd#A.13）。曲と音量が決まるまでは、印つきで開いたページだけ（#402）。
-  // 成績表で URL が替わっても続くように、開いたときの印を覚える
-  const [sound] = useState(() => (isSoundPreview(location.search) ? createHostSound() : null));
-  useEffect(() => sound?.listen(), [sound]);
+  // Host の音は、ページの間に 1 つ（hd#A.13）
+  const [sound] = useState(createHostSound);
+  const plays = playsSound(routeOf(place.path));
+  useEffect(() => (plays ? sound.listen() : undefined), [sound, plays]);
   const start = () => {
     history.pushState(null, "", "/endless");
     go({ type: "start" });

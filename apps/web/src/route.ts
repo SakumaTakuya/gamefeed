@@ -18,6 +18,13 @@ export type Route =
   /** 特番（デイリー）の表紙（`/t/<theme>/<date>`。run#A.14） */
   | { page: "daily"; link: ThemeLink };
 
+/**
+ * 音を鳴らす画面（hd#A.13）。ほかの画面では、押しても音の準備をしない。
+ * 端末によっては、準備をするだけで、流している音楽を止めるおそれがある
+ */
+export const playsSound = ({ page }: Route): boolean =>
+  page !== "me" && page !== "restore" && page !== "harness";
+
 /** 試遊 URL は `<app-origin>/draft/<post_id>`（mc#A.9）。 */
 const DRAFT = /^\/draft\/([0-9A-HJKMNP-TV-Z]{26})\/?$/;
 /** ゲームの共有リンクは `<app-origin>/g/<post_id>`（run#A.14、mc#A.9）。 */
