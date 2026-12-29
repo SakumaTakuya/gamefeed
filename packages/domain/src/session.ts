@@ -121,6 +121,8 @@ export type SessionEvent =
       /** `inputs` の各要素のフレーム番号。順序の検査にだけ使う */
       inputFrames: readonly number[];
     }
+  /** ゲームが頼んだ効果音。受理するかだけを決め、何も変えない（P14）。名前と高さはここでは要らない */
+  | { type: "sfx"; sessionId: string }
   | { type: "end"; sessionId: string; score: number; frames: number }
   | { type: "error"; sessionId: string; message: string }
   /** Host の監視タイマーが満了した */
@@ -134,6 +136,7 @@ export const EVENT_TYPES = [
   "pause",
   "resume",
   "log",
+  "sfx",
   "end",
   "error",
   "timeout",
@@ -150,7 +153,7 @@ export const ALLOWED: Record<SessionState["kind"], readonly EventType[]> = {
   LOADING: ["ready", "destroy"],
   READY: ["init", "destroy"],
   INITED: ["start", "destroy"],
-  RUNNING: ["pause", "log", "end", "error", "timeout", "destroy"],
+  RUNNING: ["pause", "log", "sfx", "end", "error", "timeout", "destroy"],
   PAUSED: ["resume", "log", "end", "error", "destroy"],
   ENDED: ["init", "destroy"],
   DESTROYED: [],
@@ -296,6 +299,13 @@ export function transition(
       if (!ordered) return reject(state, "log_order");
       const newMax = event.inputFrames.reduce((m, f) => Math.max(m, f), maxFrame);
       return ok({ ...state, log: { lastFrom: event.fromFrame, maxFrame: newMax } });
+    }
+
+    case "sfx": {
+      // 鳴らすのは play の間だけ。PAUSED は画面が隠れているので鳴らさない（protocol#A.5）
+      if (state.kind !== "RUNNING" || state.mode !== "play") return reject(state, "not_allowed");
+      if (event.sessionId !== state.sessionId) return reject(state, "stale_session");
+      return ok(state);
     }
 
     case "end": {

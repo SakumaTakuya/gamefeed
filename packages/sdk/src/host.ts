@@ -11,6 +11,8 @@ import {
   initialSession,
   type SessionEvent,
   type SessionState,
+  SFX_PER_SECOND,
+  type SfxName,
   type Speed,
   transition,
 } from "@gamefeed/domain";
@@ -31,6 +33,8 @@ export interface HostEnv {
   newSessionId(): string;
   /** 0 以上の整数。 */
   newSeed(): number;
+  /** ゲームが頼んだ効果音を鳴らす（gc#B.16）。鳴らさない画面では渡さない。 */
+  sfx?(name: SfxName, pitch: number): void;
 }
 
 export interface Host {
@@ -59,6 +63,8 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
   let inputs: InputLogEntry[] = [];
   let problem: string | null = null;
   let timer: unknown = null;
+  /** 直近 1 秒に渡した効果音の時刻 */
+  let sfxAt: number[] = [];
 
   function stopTimer(): void {
     if (timer !== null) env.clearTimer(timer);
@@ -85,6 +91,15 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
     if (r.ok) apply(r.effects);
     if (changed) onChange();
     return r.ok;
+  }
+
+  /** 受理した効果音を渡す。どの 1 秒を取っても上限まで（protocol#A.5） */
+  function playSfx(name: SfxName, pitch: number): void {
+    const now = env.now();
+    sfxAt = sfxAt.filter((t) => now - t < 1000);
+    if (sfxAt.length >= SFX_PER_SECOND) return;
+    sfxAt.push(now);
+    env.sfx?.(name, pitch);
   }
 
   function destroy(reason?: string): void {
@@ -123,6 +138,8 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
       } else if (m.type === "error") {
         problem = m.message;
         onChange();
+      } else if (m.type === "sfx") {
+        playSfx(m.name, m.pitch);
       }
     },
 

@@ -88,6 +88,7 @@ function setup(opts: Options = {}) {
     report: null as RunReport | null,
   };
   let changes = 0;
+  const sounds: string[] = [];
   let sessions = 0;
   let maxFrames = 0;
 
@@ -112,6 +113,7 @@ function setup(opts: Options = {}) {
         guests.get(iframe)?.receive(m);
       },
       newSessionId: () => `s-${++sessions}`,
+      sfx: (name, pitch) => sounds.push(`${name}*${pitch}`),
       putTurn: async (turn, body): Promise<TurnReply> => {
         server.puts.push({ turn, body });
         if (server.offline) return { kind: "failed" };
@@ -214,6 +216,7 @@ function setup(opts: Options = {}) {
     start,
     TURN_MS,
     changes: () => changes,
+    sounds,
     maxFrames: () => maxFrames,
     visible: () => ctl.view.frames.filter((f) => f.visible),
   };
@@ -436,6 +439,19 @@ describe("skip（run#A.6、se#A.3、protocol#A.2）", () => {
     expect(ctl.view.run.outcomes).toEqual(["ok", "skip"]);
     expect(server.puts.map((p) => p.body.via)).toEqual(["guest", "error"]);
     await advance(FLASH_MS + INTERLUDE_MS);
+    expect(ctl.view.run.phase).toBe("running");
+  });
+
+  it("R-pr.A3-1 表示中のゲームが頼んだ効果音だけを渡す。先読み中のゲームの分は捨てる（#389）", async () => {
+    const { ctl, start, sounds, changes } = setup();
+    const sfx = (session_id: string) => ({ type: "sfx", session_id, name: "get", pitch: 1.5 });
+    await start();
+    const before = changes();
+    ctl.receive(2, sfx("s-2"));
+    expect(sounds).toEqual([]);
+    ctl.receive(1, sfx("s-1"));
+    expect(sounds).toEqual(["get*1.5"]);
+    expect(changes()).toBe(before);
     expect(ctl.view.run.phase).toBe("running");
   });
 

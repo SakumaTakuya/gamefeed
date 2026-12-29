@@ -18,6 +18,7 @@ function setup(opts: { connect?: boolean } = {}) {
   const fromGuest: GuestToHost[] = [];
   let timer: { cb: () => void; at: number } | null = null;
   let changes = 0;
+  const sounds: string[] = [];
   let sessions = 0;
 
   const host = createHost(
@@ -36,6 +37,7 @@ function setup(opts: { connect?: boolean } = {}) {
       },
       newSessionId: () => `s-${++sessions}`,
       newSeed: () => 42,
+      sfx: (name, pitch) => sounds.push(`${name}*${pitch}`),
     },
     () => changes++,
   );
@@ -67,6 +69,7 @@ function setup(opts: { connect?: boolean } = {}) {
     clock,
     advance,
     changes: () => changes,
+    sounds,
     hasTimer: () => timer !== null,
   };
 }
@@ -354,6 +357,74 @@ describe("error と破棄（pr#A.2, A.7）", () => {
       score: 1,
       frames: 100,
       scoreable: true,
+    });
+  });
+
+  describe("R-pr.A3-1 ゲームが頼んだ効果音（sfx、#389）", () => {
+    const sfx = (name = "get", pitch = 1, session_id = "s-1") => ({
+      type: "sfx",
+      session_id,
+      name,
+      pitch,
+    });
+    const running = () => {
+      const s = setup({ connect: false });
+      s.guest.ready(META);
+      s.host.init();
+      s.host.start();
+      return s;
+    };
+
+    it("RUNNING で届いた分を渡す。状態も画面も変えず、入力ログにも残らない（P14）", () => {
+      const { host, sounds, changes, hasTimer } = running();
+      const state = host.state;
+      const before = changes();
+      host.receive(sfx("get", 1.5));
+      host.receive(sfx("hit"));
+      expect(sounds).toEqual(["get*1.5", "hit*1"]);
+      expect(host.state).toBe(state);
+      expect(changes()).toBe(before);
+      expect(host.inputs).toEqual([]);
+      expect(hasTimer()).toBe(true);
+    });
+
+    it("始まる前・一時停止中・終わった後・古い session_id は捨てる（破棄はしない）", () => {
+      const s = setup({ connect: false });
+      s.guest.ready(META);
+      s.host.init();
+      s.host.receive(sfx());
+      s.host.start();
+      s.host.receive(sfx("get", 1, "old"));
+      s.host.pause();
+      s.host.receive(sfx());
+      s.host.resume();
+      s.clock.t = 1000;
+      s.host.receive({ type: "end", session_id: "s-1", score: 1, frames: 10 });
+      s.host.receive(sfx());
+      expect(s.sounds).toEqual([]);
+      expect(s.host.state.kind).toBe("ENDED");
+    });
+
+    it("どの 1 秒を取っても 20 個まで。超えた分は捨て、破棄はしない", () => {
+      const { host, sounds, clock } = running();
+      for (let i = 0; i < 21; i++) host.receive(sfx());
+      expect(sounds).toHaveLength(20);
+      clock.t = 999;
+      host.receive(sfx());
+      expect(sounds).toHaveLength(20);
+      clock.t = 1000;
+      host.receive(sfx());
+      expect(sounds).toHaveLength(21);
+      expect(host.state.kind).toBe("RUNNING");
+    });
+
+    it("無い名前や範囲外の pitch は、ほかのスキーマ違反と同じく破棄する", () => {
+      for (const bad of [sfx("zap"), sfx("get", 3)]) {
+        const { host, sounds } = running();
+        host.receive(bad);
+        expect(host.state.kind).toBe("DESTROYED");
+        expect(sounds).toEqual([]);
+      }
     });
   });
 

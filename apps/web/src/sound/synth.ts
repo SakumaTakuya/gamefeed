@@ -1,5 +1,6 @@
 // 音の合成（hd#A.13、#389）。音声ファイルを持たず、Web Audio でその場で作る。値は見本「GameFeed 音の見本」のもの。
 // 1 つの音は、層（波かノイズ）の重ね合わせ。
+import type { SfxName } from "@gamefeed/domain";
 import type { Slot } from "../run/channel.ts";
 import type { BgmMode, Synth } from "./player.ts";
 import type { Bgm, HostSoundName } from "./scene.ts";
@@ -144,6 +145,111 @@ const SOUNDS: Record<HostSoundName, { gain: number; layers: readonly Layer[] }> 
     ],
   },
 };
+
+/** ゲームが名前で頼む 12 の効果音（gc#B.16） */
+const SFX: Record<SfxName, { gain: number; layers: readonly Layer[] }> = {
+  get: {
+    gain: 1.05,
+    layers: [
+      { wave: "triangle", freq: 784, dur: 0.07, vol: 0.5 },
+      { at: 0.06, wave: "triangle", freq: 1175, dur: 0.26, vol: 0.5 },
+      { at: 0.06, wave: "square", freq: 1175, dur: 0.12, vol: 0.08 },
+    ],
+  },
+  good: {
+    gain: 0.83,
+    layers: [
+      { wave: "sine", freq: 1319, dur: 0.3, vol: 0.4 },
+      { wave: "sine", freq: 2638, dur: 0.16, vol: 0.12 },
+      { at: 0.15, wave: "sine", freq: 1047, dur: 0.5, vol: 0.4 },
+      { at: 0.15, wave: "sine", freq: 2094, dur: 0.24, vol: 0.12 },
+    ],
+  },
+  bad: {
+    gain: 0.76,
+    layers: [
+      { wave: "sawtooth", freq: 156, dur: 0.12, vol: 0.4, cut: 1100, hold: true },
+      { at: 0.16, wave: "sawtooth", freq: 147, dur: 0.3, vol: 0.4, cut: 1100, hold: true },
+    ],
+  },
+  tap: { gain: 2.73, layers: [{ wave: "sine", freq: 640, to: 430, dur: 0.09, vol: 0.6 }] },
+  hit: {
+    gain: 1.71,
+    layers: [
+      { wave: "sine", freq: 330, to: 85, dur: 0.18, vol: 0.9 },
+      { wave: "triangle", freq: 660, to: 170, dur: 0.08, vol: 0.4 },
+      { noise: "lowpass", freq: 2600, to: 400, dur: 0.07, vol: 0.6 },
+    ],
+  },
+  jump: {
+    gain: 3.78,
+    layers: [{ wave: "square", freq: 250, to: 760, dur: 0.19, vol: 0.3, cut: 2600 }],
+  },
+  swish: {
+    gain: 4.5,
+    layers: [{ noise: "bandpass", freq: 800, to: 4200, q: 1.2, attack: 0.04, dur: 0.18, vol: 0.8 }],
+  },
+  charge: {
+    gain: 0.71,
+    layers: [
+      {
+        wave: "sawtooth",
+        freq: 110,
+        to: 700,
+        attack: 0.12,
+        dur: 0.8,
+        vol: 0.3,
+        cut: 500,
+        cutTo: 3600,
+        hold: true,
+      },
+      {
+        wave: "square",
+        freq: 55,
+        to: 350,
+        attack: 0.12,
+        dur: 0.8,
+        vol: 0.12,
+        cut: 1200,
+        hold: true,
+      },
+    ],
+  },
+  crack: {
+    gain: 3.18,
+    layers: [
+      { noise: "highpass", freq: 3200, dur: 0.18, vol: 0.4 },
+      { wave: "sine", freq: 2350, dur: 0.22, vol: 0.18 },
+      { at: 0.03, wave: "sine", freq: 3130, dur: 0.2, vol: 0.14 },
+      { at: 0.07, wave: "sine", freq: 2790, dur: 0.28, vol: 0.12 },
+    ],
+  },
+  boom: {
+    gain: 1.79,
+    layers: [
+      { noise: "lowpass", freq: 2200, to: 90, dur: 0.75, vol: 0.9 },
+      { wave: "sawtooth", freq: 190, to: 40, dur: 0.5, vol: 0.45, cut: 1500, cutTo: 200 },
+    ],
+  },
+  tick: { gain: 4.5, layers: [{ wave: "square", freq: 1900, to: 1500, dur: 0.03, vol: 0.3 }] },
+  win: {
+    gain: 0.93,
+    layers: [
+      ...[523, 659, 784, 1047].map((freq, i) => ({
+        at: i * 0.07,
+        wave: "square" as const,
+        freq,
+        dur: i > 2 ? 0.5 : 0.12,
+        vol: 0.2,
+        cut: 4200,
+      })),
+      { at: 0.21, wave: "triangle", freq: 523, dur: 0.5, vol: 0.3 },
+      { at: 0.21, wave: "triangle", freq: 784, dur: 0.5, vol: 0.25 },
+    ],
+  },
+};
+
+const ALL = { ...SOUNDS, ...SFX };
 
 /** ドラムロールが盛り上がりきるまでの刻みの数。およそ `FINALE_ROLL_MS` */
 const ROLL_STEPS = 13;
@@ -337,6 +443,18 @@ const LEAD: Record<Slot, { wave: OscillatorType; vol: number; long: number; cut?
   yoru: { wave: "sawtooth", vol: 0.12, long: 1.3, cut: 2200 },
 };
 
+/** 入力 ±2 までを受けて、0.7 まではそのまま、その上はなだらかに 0.98 へ近づける曲線 */
+function roundCurve(): Float32Array<ArrayBuffer> {
+  const size = 4097;
+  const curve = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    const v = ((i / (size - 1)) * 2 - 1) * 2;
+    const a = Math.abs(v);
+    curve[i] = a <= 0.7 ? v : Math.sign(v) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+  }
+  return curve;
+}
+
 export function createSynth(ctx: BaseAudioContext): Synth {
   const gain = (v: number): GainNode => {
     const n = ctx.createGain();
@@ -349,7 +467,14 @@ export function createSynth(ctx: BaseAudioContext): Synth {
   limit.ratio.value = 8;
   limit.attack.value = 0.003;
   limit.release.value = 0.12;
-  limit.connect(gain(VOLUME.master)).connect(ctx.destination);
+  // 立ち上がりの鋭い音は `limit` をすり抜けるので、山だけを丸めて 1 を超えないようにする。
+  // `WaveShaper` は ±1 の外を切るので、半分にして渡し、曲線の側で戻す
+  const round = ctx.createWaveShaper();
+  round.curve = roundCurve();
+  limit
+    .connect(gain(VOLUME.master / 2))
+    .connect(round)
+    .connect(ctx.destination);
   const sounds = gain(VOLUME.sound);
   sounds.connect(limit);
   // BGM: 曲ごとの口 → こもらせる → 大きさ
@@ -374,7 +499,7 @@ export function createSynth(ctx: BaseAudioContext): Synth {
   const data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-  const voice = (l: Layer, from: number, bus: AudioNode, scale: number) => {
+  const voice = (l: Layer, from: number, bus: AudioNode, scale: number, pitch = 1) => {
     const at = from + (l.at ?? 0);
     const end = at + l.dur;
     let source: AudioScheduledSourceNode;
@@ -386,16 +511,16 @@ export function createSynth(ctx: BaseAudioContext): Synth {
       const f = ctx.createBiquadFilter();
       f.type = l.noise;
       f.Q.value = l.q ?? 0.7;
-      f.frequency.setValueAtTime(l.freq, at);
-      if (l.to) f.frequency.exponentialRampToValueAtTime(l.to, end);
+      f.frequency.setValueAtTime(l.freq * pitch, at);
+      if (l.to) f.frequency.exponentialRampToValueAtTime(l.to * pitch, end);
       s.connect(f);
       source = s;
       last = f;
     } else {
       const o = ctx.createOscillator();
       o.type = l.wave ?? "sine";
-      o.frequency.setValueAtTime(l.freq, at);
-      if (l.to) o.frequency.exponentialRampToValueAtTime(l.to, end);
+      o.frequency.setValueAtTime(l.freq * pitch, at);
+      if (l.to) o.frequency.exponentialRampToValueAtTime(l.to * pitch, end);
       if (l.detune) o.detune.value = l.detune;
       source = o;
       last = o;
@@ -434,9 +559,9 @@ export function createSynth(ctx: BaseAudioContext): Synth {
 
   return {
     now: () => ctx.currentTime,
-    sound(name, at) {
-      const { gain: scale, layers } = SOUNDS[name];
-      for (const l of layers) voice(l, at, sounds, scale);
+    sound(name, at, pitch) {
+      const { gain: scale, layers } = ALL[name];
+      for (const l of layers) voice(l, at, sounds, scale, pitch);
     },
     step(bgm, step, at, length) {
       delay.delayTime.value = Math.min(0.9, length * 3);

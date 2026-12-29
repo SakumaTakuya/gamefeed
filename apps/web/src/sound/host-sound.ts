@@ -1,5 +1,6 @@
 // Host の音のまとめ役（hd#A.13、#389）。出口（`output.ts`）・合成（`synth.ts`）・順番（`player.ts`）・入り切り（`setting.ts`）をつなぐ。
 // ページの間に 1 つだけ作る。画面は、場面を渡す（`show`）か、入り切りを押す（`toggle`）だけ。
+import type { SfxName } from "@gamefeed/domain";
 import { createSoundOutput } from "./output.ts";
 import { createSoundPlayer, type Synth } from "./player.ts";
 import type { SoundScene } from "./scene.ts";
@@ -16,6 +17,8 @@ export interface HostSound {
   /** 入り切りが変わったら呼ぶ。返り値でやめる */
   subscribe(changed: () => void): () => void;
   show(scene: SoundScene): void;
+  /** ゲームが頼んだ効果音 */
+  game(name: SfxName, pitch: number): void;
   /** 画面の操作と表示・非表示を見始める。返り値でやめる */
   listen(): () => void;
 }
@@ -56,6 +59,7 @@ export function createHostSound(): HostSound {
       return () => listeners.delete(changed);
     },
     show: player.show,
+    game: player.game,
     listen() {
       // Host の画面のどこを押しても有効にする。ゲームの iframe の中のタップは、ここには届かない
       const onPress = () => out.unlock();

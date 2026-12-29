@@ -37,7 +37,7 @@ Guest → Host:
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
 | `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は実行した tick の数（`time_limit` で終われば `time_limit`） |
 | `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない。`message` は `String(例外)` の先頭 500 文字（スタックトレースは入れない） |
-| `sfx` | `session_id, name, pitch` | ゲームが `GF.sfx()` を呼んだとき（#389。**未実装**）。`name` は `game-contract.md` B.16 の 12 個のどれか、`pitch` は 0.5〜2 の数。鳴らすだけで、状態・点数・`log` に関わらない |
+| `sfx` | `session_id, name, pitch` | ゲームが `GF.sfx()` を呼んだとき（#389。Host は受け取る（#406）。SDK はまだ送らない）。`name` は `game-contract.md` B.16 の 12 個のどれか、`pitch` は 0.5〜2 の数。鳴らすだけで、状態・点数・`log` に関わらない |
 
 Host → Guest:
 

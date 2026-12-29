@@ -11,7 +11,8 @@ function rig(opts: { ready?: boolean } = {}) {
   const steps: { slot: string; part: string; step: number; at: number }[] = [];
   const synth: Synth = {
     now: () => now,
-    sound: (name, at) => log.push(`${name}@${at.toFixed(2)}`),
+    sound: (name, at, pitch) =>
+      log.push(`${name}@${at.toFixed(2)}${pitch === 1 ? "" : `*${pitch}`}`),
     step: ({ slot, part }, step, at) => steps.push({ slot, part, step, at }),
     bgm: (mode) => log.push(mode),
     cut: () => log.push("cut"),
@@ -95,6 +96,22 @@ describe("R-hd.A13-1 効果音は、場面が変わったときに 1 回だけ",
     state.ready = true;
     pass(0.05);
     expect(log).toContain("zap@0.05");
+  });
+});
+
+describe("R-hd.A13-1 ゲームが頼んだ音", () => {
+  it("すぐに、頼まれた高さで鳴らす。続けて頼まれれば、その数だけ鳴らす", () => {
+    const { player, log } = rig();
+    player.game("get", 1);
+    player.game("get", 1.5);
+    expect(log).toEqual(["get@0.00", "get@0.00*1.5"]);
+  });
+  it("鳴らせない間に頼まれた音は、後から鳴らさない", () => {
+    const { player, log, state, pass } = rig({ ready: false });
+    player.game("hit", 1);
+    state.ready = true;
+    pass(0.1);
+    expect(log).toEqual([]);
   });
 });
 
