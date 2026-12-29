@@ -8,11 +8,11 @@ function rig(opts: { ready?: boolean } = {}) {
   let now = 0;
   let ms = 0;
   const log: string[] = [];
-  const steps: { slot: string; step: number; at: number }[] = [];
+  const steps: { slot: string; part: string; step: number; at: number }[] = [];
   const synth: Synth = {
     now: () => now,
     sound: (name, at) => log.push(`${name}@${at.toFixed(2)}`),
-    step: (slot, step, at) => steps.push({ slot, step, at }),
+    step: ({ slot, part }, step, at) => steps.push({ slot, part, step, at }),
     bgm: (mode) => log.push(mode),
     cut: () => log.push("cut"),
   };
@@ -38,7 +38,7 @@ function rig(opts: { ready?: boolean } = {}) {
   };
 }
 const scene = (over: Partial<SoundScene>): SoundScene => ({ ...SILENT, ...over });
-const bgm = { slot: "gold", speed: 1, muffled: false } as const;
+const bgm = { slot: "gold", speed: 1, muffled: false, part: "full" } as const;
 
 describe("R-hd.A13-1 効果音は、場面が変わったときに 1 回だけ", () => {
   it("同じ場面を何度渡しても、鳴らし直さない", () => {
@@ -155,6 +155,53 @@ describe("R-hd.A13-1 BGM", () => {
     expect(steps[n]?.step).toBe(0);
   });
 
+  it("表紙からランに入ったら、鳴り残りを切って、曲の頭から全部の楽器で", () => {
+    const { player, log, steps, pass } = rig();
+    player.show(scene({ key: "cover", bgm: { ...bgm, part: "cover" } }));
+    pass(3);
+    // 読み込み中の表紙と、準備ができた表紙は同じ場面。途切れない
+    player.show(scene({ key: "cover", bgm: { ...bgm, part: "cover" } }));
+    pass(0.5);
+    expect(log).toEqual(["play"]);
+    const n = steps.length;
+    player.show(scene({ key: "interlude:0", bgm }));
+    pass(0.1);
+    expect(log).toEqual(["play", "cut"]);
+    expect(steps[n]).toMatchObject({ part: "full", step: 0 });
+  });
+
+  it("最後のミスで止めた後も、予約ずみの分を切ってから次の場面へ", () => {
+    for (const next of [
+      scene({ key: "offair" }),
+      scene({ key: "finale", bgm: { ...bgm, part: "roll" } }),
+      scene({ key: "swap", bgm: { ...bgm, slot: "yoru" } }),
+    ]) {
+      const { player, log, steps, pass } = rig();
+      player.show(scene({ key: "a", bgm }));
+      pass(3);
+      player.show(scene({ key: "result:0", bgm: "pause" }));
+      expect(log, next.key).not.toContain("cut");
+      player.show(next);
+      expect(log, next.key).toContain("cut");
+      const n = steps.length;
+      pass(0.1);
+      if (next.bgm) expect(steps[n]?.step, next.key).toBe(0);
+    }
+  });
+
+  it("ドラムロールは、数字が止まった瞬間に、予約ずみの分も切る", () => {
+    const { player, log, steps, pass } = rig();
+    player.show(scene({ key: "finale", bgm: { ...bgm, part: "roll" } }));
+    pass(1);
+    const n = steps.length;
+    player.show(scene({ key: "finale:stop", cues: [{ sound: "jan", at: 0 }] }));
+    pass(0.5);
+    expect(steps).toHaveLength(n);
+    expect(log.slice(0, 1)).toEqual(["play"]);
+    expect(log).toContain("cut");
+    expect(log.filter((l) => l.startsWith("jan"))).toHaveLength(1);
+  });
+
   it("組が替わったら、鳴り残りを切って、次の曲の頭から", () => {
     const { player, log, steps, pass } = rig();
     player.show(scene({ key: "a", bgm }));
@@ -201,7 +248,6 @@ describe("R-hd.A13-1 BGM", () => {
     const s = scene({ key: "a", cues: [{ sound: "zap", at: 0 }], bgm });
     expect(() => player.show(s)).not.toThrow();
     expect(() => player.tick()).not.toThrow();
-    expect(() => player.play("kami")).not.toThrow();
     expect(calls).toBe(1);
   });
 });

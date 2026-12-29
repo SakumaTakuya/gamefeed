@@ -2,7 +2,7 @@
 // ページの間に 1 つだけ作る。画面は、場面を渡す（`show`）か、入り切りを押す（`toggle`）だけ。
 import { createSoundOutput } from "./output.ts";
 import { createSoundPlayer, type Synth } from "./player.ts";
-import type { HostSoundName, SoundScene } from "./scene.ts";
+import type { SoundScene } from "./scene.ts";
 import { soundSetting } from "./setting.ts";
 import { createSynth } from "./synth.ts";
 
@@ -16,7 +16,6 @@ export interface HostSound {
   /** 入り切りが変わったら呼ぶ。返り値でやめる */
   subscribe(changed: () => void): () => void;
   show(scene: SoundScene): void;
-  play(name: HostSoundName): void;
   /** 画面の操作と表示・非表示を見始める。返り値でやめる */
   listen(): () => void;
 }
@@ -57,7 +56,6 @@ export function createHostSound(): HostSound {
       return () => listeners.delete(changed);
     },
     show: player.show,
-    play: player.play,
     listen() {
       // Host の画面のどこを押しても有効にする。ゲームの iframe の中のタップは、ここには届かない
       const onPress = () => out.unlock();

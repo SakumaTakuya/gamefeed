@@ -160,7 +160,7 @@ export function RunScreen(props: {
   onRetryFinish: () => void;
   onSkipFinale: () => void;
   /** 結果発表で数字が止まった（音を鳴らす。hd#A.13） */
-  onFinaleSettled?: (avg: number) => void;
+  onFinaleSettled?: () => void;
   /** ゲームの iframe */
   children?: ReactNode;
 }) {
@@ -243,7 +243,7 @@ export function RunScreen(props: {
           onSkip={props.onSkipFinale}
           onSettle={() => {
             setSettled({ burst: finaleBurst(avg), punch: finalePunch(avg) });
-            props.onFinaleSettled?.(avg);
+            props.onFinaleSettled?.();
           }}
         />
       );
