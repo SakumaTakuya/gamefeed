@@ -2,7 +2,7 @@
 import type { RunHostState } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import type { FlashView, RunView } from "../src/run/controller.ts";
-import { finaleSound, SILENT, soundScene } from "../src/sound/scene.ts";
+import { coverScene, reportScene, SILENT, soundScene } from "../src/sound/scene.ts";
 
 const slot = (turn: number, speed = 1) => ({
   iframe: turn,
@@ -20,6 +20,7 @@ function view(over: {
   flash?: Partial<FlashView> | null;
   report?: boolean;
   finale?: boolean;
+  avg?: number | null;
 }): RunView {
   const pending = (over.pending ?? []).map((t) => slot(t, over.nextSpeed));
   return {
@@ -35,7 +36,9 @@ function view(over: {
     flash: over.flash
       ? { via: "guest", score: 5, miss: false, replied: false, deviation: null, ...over.flash }
       : null,
-    report: { kind: over.report ? "ready" : "none" },
+    report: over.report
+      ? { kind: "ready", report: { avg_deviation: over.avg ?? null } }
+      : { kind: "none" },
     finale: over.finale ?? false,
     deviations: [],
   } as unknown as RunView;
@@ -49,7 +52,7 @@ describe("R-hd.A13-1 場面ごとの音", () => {
       { sound: "zap", at: 0 },
       { sound: "telop", at: 0.12 },
     ]);
-    expect(s.bgm).toEqual({ slot: "gold", speed: 1.125, muffled: false });
+    expect(s.bgm).toEqual({ slot: "gold", speed: 1.125, muffled: false, part: "full" });
     expect(s.word).toBeNull();
   });
 
@@ -62,14 +65,14 @@ describe("R-hd.A13-1 場面ごとの音", () => {
   it("ゲーム中: Host は鳴らさず、BGM が流れる", () => {
     const s = soundScene(view({ phase: "running", current: 0 }), "gold");
     expect(s.cues).toEqual([]);
-    expect(s.bgm).toEqual({ slot: "gold", speed: 1, muffled: false });
+    expect(s.bgm).toEqual({ slot: "gold", speed: 1, muffled: false, part: "full" });
   });
 
   it("結果、ミスでない: 点の数え上げ。BGM はこもる。ひとことは応答が届いてから", () => {
     const base = { phase: "flash", outcomes: ["ok"] };
     const s = soundScene(view({ ...base, flash: {} }), "gold");
     expect(s.cues).toEqual([{ sound: "count", at: 0 }]);
-    expect(s.bgm).toEqual({ slot: "gold", speed: null, muffled: true });
+    expect(s.bgm).toEqual({ slot: "gold", speed: null, muffled: true, part: "full" });
     expect(s.word).toBeNull();
     const word = (deviation: number | null) =>
       soundScene(view({ ...base, flash: { replied: true, deviation } }), "gold").word?.sound ??
@@ -140,26 +143,60 @@ describe("R-hd.A13-1 場面ごとの音", () => {
     expect(names(view({ phase: "closing", ended: "abandoned" }))).toEqual([]);
   });
 
-  it("表紙・結果発表・成績表・通信エラー: 何も鳴らさない", () => {
-    for (const v of [
-      view({ phase: "idle", pending: [0] }),
-      view({ phase: "finished", ended: "lives", report: true, finale: true }),
-      view({ phase: "finished", ended: "lives", report: true }),
-      view({ phase: "finished", ended: "error" }),
-    ]) {
-      const s = soundScene(v, "gold");
-      expect([s.cues, s.word, s.bgm]).toEqual([[], null, null]);
-    }
-    expect(SILENT.bgm).toBeNull();
+  it("表紙: 太鼓と旋律を抜いた形で、いまの組の曲。読み込み中も同じ場面", () => {
+    const s = soundScene(view({ phase: "idle", pending: [0] }), "asa");
+    expect(s.cues).toEqual([]);
+    expect(s.bgm).toEqual({ slot: "asa", speed: 1, muffled: false, part: "cover" });
+    expect(coverScene("asa")).toEqual(s);
   });
 
-  it("結果発表で数字が止まった瞬間: 神回なら神回、大好評なら好評。ほかは無し", () => {
-    expect([60, 59.9, 52, 51.9, 44].map(finaleSound)).toEqual([
-      "kami",
-      "kouhyo",
-      "kouhyo",
-      null,
-      null,
-    ]);
+  const finale = (avg: number, settled: boolean) =>
+    soundScene(
+      view({
+        phase: "finished",
+        ended: "lives",
+        outcomes: ["miss"],
+        report: true,
+        finale: true,
+        avg,
+      }),
+      "gold",
+      settled,
+    );
+
+  it("結果発表、数字が回っている間: ドラムロールだけ", () => {
+    const s = finale(61, false);
+    expect(s.cues).toEqual([]);
+    expect(s.bgm).toEqual({ slot: "gold", speed: 1, muffled: false, part: "roll" });
+  });
+
+  it("結果発表、止まった瞬間: 神回なら神回、大好評なら好評、ほかはジャン。ロールは止まる", () => {
+    const sounds = [60, 59.9, 52, 51.9, 44].map((avg) => {
+      const s = finale(avg, true);
+      expect(s.key).not.toBe(finale(avg, false).key);
+      expect(s.bgm).toBeNull();
+      return s.cues.map((c) => c.sound);
+    });
+    expect(sounds).toEqual([["kami"], ["kouhyo"], ["kouhyo"], ["jan"], ["jan"]]);
+  });
+
+  it("成績表: 終わったときの組の曲を、ゆっくり静かに。効果音は無し", () => {
+    const v = view({
+      phase: "finished",
+      ended: "lives",
+      outcomes: Array(11).fill("ok"),
+      report: true,
+      avg: 55,
+    });
+    const s = soundScene(v, "gold", true);
+    expect(s.cues).toEqual([]);
+    expect(s.bgm).toEqual({ slot: "yoru", speed: 0.8, muffled: false, part: "report" });
+    expect(reportScene("yoru")).toEqual(s);
+  });
+
+  it("通信エラー: 何も鳴らさない", () => {
+    const s = soundScene(view({ phase: "finished", ended: "error" }), "gold");
+    expect([s.cues, s.word, s.bgm]).toEqual([[], null, null]);
+    expect(SILENT.bgm).toBeNull();
   });
 });
