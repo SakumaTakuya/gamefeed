@@ -170,6 +170,25 @@ describe("R-hd.A13-1 BGM", () => {
     expect(steps[n]).toMatchObject({ part: "full", step: 0 });
   });
 
+  it("最後のミスで止めた後も、予約ずみの分を切ってから次の場面へ", () => {
+    for (const next of [
+      scene({ key: "offair" }),
+      scene({ key: "finale", bgm: { ...bgm, part: "roll" } }),
+      scene({ key: "swap", bgm: { ...bgm, slot: "yoru" } }),
+    ]) {
+      const { player, log, steps, pass } = rig();
+      player.show(scene({ key: "a", bgm }));
+      pass(3);
+      player.show(scene({ key: "result:0", bgm: "pause" }));
+      expect(log, next.key).not.toContain("cut");
+      player.show(next);
+      expect(log, next.key).toContain("cut");
+      const n = steps.length;
+      pass(0.1);
+      if (next.bgm) expect(steps[n]?.step, next.key).toBe(0);
+    }
+  });
+
   it("ドラムロールは、数字が止まった瞬間に、予約ずみの分も切る", () => {
     const { player, log, steps, pass } = rig();
     player.show(scene({ key: "finale", bgm: { ...bgm, part: "roll" } }));

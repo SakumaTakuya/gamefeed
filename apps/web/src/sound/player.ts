@@ -1,6 +1,5 @@
 // 音を鳴らす順番と時刻（hd#A.13、#389）。場面（`SoundScene`）を受け取り、効果音を 1 回だけ鳴らし、BGM を途切れなく予約する。
 // 合成そのものは `Synth`（`synth.ts`）。どこで例外が出ても呼ぶ側には出さず、あとは黙る（H9）。
-import type { Slot } from "../run/channel.ts";
 import { type Bgm, type Cue, type HostSoundName, SILENT, type SoundScene } from "./scene.ts";
 import { SONG_STEPS, SONGS } from "./songs.ts";
 
@@ -44,8 +43,8 @@ export function createSoundPlayer(env: {
   /** 次に予約する刻みと、その時刻。null は「いまから」 */
   let pos = 0;
   let nextAt: number | null = null;
-  /** 最後に流した曲。放送事故で止めた後、同じ曲なら続きから */
-  let lastSlot: Slot | null = null;
+  /** 最後に流した曲と組み方。放送事故で止めた後、同じなら続きから。替わる・終わるときは、予約ずみの分を切る */
+  let last: Bgm | null = null;
   let mode: BgmMode = "stop";
   /** `mode` を伝えた相手。後から作られたら、伝え直す */
   let told: { synth: Synth; mode: BgmMode } | null = null;
@@ -117,22 +116,21 @@ export function createSoundPlayer(env: {
           sound([{ sound: next.word.sound, at: 0 }]);
         }
         const bgm = playing(next);
-        const before = playing(prev);
+        const same = bgm && last && last.slot === bgm.slot && last.part === bgm.part;
+        if (last && !same && next.bgm !== "pause") env.synth()?.cut();
         if (bgm) {
           if (bgm.speed !== null) speed = bgm.speed;
-          if (before && (before.slot !== bgm.slot || before.part !== bgm.part)) {
-            env.synth()?.cut();
+          if (!same) {
             pos = 0;
             nextAt = null;
-          } else if (!before) {
+          } else if (!playing(prev)) {
             // 放送事故で止めた後は、その小節の頭から
-            pos = bgm.slot === lastSlot ? Math.floor(pos / 16) * 16 : 0;
+            pos = Math.floor(pos / 16) * 16;
             nextAt = null;
           }
-          lastSlot = bgm.slot;
+          last = bgm;
         } else if (next.bgm === null) {
-          lastSlot = null;
-          if (before) env.synth()?.cut();
+          last = null;
         }
         mode = !bgm ? "stop" : bgm.muffled ? "muffle" : "play";
         tell();
