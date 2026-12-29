@@ -1,7 +1,7 @@
 /**
  * Host↔Guest メッセージスキーマ（protocol#A.2、A.3）。
  *
- * 9 種のメッセージ（Guest 4 種、Host 5 種）を valibot で定義し、Host と Guest の両側で同じ検証を使う。
+ * 10 種のメッセージ（Guest 5 種、Host 5 種）を valibot で定義し、Host と Guest の両側で同じ検証を使う。
  * 違反は呼び出し側（Host ブリッジ / Guest SDK）が即セッション破棄にする（protocol#A.2）。
  *
  * ワイヤ形式は `{type, ...payload}` のフラットな JSON。キーは snake_case（protocol#A.2、B.8）。
@@ -20,6 +20,9 @@ import {
   type Mode,
   SCORE_MAX,
   type SessionEvent,
+  SFX_NAMES,
+  SFX_PITCH_MAX,
+  SFX_PITCH_MIN,
   SPEEDS,
   VERB_MAX_CHARS,
 } from "@gamefeed/domain";
@@ -39,6 +42,7 @@ export type InputLogKind = (typeof INPUT_LOG_KINDS)[number];
 export const MESSAGE_TYPES = [
   "ready",
   "log",
+  "sfx",
   "end",
   "error",
   "init",
@@ -117,6 +121,14 @@ const log = v.strictObject({
   inputs: v.array(inputLogEntry),
 });
 
+/** ゲームが名前で頼む効果音（gc#B.16、#389）。SDK はまだ送らない */
+const sfx = v.strictObject({
+  type: v.literal("sfx"),
+  session_id: sessionId,
+  name: v.picklist(SFX_NAMES),
+  pitch: v.pipe(v.number(), v.minValue(SFX_PITCH_MIN), v.maxValue(SFX_PITCH_MAX)),
+});
+
 const end = v.strictObject({
   type: v.literal("end"),
   session_id: sessionId,
@@ -130,7 +142,7 @@ const error = v.strictObject({
   message: v.string(),
 });
 
-export const GuestToHostSchema = v.variant("type", [ready, log, end, error]);
+export const GuestToHostSchema = v.variant("type", [ready, log, sfx, end, error]);
 export type GuestToHost = v.InferOutput<typeof GuestToHostSchema>;
 
 // ---- Host → Guest --------------------------------------------------------
@@ -217,6 +229,8 @@ export function toSessionEvent(m: Message): SessionEvent {
         fromFrame: m.from_frame,
         inputFrames: m.inputs.map((e) => e[0]),
       };
+    case "sfx":
+      return { type: "sfx", sessionId: m.session_id };
     case "end":
       return { type: "end", sessionId: m.session_id, score: m.score, frames: m.frames };
     case "error":

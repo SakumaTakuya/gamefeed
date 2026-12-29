@@ -20,6 +20,7 @@ export * from "./run.ts";
 export * from "./run-plan.ts";
 export * from "./run-record.ts";
 export * from "./session.ts";
+export * from "./sfx.ts";
 export * from "./static-check.ts";
 export * from "./theme.ts";
 export * from "./turn-result.ts";

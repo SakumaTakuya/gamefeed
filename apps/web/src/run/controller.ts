@@ -20,6 +20,7 @@ import {
   type RunHostEvent,
   type RunHostState,
   runHostStep,
+  type SfxName,
   type Tempo,
   turnSeed,
   unsettledTurns,
@@ -37,6 +38,8 @@ export interface RunEnv {
   /** その番号の iframe の Guest へ送る。iframe がもう無ければ何もしない */
   post(iframe: number, message: HostToGuest): void;
   newSessionId(): string;
+  /** 表示中のゲームが頼んだ効果音を鳴らす（gc#B.16、hd#A.13） */
+  sfx?(name: SfxName, pitch: number): void;
   /** `PUT /runs/{id}/turns/{turn}`。通信の失敗は `{kind: "failed"}` で返す（reject しない） */
   putTurn(turn: number, body: TurnBody): Promise<TurnReply>;
   /** `POST /runs/{id}/finish`。取れなければ null */
@@ -322,6 +325,7 @@ export function createRunController(input: {
           newSessionId: () => env.newSessionId(),
           // 手番の seed は `init` に渡すので、ここは使われない
           newSeed: () => 0,
+          sfx: (name, pitch) => env.sfx?.(name, pitch),
         },
         () => frameChanged(f),
       ),

@@ -1,5 +1,6 @@
 // 音を鳴らす順番と時刻（hd#A.13、#389）。場面（`SoundScene`）を受け取り、効果音を 1 回だけ鳴らし、BGM を途切れなく予約する。
 // 合成そのものは `Synth`（`synth.ts`）。どこで例外が出ても呼ぶ側には出さず、あとは黙る（H9）。
+import type { SfxName } from "@gamefeed/domain";
 import { type Bgm, type Cue, type HostSoundName, SILENT, type SoundScene } from "./scene.ts";
 import { SONG_STEPS, SONGS } from "./songs.ts";
 
@@ -8,7 +9,8 @@ export type BgmMode = "play" | "muffle" | "stop";
 export interface Synth {
   /** 音の時計（秒）。止まっている間は進まない */
   now(): number;
-  sound(name: HostSoundName, at: number): void;
+  /** `pitch` は高さの倍率。Host の音はいつも 1 */
+  sound(name: HostSoundName | SfxName, at: number, pitch: number): void;
   /** BGM の 1 刻み。`length` は 1 刻みの長さ（秒） */
   step(bgm: Pick<Bgm, "slot" | "part">, step: number, at: number, length: number): void;
   bgm(mode: BgmMode): void;
@@ -18,6 +20,8 @@ export interface Synth {
 
 export interface SoundPlayer {
   show(scene: SoundScene): void;
+  /** ゲームが頼んだ効果音（gc#B.16）。鳴らせなければ捨てる。遅れて鳴ると、ゲームの動きと合わない */
+  game(name: SfxName, pitch: number): void;
   /** 少し先までの BGM を予約する。0.05 秒ごとに呼ぶ */
   tick(): void;
 }
@@ -64,7 +68,7 @@ export function createSoundPlayer(env: {
     const synth = env.synth();
     if (synth && env.running()) {
       const now = synth.now();
-      for (const c of cues) synth.sound(c.sound, now + c.at);
+      for (const c of cues) synth.sound(c.sound, now + c.at, 1);
       return;
     }
     const since = env.clock();
@@ -134,6 +138,12 @@ export function createSoundPlayer(env: {
         }
         mode = !bgm ? "stop" : bgm.muffled ? "muffle" : "play";
         tell();
+      });
+    },
+    game(name, pitch) {
+      guard(() => {
+        const synth = env.synth();
+        if (synth && env.running()) synth.sound(name, synth.now(), pitch);
       });
     },
     tick() {

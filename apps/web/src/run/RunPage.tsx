@@ -415,6 +415,7 @@ function Player(props: {
   // 色の組は、ランを始めたとき（この画面を出したとき）の時刻で決める。途中で境をまたいでも替えない（hd#A.2）
   const [startSlot] = useState<Slot>(() => slotAt(new Date().getHours()));
 
+  const sound = useContext(SoundContext);
   useEffect(() => {
     let c: RunController;
     try {
@@ -430,6 +431,7 @@ function Player(props: {
           // Guest は不透明オリジン（sandbox）なので、宛先のオリジンは指定できない（protocol#A.1）
           post: (iframe, m) => els.current.get(iframe)?.contentWindow?.postMessage(m, "*"),
           newSessionId: () => crypto.randomUUID(),
+          sfx: (name, pitch) => sound?.game(name, pitch),
           putTurn: async (turn, body) => {
             const reply = await putTurn(device(), plan.runId, turn, body);
             // 1 手番でも記録に入れば初回を使っている（run#A.2）。成績表まで行かなくても覚える（hd#A.12）
@@ -464,7 +466,7 @@ function Player(props: {
       document.removeEventListener("visibilitychange", onVisibility);
       c.dispose();
     };
-  }, [plan, gamesOrigin]);
+  }, [plan, gamesOrigin, sound]);
 
   // 元のランの記録は、届いたところで出す。届かなくても表紙は出ている
   const [record, setRecord] = useState<RunRecord | null>(null);
@@ -519,7 +521,6 @@ function Player(props: {
   }, [startable, ctl]);
 
   // 場面ごとの音（hd#A.13）。描くたびに場面を渡すだけ。同じ場面なら、鳴らし直さない
-  const sound = useContext(SoundContext);
   const [settled, setSettled] = useState(false);
   useLayoutEffect(() => {
     if (view0) sound?.show(soundScene(view0, startSlot, settled));
