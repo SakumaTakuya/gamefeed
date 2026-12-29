@@ -14,7 +14,7 @@ export interface SoundOutput<D extends AudioDevice> {
   unlock(): void;
   /** 画面が隠れたら止め、戻ったら続ける（H10） */
   setHidden(hidden: boolean): void;
-  /** 音の入り切り（H10）。入れるのは、ボタンを押したときに呼ぶ */
+  /** 音の入り切り（H10）。まだ作っていなければ、入れても作らない（作るのは `unlock`） */
   setOn(on: boolean): void;
   /** 鳴らす先。まだ押されていない、または作れなかった間は null */
   readonly device: D | null;
@@ -66,8 +66,7 @@ export function createSoundOutput<D extends AudioDevice>(
     },
     setOn(next) {
       on = next;
-      if (on) unlock();
-      else follow();
+      follow();
     },
     get device() {
       return device;

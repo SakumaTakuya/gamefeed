@@ -106,7 +106,7 @@ describe("音の出口（hd#A.13）", () => {
 });
 
 describe("音の切り（H10）", () => {
-  it("R-hd.A13-1 切りの間は、押されても作らない。入れたら作って鳴らす", () => {
+  it("R-hd.A13-1 切りの間は、押されても作らない。入れて押されたら作って鳴らす", () => {
     let made = 0;
     const d = device();
     const out = createSoundOutput(
@@ -121,6 +121,8 @@ describe("音の切り（H10）", () => {
     out.setHidden(false);
     expect(made).toBe(0);
     out.setOn(true);
+    expect(made).toBe(0);
+    out.unlock();
     expect(out.state).toBe("running");
   });
 

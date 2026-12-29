@@ -3,7 +3,7 @@ import "./sound.css";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { HostSound } from "./host-sound.ts";
 
-/** Host の音。まだ出さない（印なし。#402）なら null で、ボタンも出ない */
+/** Host の音。渡さない画面（開発の見本）では null で、ボタンも出ない */
 export const SoundContext = createContext<HostSound | null>(null);
 
 const never = () => () => {};
