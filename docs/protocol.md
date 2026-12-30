@@ -25,7 +25,7 @@ Host と Guest は `postMessage` だけで話す。Guest は不透明オリジ�
 
 - Guest は `ready` 以外のすべてのメッセージに `session_id` を載せる
 - 受け取った側はスキーマで検証し、余計なキー・型違い・未知の `type` は**即セッション破棄**（Host は `destroy` を送って iframe を外す。Guest は以後すべて無視する）
-- プロトコルのバージョンは `ready.sdk` で伝える。現在は `"2.0"`。`sfx`（A.3）を送る SDK から `"2.1"`、`ready.bgm` を載せる SDK から `"2.2"` にする。Host は自分が知らないメジャーを拒否する
+- プロトコルのバージョンは `ready.sdk` で伝える。現在は `"2.1"`（`sfx`（A.3）を送る。#411）。`ready.bgm` を載せる SDK から `"2.2"` にする。Host は自分が知らないメジャーを拒否する
 
 ## A.3 メッセージ一覧
 
@@ -37,7 +37,7 @@ Guest → Host:
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
 | `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は実行した tick の数（`time_limit` で終われば `time_limit`） |
 | `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない。`message` は `String(例外)` の先頭 500 文字（スタックトレースは入れない） |
-| `sfx` | `session_id, name, pitch` | ゲームが `GF.sfx()` を呼んだとき（#389。Host は受け取る（#406）。SDK はまだ送らない）。`name` は `game-contract.md` B.16 の 12 個のどれか、`pitch` は 0.5〜2 の数。鳴らすだけで、状態・点数・`log` に関わらない |
+| `sfx` | `session_id, name, pitch` | ゲームが `GF.sfx()` を呼んだとき（#389。SDK は `"2.1"` から送る。#411）。`name` は `game-contract.md` B.16 の 12 個のどれか、`pitch` は 0.5〜2 の数。鳴らすだけで、状態・点数・`log` に関わらない |
 
 Host → Guest:
 
