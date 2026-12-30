@@ -1,7 +1,9 @@
 // ブラウザへの組み込み（gc#A.3〜A.5、protocol#A.1）。DOM は test/fake-window.ts の最小の偽物。
+import { BGM_NAMES } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import { installGuest, VIEWPORT } from "../src/browser.ts";
 import type { GF } from "../src/guest.ts";
+import { parseGuestMessage } from "../src/messages.ts";
 import { fakeWindow } from "./fake-window.ts";
 
 const INIT = { type: "init", session_id: "s-1", seed: 1, mode: "play", time_limit: 300, speed: 1 };
@@ -21,7 +23,7 @@ describe("installGuest", () => {
     expect(f.sent).toEqual([
       {
         type: "ready",
-        sdk: "2.1",
+        sdk: "2.2",
         title: "まるタップ",
         verb: "タップ！",
         input: "tap",
@@ -42,6 +44,28 @@ describe("installGuest", () => {
     f.loaded();
     expect(f.sent).toHaveLength(1);
     expect(f.sent[0]).not.toHaveProperty("target");
+  });
+
+  it("R-gc.B17-1 gf:bgm が 8 つの名前のどれかなら ready.bgm に載せる。無い・無い値ならキーごと省く（#409）", () => {
+    const ready = (bgm?: string) => {
+      const f = install({
+        metas: {
+          "gf:verb": "タップ！",
+          "gf:input": "tap",
+          "gf:duration": "300",
+          ...(bgm === undefined ? {} : { "gf:bgm": bgm }),
+        },
+      });
+      f.loaded();
+      expect(f.sent).toHaveLength(1);
+      expect(parseGuestMessage(f.sent[0]).ok).toBe(true);
+      return f.sent[0];
+    };
+    for (const name of BGM_NAMES) expect(ready(name)).toHaveProperty("bgm", name);
+    expect(ready("  rush ")).toHaveProperty("bgm", "rush");
+    for (const bad of [undefined, "", "loud", "RUSH", "rush calm", "toString"]) {
+      expect(ready(bad), `${bad}`).not.toHaveProperty("bgm");
+    }
   });
 
   it("読み終えた後に入っても ready を送る", () => {

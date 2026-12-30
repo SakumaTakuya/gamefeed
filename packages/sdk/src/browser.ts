@@ -2,7 +2,7 @@
  * Guest ランタイム（guest.ts）をブラウザにつなぐ（gc#A.3〜A.5、protocol#A.1）。
  * 配信時に <head> の先頭へ注入され、ゲームのスクリプトより先に動く。
  */
-import type { GameMeta, InputKind } from "@gamefeed/domain";
+import { BGM_NAMES, type BgmName, type GameMeta, type InputKind } from "@gamefeed/domain";
 import { createGuest } from "./guest.ts";
 import { createPointerInput, normalize } from "./pointer.ts";
 
@@ -22,6 +22,12 @@ export function readMeta(doc: Document): GameMeta {
     input: metaContent(doc, "gf:input") as InputKind,
     duration: Number(metaContent(doc, "gf:duration")),
   };
+}
+
+/** `gf:bgm`（gc#B.17）。用意した名前でなければ、宣言が無いのと同じ */
+export function readBgm(doc: Document): BgmName | null {
+  const value = metaContent(doc, "gf:bgm");
+  return BGM_NAMES.find((name) => name === value) ?? null;
 }
 
 type AudioContextClass = new (options?: AudioContextOptions) => AudioContext;
@@ -112,7 +118,7 @@ export function installGuest(win: Window): void {
     win.addEventListener("pointerup", (ev) => pointer.up(ev.pointerId, x(ev), y(ev)));
     win.addEventListener("pointercancel", (ev) => pointer.cancel(ev.pointerId));
 
-    guest.ready(meta);
+    guest.ready(meta, readBgm(doc));
   }
 
   // メタ宣言とゲームのコールバック登録は、文書を読み終えてからそろう

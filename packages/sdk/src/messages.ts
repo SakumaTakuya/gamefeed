@@ -30,7 +30,7 @@ import {
 import * as v from "valibot";
 
 /** protocol#A.2。Host は自分が知らないメジャーを拒否する */
-export const SDK_PROTOCOL_VERSION = "2.1";
+export const SDK_PROTOCOL_VERSION = "2.2";
 export const SDK_PROTOCOL_MAJOR = 2;
 
 /** gc#A.4 / protocol#A.3: 0 ≤ score ≤ 2^31−1。値は domain が持つ（サーバの受理条件と同じ。sc#A.2） */
@@ -113,7 +113,7 @@ const ready = v.strictObject({
   // gf:target は廃止（#254、pr#A.3）。SDK は送らない。配信のキャッシュに古い SDK が残る間は付いて届く。
   // あってもなくても、どんな値でも受け取り、Host は使わない
   target: v.optional(v.unknown()),
-  // ゲームの間に流す曲の種類（gc#B.17、#409）。選んでいなければキーごと無い。SDK はまだ送らない
+  // ゲームの間に流す曲の種類（gc#B.17、#409）。選んでいなければキーごと無い。SDK は 2.2 から送る
   bgm: v.optional(v.picklist(BGM_NAMES)),
 });
 
