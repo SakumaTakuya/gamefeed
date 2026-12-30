@@ -61,11 +61,11 @@ function started(over: Parameters<ReturnType<typeof setup>["init"]>[0] = {}) {
 }
 
 describe("ready と Host メッセージの受理（pr#A.4, A.10）", () => {
-  it("ready は 1 回だけ送られ、メタ宣言と sdk 2.1 が載る", () => {
+  it("ready は 1 回だけ送られ、メタ宣言と sdk 2.2 が載る", () => {
     const { guest, sent } = setup();
     guest.ready(META);
     guest.ready(META);
-    expect(sent).toEqual([{ type: "ready", sdk: "2.1", ...META }]);
+    expect(sent).toEqual([{ type: "ready", sdk: "2.2", ...META }]);
   });
 
   it("R-6.1-2: ready より前に届いた init は捨てる（onInit が呼ばれない）", () => {

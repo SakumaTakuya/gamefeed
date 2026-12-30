@@ -7,6 +7,7 @@
  */
 
 import {
+  type BgmName,
   type GameMeta,
   type Mode,
   SFX_NAMES,
@@ -71,7 +72,7 @@ export interface Guest {
   readonly GF: GF;
   readonly state: GuestState;
   /** `ready` を送る。メタ宣言を読めるようになったら 1 回だけ呼ぶ。 */
-  ready(meta: GameMeta): void;
+  ready(meta: GameMeta, bgm?: BgmName | null): void;
   /** Host から届いた生のメッセージ。送り元（`event.source`）の照合は呼び出し側で済ませる。 */
   receive(raw: unknown): void;
   /** 描画タイミングごとに呼ぶ。たまった tick を進め、`onDraw` を呼ぶ。 */
@@ -309,10 +310,10 @@ export function createGuest(env: GuestEnv): Guest {
       return state;
     },
 
-    ready(meta) {
+    ready(meta, bgm) {
       if (state !== "LOADING") return;
       state = "READY";
-      env.post({ type: "ready", sdk: SDK_PROTOCOL_VERSION, ...meta });
+      env.post({ type: "ready", sdk: SDK_PROTOCOL_VERSION, ...meta, ...(bgm ? { bgm } : {}) });
     },
 
     receive(raw) {
