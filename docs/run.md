@@ -261,7 +261,7 @@ skip の 3 つに共通の規則。
 ## A.13 資源制御
 
 - RUNNING は常に 1 枚。CPU を使うのはそれだけ
-- 先読みはコードと `required` アセットまで。残りは N になってから。BGM はゲームにない（`game-contract.md` A.6）
+- 先読みはコードと `required` アセットまで。残りは N になってから。BGM のファイルはゲームにない（`game-contract.md` A.6。種類の名前だけを選ぶ。B.17）
 - 固まった Guest は `protocol.md` A.7 の監視タイマーで終える。タイマーは Host の `setTimeout` で持ち、Guest が別プロセスで動くブラウザ（Chrome の site isolation）では Guest が無限ループでも発火する。`PerformanceObserver` の long task は補助で、500 ms 以上止まったフレームを数えて「重い」判定（skip と「このゲームは重すぎます」）に使うが、無限ループはタスクが終わらないので long task には現れない。主は監視タイマー
 - Guest が Host と同じプロセスで動くブラウザ（iOS Safari）では、Guest の無限ループが Host の main thread も止めるので、監視タイマーも効かない。これはブラウザ側で止める（応答なしの警告）しかない。公開直後にサーバのジョブが決定論ハーネスで 1 回実行し（`mcp.md` A.9）、入力なしで固まるゲームを新作枠に出さない（`calibration = invalid`）ことで頻度を下げる
 - 音は Host だけが鳴らす。初回の訪問から鳴らし、遊ぶ側が帯のボタンで切れる（2026-12-28、オーナー、#389。それまでは「初回はミュート（暫定）」）。有効にする時点、場面ごとの音、BGM は `host-design.md` A.13
