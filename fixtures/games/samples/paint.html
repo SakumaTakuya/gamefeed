@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="300">
 <meta name="gf:verb" content="ぬれ！">
 <meta name="gf:input" content="drag">
+<meta name="gf:bgm" content="happy">
 <meta name="gf:target" content="80">
 <style>
   html, body { margin: 0; height: 100%; background: #141433; overflow: hidden; }
@@ -45,6 +46,9 @@ GF.onTick(() => {
     last = [x, y];
   }
   moves = [];
+  // 8 マスごとに、だんだん高く。全部塗れたら「きまった」
+  if (painted === COLS * ROWS && GF.score < painted) GF.sfx('win');
+  else if (Math.floor(painted / 8) > Math.floor(GF.score / 8)) GF.sfx('get', { pitch: 1 + painted * 0.008 });
   GF.score = painted;
 });
 

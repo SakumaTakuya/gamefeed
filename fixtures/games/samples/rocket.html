@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="240">
 <meta name="gf:verb" content="れんだ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="rush">
 <meta name="gf:target" content="24">
 <style>
   html, body { margin: 0; height: 100%; background: #141433; overflow: hidden; }
@@ -27,7 +28,10 @@ GF.onInit(() => { taps = 0; burn = 0; GF.score = 0; });
 GF.onInput((ev) => { if (ev.kind === 'tap') taps += 1; });
 
 GF.onTick(() => {
-  if (taps > 0 && GF.score < 60) { GF.score += 1; burn = 5; }   // 1 フレームに数えるのは 1 回まで
+  if (taps > 0 && GF.score < 60) {                // 1 フレームに数えるのは 1 回まで
+    GF.score += 1; burn = 5;
+    if (GF.score === 60) GF.sfx('win'); else GF.sfx('tap', { pitch: 0.8 + GF.score * 0.02 });   // 上がるほど高くなる
+  }
   taps = 0;
   if (burn > 0) burn -= 1;
 });

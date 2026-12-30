@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="300">
 <meta name="gf:verb" content="はじけ！">
 <meta name="gf:input" content="swipe">
+<meta name="gf:bgm" content="rush">
 <meta name="gf:target" content="10">
 <style>
   html, body { margin: 0; height: 100%; background: #22382e; overflow: hidden; }
@@ -39,7 +40,7 @@ GF.onTick(() => {
   for (const [dx, dy] of got) {
     if (dx * dx + dy * dy < 0.08 * 0.08) continue;
     const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
-    if (d === dir) { GF.score += 1; nextDir(); wait = 8; } else { freeze = 30; }
+    if (d === dir) { GF.score += 1; nextDir(); wait = 8; GF.sfx('good', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); } else { freeze = 30; GF.sfx('bad'); }
     break;                         // 1 フレームに 1 本だけ見る
   }
 });

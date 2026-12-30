@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="420">
 <meta name="gf:verb" content="うけとめろ！">
 <meta name="gf:input" content="drag">
+<meta name="gf:bgm" content="happy">
 <meta name="gf:target" content="10">
 <style>
   html, body { margin: 0; height: 100%; background: #2c6170; overflow: hidden; }
@@ -36,7 +37,7 @@ GF.onTick((frame) => {
   const rest = [];
   for (const s of stars) {
     const y1 = s.y + s.vy;
-    if (s.y < BY && y1 >= BY && Math.abs(s.x - bx) < HALF) { GF.score += 1; got = frame; continue; }
+    if (s.y < BY && y1 >= BY && Math.abs(s.x - bx) < HALF) { GF.score += 1; got = frame; GF.sfx('get', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); continue; }
     s.y = y1;
     if (s.y < A + 0.1) rest.push(s);
   }

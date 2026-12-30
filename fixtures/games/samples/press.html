@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="540">
 <meta name="gf:verb" content="おさえろ！">
 <meta name="gf:input" content="hold">
+<meta name="gf:bgm" content="space">
 <meta name="gf:target" content="36">
 <style>
   html, body { margin: 0; height: 100%; background: #141433; overflow: hidden; }
@@ -21,10 +22,10 @@ const cv = document.getElementById('c');
 const g = cv.getContext('2d');
 
 const LINE = 1.4, V = 0.012;      // 線の高さと、帯の落ちる速さ
-let bars, holding, good, bad;     // bars: [始まりのフレーム, 終わりのフレーム]
+let bars, holding, good, bad, was; // bars: [始まりのフレーム, 終わりのフレーム]、was: 前のフレームで押していたか（音のため）
 
 GF.onInit(() => {
-  bars = []; holding = false; good = 0; bad = 0; GF.score = 0;
+  bars = []; holding = false; good = 0; bad = 0; was = false; GF.score = 0;
   let f = 40;
   while (f < 500) {
     const len = 44 + Math.floor(GF.rng() * 31);
@@ -42,6 +43,9 @@ GF.onInput((ev) => { if (ev.kind === 'hold') holding = ev.data[2] === 1; });
 
 GF.onTick((frame) => {
   if (holding) { if (active(frame)) good += 1; else bad += 1; }
+  if (holding && !was) GF.sfx(active(frame) ? 'tap' : 'bad');
+  if (was && active(frame - 1) && !active(frame)) GF.sfx('good');   // 帯の終わりまで押せた
+  was = holding;
   GF.score = Math.max(0, Math.floor((good - bad) / 6));
 });
 

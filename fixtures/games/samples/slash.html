@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="360">
 <meta name="gf:verb" content="きれ！">
 <meta name="gf:input" content="swipe">
+<meta name="gf:bgm" content="cool">
 <meta name="gf:target" content="7">
 <style>
   html, body { margin: 0; height: 100%; background: #070512; overflow: hidden; }
@@ -44,7 +45,9 @@ GF.onTick((frame) => {
     if ((x1 - x0) ** 2 + (y1 - y0) ** 2 < 0.05 * 0.05) continue;   // 短すぎるものはタップ扱いで無視
     const before = fruits.length;
     fruits = fruits.filter(f => dist2(f.x, f.y, x0, y0, x1, y1) >= R * R);
-    GF.score += before - fruits.length;
+    const cut = before - fruits.length;
+    GF.score += cut;
+    if (cut > 0) GF.sfx('crack', { pitch: 0.9 + cut * 0.15 }); else GF.sfx('swish');   // まとめて切るほど高い
     cuts.push([x0, y0, x1, y1, frame]);
   }
   swipes = [];

@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="480">
 <meta name="gf:verb" content="とべ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="rush">
 <meta name="gf:target" content="6">
 <style>
   html, body { margin: 0; height: 100%; background: #2c6170; overflow: hidden; }
@@ -30,7 +31,7 @@ GF.onInput((ev) => { if (ev.kind === 'tap') taps += 1; });
 GF.onTick((frame) => {
   const tapped = taps > 0; taps = 0;
   if (dead) return;
-  if (tapped && h === 0) vy = 0.034;
+  if (tapped && h === 0) { vy = 0.034; GF.sfx('jump'); }
   if (h > 0 || vy > 0) { h += vy; vy -= 0.0022; if (h <= 0) { h = 0; vy = 0; } }
   const speed = 0.018 + frame * 0.000012;
   if (frame === next) { obs.push(1.1); next = frame + 46 + Math.floor(GF.rng() * 26); }
@@ -38,11 +39,11 @@ GF.onTick((frame) => {
   for (const x of obs) {
     const nx = x - speed;
     if (Math.abs(nx - PX) < HALF + OW / 2 && h < OH) dead = true;
-    if (x >= PX - HALF - OW / 2 && nx < PX - HALF - OW / 2 && !dead) GF.score += 1;
+    if (x >= PX - HALF - OW / 2 && nx < PX - HALF - OW / 2 && !dead) { GF.score += 1; GF.sfx('get', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); }
     if (nx > -0.1) rest.push(nx);
   }
   obs = rest;
-  if (dead) GF.end();
+  if (dead) { GF.sfx('boom'); GF.end(); }
 });
 
 // ---- 絵: 画風カード「切り絵」（gf://style/kirie）。色は面で塗り、線は引かない。紙ごとに影、最後に紙目 ----

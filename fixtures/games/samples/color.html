@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="360">
 <meta name="gf:verb" content="えらべ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="happy">
 <meta name="gf:target" content="9">
 <style>
   html, body { margin: 0; height: 100%; background: #22382e; overflow: hidden; }
@@ -39,7 +40,7 @@ GF.onTick(() => {
   if (freeze > 0) { freeze -= 1; return; }
   if (got.length === 0) return;
   const picked = got[0] < 0.5 ? left : right;   // 1 フレームに 1 回だけ見る
-  if (picked === want) { GF.score += 1; deal(); wait = 8; } else { freeze = 30; }
+  if (picked === want) { GF.score += 1; deal(); wait = 8; GF.sfx('good', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); } else { freeze = 30; GF.sfx('bad'); }
 });
 
 // ---- 絵: 画風カード「黒板」（gf://style/kokuban）。全部をチョークの震える線で描く。面は塗らない ----
