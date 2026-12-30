@@ -503,7 +503,10 @@ function checkUnknownSfx(html: string, warnings: Finding[]): void {
   const names = new Set<string>();
   let offset: number | undefined;
   for (const chunk of collectCode(html)) {
+    // 名前は文字列の中にあるので、文字列を残して探す。呼び出しそのものが文字列の中なら数えない
+    const bare = blankCommentsAndStrings(chunk.code);
     for (const m of blankComments(chunk.code).matchAll(SFX_CALL_RE)) {
+      if (!bare.startsWith("GF", m.index)) continue;
       const name = m[1] ?? m[2] ?? m[3] ?? "";
       if (known.includes(name)) continue;
       names.add(name);
@@ -519,7 +522,8 @@ function checkUnknownSfx(html: string, warnings: Finding[]): void {
   });
 }
 
-const OWN_AUDIO_RE = /(?<![\w$])(?:webkit)?AudioContext(?![\w$])|(?<![\w$.])new\s+Audio(?![\w$])/;
+const OWN_AUDIO_RE =
+  /(?<![\w$])(?:webkit)?AudioContext(?![\w$])|(?<![\w$.])new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Audio(?![\w$])/;
 
 /** 自分で鳴らす音（gc#A.8）。遊ぶ側の音の入り切りが効かないので、SDK が `AudioContext` を止めている */
 function checkSelfAudio(html: string, warnings: Finding[]): void {

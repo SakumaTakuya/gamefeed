@@ -351,6 +351,8 @@ describe("R-4.1-5 警告（拒否しない）", () => {
     "GF.sfx(`g${x}`); GF.score = 1;",
     "// GF.sfx('coin')\nGF.score = 1;",
     "my.GF.sfx('coin'); GF.score = 1;",
+    // 文字列の中に書いた例
+    `const help = "GF.sfx('coin')"; GF.score = 1;`,
   ])("R-gc.B16-2 UNKNOWN_SFX なし: %s", (script) => {
     expect(warningsOf(html({ script }))).toEqual([]);
   });
@@ -359,6 +361,8 @@ describe("R-4.1-5 警告（拒否しない）", () => {
     "const a = new AudioContext(); GF.score = 1;",
     "const a = new (window.AudioContext || window.webkitAudioContext)(); GF.score = 1;",
     "const a = new Audio(); GF.score = 1;",
+    "const a = new window.Audio(); GF.score = 1;",
+    "const a = new globalThis.Audio(); GF.score = 1;",
   ])("R-gc.B16-2 SELF_AUDIO: %s", (script) => {
     const r = staticCheck(html({ script }));
     expect(r.ok).toBe(true);
