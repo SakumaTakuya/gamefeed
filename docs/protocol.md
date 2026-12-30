@@ -33,7 +33,7 @@ Guest → Host:
 
 | type | ペイロード | 送るとき |
 | --- | --- | --- |
-| `ready` | `sdk, title, verb, input, duration, bgm?` | SDK の初期化が終わった直後に 1 回。値は `game-contract.md` A.3 のメタ宣言。`bgm` は `game-contract.md` B.17 の 8 個のどれかで、宣言が無い・無い値のときはキーごと省く（#409。SDK は `"2.2"` から載せる。#418）。`target` は `gf:target` の廃止（#254、`game-contract.md` B.14）で外した |
+| `ready` | `sdk, title, verb, input, duration, bgm?` | SDK の初期化が終わった直後に 1 回。値は `game-contract.md` A.3 のメタ宣言。`bgm` は `game-contract.md` A.8 の 8 個のどれかで、宣言が無い・無い値のときはキーごと省く（#409。SDK は `"2.2"` から載せる。#418）。`target` は `gf:target` の廃止（#254、`game-contract.md` B.14）で外した |
 | `log` | `session_id, from_frame, inputs` | 64 フレームごとと、`end` の直前。`inputs` は `[frame, kind, ...data]` の配列 |
 | `end` | `session_id, score, frames` | ゲームが終わったとき 1 回。`score` は整数 0〜2³¹−1、`frames` は実行した tick の数（`time_limit` で終われば `time_limit`） |
 | `error` | `session_id, message` | ゲームのコールバックで例外が出たとき 1 回。以後そのセッションでは何も送らない。`message` は `String(例外)` の先頭 500 文字（スタックトレースは入れない） |

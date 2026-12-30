@@ -2,6 +2,7 @@
 // 字句レベルの検査で、難読化は見抜かない。本当の防御線はサンドボックス（security.md）。
 // 役割は、善意の作者が契約に合わないゲームを投稿するのを防ぎ、直し方を伝えること。
 
+import { BGM_NAMES } from "./bgm.ts";
 import { FORBIDDEN_IDENTIFIERS } from "./forbidden-identifiers.ts";
 import type { GameMeta, InputKind } from "./session.ts";
 import { SFX_NAMES } from "./sfx.ts";
@@ -32,6 +33,7 @@ export type FindingCode =
   | "NO_SCORE"
   | "VIEWPORT"
   | "UNKNOWN_SFX"
+  | "UNKNOWN_BGM"
   | "SELF_AUDIO";
 
 export interface Finding {
@@ -82,6 +84,7 @@ export function staticCheck(html: string): StaticCheckResult {
   checkNoScore(html, warnings);
   checkViewport(html, metas, warnings);
   checkUnknownSfx(html, warnings);
+  checkUnknownBgm(html, metas, warnings);
   checkSelfAudio(html, warnings);
 
   if (
@@ -491,6 +494,20 @@ function checkViewport(html: string, metas: Map<string, string>, warnings: Findi
     fix: '<meta name="viewport"> は書かないでください。画面は 100vw × 100vh に収めれば足ります。',
   };
   if (m?.index !== undefined) finding.line = lineAt(html, m.index);
+  warnings.push(finding);
+}
+
+/** 用意した曲に無い種類（gc#A.8）。宣言が無いのと同じになるだけなので拒否しない */
+function checkUnknownBgm(html: string, metas: Map<string, string>, warnings: Finding[]): void {
+  const value = metas.get("gf:bgm")?.trim();
+  if (value === undefined || (BGM_NAMES as readonly string[]).includes(value)) return;
+  const m = /<meta\b[^>]*\bname\s*=\s*["']?gf:bgm["']?[^>]*>/i.exec(blankHtmlComments(html));
+  const finding: Finding = {
+    code: "UNKNOWN_BGM",
+    message: `gf:bgm の値「${value}」は、用意した曲の種類にありません。宣言が無いのと同じ扱いになります。`,
+    fix: `<meta name="gf:bgm" content="rush"> のように、${BGM_NAMES.join(" / ")} のどれか 1 つを書くか、この行を消してください。`,
+  };
+  if (m) finding.line = lineAt(html, m.index);
   warnings.push(finding);
 }
 

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { blankCommentsAndStrings, SFX_NAMES, staticCheck } from "@gamefeed/domain";
+import { BGM_NAMES, blankCommentsAndStrings, SFX_NAMES, staticCheck } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import { GUIDE_MARKDOWN } from "../src/guide.gen.ts";
 import { buildStyleCards, extractGuide, extractStyleRows } from "../src/guide.ts";
@@ -27,10 +27,10 @@ describe("R-mc.A3-1 gf://guide の本文", () => {
     expect(guide.trimEnd().endsWith("---")).toBe(false);
   });
 
-  it("A.8 の効果音の表は、SDK と Host が知っている 12 個と同じ（#389）", () => {
+  it("A.8 の表は、SDK と Host が知っている効果音 12 個と曲の種類 8 個に同じ（#389、#409）", () => {
     const section = extractGuide(contract).split("\n## A.8 ")[1]?.split("\n## A.9 ")[0] ?? "";
     const names = [...section.matchAll(/^\| `([a-z]+)` \|/gm)].map((m) => m[1]);
-    expect(names).toEqual([...SFX_NAMES]);
+    expect(names).toEqual([...SFX_NAMES, ...BGM_NAMES]);
   });
 
   it("A 部や B 部の見出しがない文書は失敗する（黙って空を返さない）", () => {
