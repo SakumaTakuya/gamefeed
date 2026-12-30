@@ -6,7 +6,15 @@
  * ブラウザへの組み込み（`window.GF`、メタ宣言の読み取り、イベントの購読）は別のモジュールが行う。
  */
 
-import type { GameMeta, Mode } from "@gamefeed/domain";
+import {
+  type GameMeta,
+  type Mode,
+  SFX_NAMES,
+  SFX_PER_SECOND,
+  SFX_PITCH_MAX,
+  SFX_PITCH_MIN,
+  type SfxName,
+} from "@gamefeed/domain";
 import {
   type GuestToHost,
   type InputLogEntry,
@@ -38,7 +46,7 @@ export interface InputEvent {
   data: number[];
 }
 
-/** ゲームが使う `GF`（gc#A.4）。`audio` / `stick` は別 Issue。 */
+/** ゲームが使う `GF`（gc#A.4、B.16）。`stick` は別 Issue。 */
 export interface GF {
   onInit(cb: (arg: { seed: number; mode: Mode }) => void): void;
   onStart(cb: () => void): void;
@@ -55,6 +63,8 @@ export interface GF {
   score: number;
   /** 早く終える。1 回だけ効く。 */
   end(): void;
+  /** 用意した効果音を名前で頼む。鳴らすのは Host（gc#B.16）。無い名前は何も起きない。 */
+  sfx(name: SfxName, options?: { pitch?: number }): void;
 }
 
 export interface Guest {
@@ -106,6 +116,12 @@ export function clampScore(value: unknown): number {
   return Math.min(SCORE_MAX, Math.max(0, Math.trunc(n)));
 }
 
+/** gc#B.16: 0.5〜2 に丸める。数でなければ 1 */
+function clampPitch(value: unknown): number {
+  if (typeof value !== "number" || Number.isNaN(value)) return 1;
+  return Math.min(SFX_PITCH_MAX, Math.max(SFX_PITCH_MIN, value));
+}
+
 export function createGuest(env: GuestEnv): Guest {
   let state: GuestState = "LOADING";
 
@@ -141,6 +157,9 @@ export function createGuest(env: GuestEnv): Guest {
   /** まだ `log` で送っていない入力と、その先頭フレーム */
   let logBuffer: InputLogEntry[] = [];
   let logFrom = 0;
+
+  /** 直近 1 秒に送った効果音の時刻 */
+  let sfxAt: number[] = [];
 
   const live = (): boolean => state === "INITED" || state === "RUNNING" || state === "PAUSED";
 
@@ -272,6 +291,15 @@ export function createGuest(env: GuestEnv): Guest {
     end: () => {
       // 終わるのは次に実行する tick の直後。frames が 1 以上になる（scoring の受理条件）
       if (live()) endRequested = true;
+    },
+    sfx: (name, options) => {
+      // リプレイ（検証・プレビュー）では鳴らさない。点数・`log`・乱数には触れない（protocol#A.10）
+      if (state !== "RUNNING" || mode !== "play" || !SFX_NAMES.includes(name)) return;
+      const now = env.now();
+      sfxAt = sfxAt.filter((t) => now - t < 1000);
+      if (sfxAt.length >= SFX_PER_SECOND) return;
+      sfxAt.push(now);
+      env.post({ type: "sfx", session_id: sessionId, name, pitch: clampPitch(options?.pitch) });
     },
   };
 

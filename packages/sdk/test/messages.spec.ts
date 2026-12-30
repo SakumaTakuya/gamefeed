@@ -176,8 +176,8 @@ describe("R-6.1-4 media は廃止（pr#B.1）", () => {
 });
 
 describe("R-pr.A2-1 ready.sdk はメジャー 2 のみ受理する（pr#A.2）", () => {
-  it("現在のバージョンは 2.0", () => {
-    expect(SDK_PROTOCOL_VERSION).toBe("2.0");
+  it("現在のバージョンは 2.1", () => {
+    expect(SDK_PROTOCOL_VERSION).toBe("2.1");
   });
 
   it.each([
