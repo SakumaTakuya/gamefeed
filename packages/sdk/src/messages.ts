@@ -13,6 +13,7 @@
 
 import {
   ACCEPTED_INPUTS,
+  BGM_NAMES,
   DURATION_MAX,
   DURATION_MIN,
   graphemeCount,
@@ -112,6 +113,8 @@ const ready = v.strictObject({
   // gf:target は廃止（#254、pr#A.3）。SDK は送らない。配信のキャッシュに古い SDK が残る間は付いて届く。
   // あってもなくても、どんな値でも受け取り、Host は使わない
   target: v.optional(v.unknown()),
+  // ゲームの間に流す曲の種類（gc#B.17、#409）。選んでいなければキーごと無い。SDK はまだ送らない
+  bgm: v.optional(v.picklist(BGM_NAMES)),
 });
 
 const log = v.strictObject({

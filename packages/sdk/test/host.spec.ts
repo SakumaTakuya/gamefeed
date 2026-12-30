@@ -360,6 +360,36 @@ describe("error と破棄（pr#A.2, A.7）", () => {
     });
   });
 
+  describe("R-gc.B17-1 ゲームが選んだ曲の種類（ready.bgm、#409）", () => {
+    const ready = (over: object = {}) => ({ type: "ready", sdk: "2.2", ...META, ...over });
+
+    it("届いた種類を持つ。選んでいなければ null。`meta` には入れない", () => {
+      const { host, changes } = setup({ connect: false });
+      expect(host.bgm).toBeNull();
+      const before = changes();
+      host.receive(ready({ bgm: "rush" }));
+      expect(host.state.kind).toBe("READY");
+      expect(host.bgm).toBe("rush");
+      expect(changes()).toBeGreaterThan(before);
+      expect("meta" in host.state && host.state.meta).toEqual(META);
+
+      const plain = setup({ connect: false }).host;
+      plain.receive(ready());
+      expect(plain.state.kind).toBe("READY");
+      expect(plain.bgm).toBeNull();
+    });
+
+    it("2 回目の `ready` では変わらない。無い種類はスキーマ違反", () => {
+      const { host } = setup({ connect: false });
+      host.receive(ready({ bgm: "rush" }));
+      host.receive(ready({ bgm: "calm" }));
+      expect(host.bgm).toBe("rush");
+      const bad = setup({ connect: false }).host;
+      bad.receive(ready({ bgm: "loud" }));
+      expect(bad.state.kind).toBe("DESTROYED");
+    });
+  });
+
   describe("R-pr.A3-1 ゲームが頼んだ効果音（sfx、#389）", () => {
     const sfx = (name = "get", pitch = 1, session_id = "s-1") => ({
       type: "sfx",

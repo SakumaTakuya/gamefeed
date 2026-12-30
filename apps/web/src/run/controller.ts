@@ -11,6 +11,7 @@
  * - 遊んだ結果の本文（`score` / `frames` / 入力ログ）は手番番号で持ち、`send_result` で送る
  */
 import {
+  type BgmName,
   type GameMeta,
   HIDDEN_ABORT_MS,
   type HostTurn,
@@ -84,6 +85,8 @@ export interface RunView {
   next: { meta: GameMeta | null; lap: number; turn: number } | null;
   /** 表示中の手番のメタ（「続きから」の幕間に出す） */
   current: GameMeta | null;
+  /** 表示中の手番のゲームが選んだ曲の種類（gc#B.17、hd#A.13）。選んでいなければ null */
+  bgm: BgmName | null;
   flash: FlashView | null;
   report: ReportState;
   /**
@@ -223,6 +226,7 @@ export function createRunController(input: {
       startable: state.phase === "idle" && head?.frame === "INITED",
       next: head ? { meta: metaOf(head.iframe), lap: head.turn.lap, turn: head.turn.turn } : null,
       current: metaOf(state.current?.iframe),
+      bgm: (state.current && frames.get(state.current.iframe)?.host.bgm) ?? null,
       flash: flashOf(),
       report,
       finale: finale !== null,

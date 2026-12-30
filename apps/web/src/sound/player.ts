@@ -3,6 +3,7 @@
 import type { SfxName } from "@gamefeed/domain";
 import { type Bgm, type Cue, type HostSoundName, SILENT, type SoundScene } from "./scene.ts";
 import { SONG_STEPS, SONGS } from "./songs.ts";
+import { isTune, TUNE_STEPS, TUNES } from "./tunes.ts";
 
 export type BgmMode = "play" | "muffle" | "stop";
 
@@ -32,6 +33,8 @@ const AHEAD = 0.35;
 const WAIT_MS = 400;
 
 const playing = (s: SoundScene) => (s.bgm === "pause" ? null : s.bgm);
+const bpmOf = ({ slot, part }: Bgm) => (isTune(part) ? TUNES[part].bpm : SONGS[slot].bpm);
+const stepsOf = ({ part }: Bgm) => (isTune(part) ? TUNE_STEPS : SONG_STEPS);
 
 export function createSoundPlayer(env: {
   /** まだ押されていない、または作れなかった間は null */
@@ -49,6 +52,8 @@ export function createSoundPlayer(env: {
   let nextAt: number | null = null;
   /** 最後に流した曲と組み方。放送事故で止めた後、同じなら続きから。替わる・終わるときは、予約ずみの分を切る */
   let last: Bgm | null = null;
+  /** 種類の曲に譲った番組の曲と、戻ったときに始める刻み（hd#A.13） */
+  let held: { slot: Bgm["slot"]; pos: number } | null = null;
   let mode: BgmMode = "stop";
   /** `mode` を伝えた相手。後から作られたら、伝え直す */
   let told: { synth: Synth; mode: BgmMode } | null = null;
@@ -91,6 +96,17 @@ export function createSoundPlayer(env: {
     synth.bgm(mode);
   };
 
+  /** 1 刻みの長さ（秒） */
+  const lengthOf = (bgm: Bgm) => 60 / bpmOf(bgm) / 4 / speed;
+
+  /** いま聞こえている所の、次の小節の頭。`pos` は先に予約した分だけ進んでいるので、戻して数える */
+  const nextBar = (bgm: Bgm) => {
+    const synth = env.synth();
+    const ahead = synth && nextAt !== null ? (nextAt - synth.now()) / lengthOf(bgm) : 0;
+    const heard = pos - Math.max(0, ahead);
+    return (Math.max(0, Math.ceil(heard / 16)) * 16) % SONG_STEPS;
+  };
+
   const fill = () => {
     const synth = env.synth();
     const bgm = playing(scene);
@@ -98,11 +114,12 @@ export function createSoundPlayer(env: {
     const now = synth.now();
     // 初めて、または遅れて過ぎてしまったら、いまから続ける
     if (nextAt === null || nextAt < now) nextAt = now + 0.02;
-    const length = 60 / SONGS[bgm.slot].bpm / 4 / speed;
+    const length = lengthOf(bgm);
+    const steps = stepsOf(bgm);
     while (nextAt < now + AHEAD) {
       synth.step(bgm, pos, nextAt, length);
       nextAt += length;
-      pos = (pos + 1) % SONG_STEPS;
+      pos = (pos + 1) % steps;
     }
   };
 
@@ -123,18 +140,25 @@ export function createSoundPlayer(env: {
         const same = bgm && last && last.slot === bgm.slot && last.part === bgm.part;
         if (last && !same && next.bgm !== "pause") env.synth()?.cut();
         if (bgm) {
+          if (isTune(bgm.part)) {
+            if (last?.part === "full") held = { slot: last.slot, pos: nextBar(last) };
+          } else if (bgm.part !== "full" || held?.slot !== bgm.slot) {
+            held = null;
+          }
           if (bgm.speed !== null) speed = bgm.speed;
           if (!same) {
-            pos = 0;
+            pos = isTune(bgm.part) ? 0 : (held?.pos ?? 0);
             nextAt = null;
           } else if (!playing(prev)) {
             // 放送事故で止めた後は、その小節の頭から
             pos = Math.floor(pos / 16) * 16;
             nextAt = null;
           }
+          if (!isTune(bgm.part)) held = null;
           last = bgm;
         } else if (next.bgm === null) {
           last = null;
+          held = null;
         }
         mode = !bgm ? "stop" : bgm.muffled ? "muffle" : "play";
         tell();

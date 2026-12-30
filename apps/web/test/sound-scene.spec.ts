@@ -1,8 +1,8 @@
 // 場面ごとの音（hd#A.13 の表。#389）。進行（`RunView`）から、鳴らす音と BGM を決める。
-import type { RunHostState } from "@gamefeed/domain";
+import type { BgmName, RunHostState } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import type { FlashView, RunView } from "../src/run/controller.ts";
-import { coverScene, reportScene, SILENT, soundScene } from "../src/sound/scene.ts";
+import { coverScene, reportScene, SILENT, singleScene, soundScene } from "../src/sound/scene.ts";
 
 const slot = (turn: number, speed = 1) => ({
   iframe: turn,
@@ -21,6 +21,7 @@ function view(over: {
   report?: boolean;
   finale?: boolean;
   avg?: number | null;
+  bgm?: BgmName | null;
 }): RunView {
   const pending = (over.pending ?? []).map((t) => slot(t, over.nextSpeed));
   return {
@@ -41,6 +42,7 @@ function view(over: {
       : { kind: "none" },
     finale: over.finale ?? false,
     deviations: [],
+    bgm: over.bgm ?? null,
   } as unknown as RunView;
 }
 const names = (v: RunView) => soundScene(v, "gold").cues.map((c) => c.sound);
@@ -198,5 +200,38 @@ describe("R-hd.A13-1 場面ごとの音", () => {
     const s = soundScene(view({ phase: "finished", ended: "error" }), "gold");
     expect([s.cues, s.word, s.bgm]).toEqual([[], null, null]);
     expect(SILENT.bgm).toBeNull();
+  });
+});
+
+describe("R-hd.A13-5 ゲームが選んだ種類の曲（#409）", () => {
+  const bgmOf = (v: RunView) => soundScene(v, "gold").bgm;
+
+  it("ゲーム中だけ、その曲。幕間・結果・番組替わりは番組の曲", () => {
+    const run = { phase: "running", current: 0, speed: 1.25, bgm: "rush" } as const;
+    expect(bgmOf(view(run))).toEqual({ slot: "gold", part: "rush", speed: 1.25, muffled: false });
+    const rest = [
+      { phase: "interlude", pending: [1], bgm: "rush" },
+      { phase: "resuming", current: 0, bgm: "rush" },
+      { phase: "flash", outcomes: ["ok"], flash: {}, bgm: "rush" },
+    ] as const;
+    for (const r of rest) {
+      expect(bgmOf(view(r as never)), r.phase).toMatchObject({ slot: "gold", part: "full" });
+    }
+  });
+
+  it("選んでいなければ、ゲーム中も番組の曲", () => {
+    expect(bgmOf(view({ phase: "running", current: 0 }))).toMatchObject({ part: "full" });
+  });
+
+  it("ゲームページと試遊: 遊んでいる間だけ、選んだ曲。選んでいなければ無音", () => {
+    const at = { slot: "yoru", speed: 1.5 } as const;
+    expect(singleScene({ ...at, playing: true, bgm: "calm" }).bgm).toEqual({
+      slot: "yoru",
+      part: "calm",
+      speed: 1.5,
+      muffled: false,
+    });
+    expect(singleScene({ ...at, playing: false, bgm: "calm" })).toEqual(SILENT);
+    expect(singleScene({ ...at, playing: true, bgm: null })).toEqual(SILENT);
   });
 });

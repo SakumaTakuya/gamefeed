@@ -2,6 +2,7 @@
 // サーバは記録の規則（手番の順にしか足さない。run#A.3）だけを持つ代役にする。
 // 進行の規則そのものは `packages/domain/test/run.spec.ts` が見る。ここは「effects を正しく実行するか」。
 import {
+  type BgmName,
   FINISH_WAIT_MS,
   FIRST_LOAD_WAIT_MS,
   FLASH_MS,
@@ -67,6 +68,8 @@ interface Options {
   unloadable?: (postId: string) => boolean;
   /** Guest の振る舞いを足す */
   game?: (guest: Guest, postId: string) => void;
+  /** ゲームが選んだ曲の種類（山札の順）。SDK の代わりに `ready` に足す */
+  bgm?: (BgmName | undefined)[];
   /** 画面の代わり。view が変わるたびに呼ぶ */
   screen?: (ctl: RunController, at: number) => void;
 }
@@ -158,7 +161,11 @@ function setup(opts: Options = {}) {
       sent.set(-f.iframe, []); // 読み込みを始めた印（同じ iframe を 2 度読み込まない）
       ctl.frameLoaded(f.iframe);
       if (opts.unloadable?.(f.postId)) continue;
-      const guest = createGuest({ post: (m) => ctl.receive(f.iframe, m), now: () => clock.t });
+      const bgm = opts.bgm?.[POSTS.indexOf(f.postId as (typeof POSTS)[number])];
+      const guest = createGuest({
+        post: (m) => ctl.receive(f.iframe, m.type === "ready" && bgm ? { ...m, bgm } : m),
+        now: () => clock.t,
+      });
       const score = opts.score?.(f.postId) ?? 5;
       guest.GF.onInit(() => {
         guest.GF.score = score;
@@ -453,6 +460,18 @@ describe("skip（run#A.6、se#A.3、protocol#A.2）", () => {
     expect(sounds).toEqual(["get*1.5"]);
     expect(changes()).toBe(before);
     expect(ctl.view.run.phase).toBe("running");
+  });
+
+  it("R-hd.A13-5 表示中のゲームが選んだ曲の種類を画面に渡す。先読み中のゲームの分は、始まるまで出さない（#409）", async () => {
+    const { ctl, start, advance, TURN_MS } = setup({ bgm: ["rush", undefined, "calm"] });
+    expect(ctl.view.bgm).toBeNull();
+    await start();
+    expect(ctl.view.bgm).toBe("rush");
+    await advance(TURN_MS);
+    expect(ctl.view.run.current?.turn.turn).toBe(1);
+    expect(ctl.view.bgm).toBeNull();
+    await advance(TURN_MS);
+    expect(ctl.view.bgm).toBe("calm");
   });
 
   it("画面から外れた iframe や知らない iframe からのメッセージは捨てる", async () => {
