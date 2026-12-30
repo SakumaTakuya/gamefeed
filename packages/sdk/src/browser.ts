@@ -35,13 +35,13 @@ function muteOwnAudio(win: Window): void {
   for (const key of ["AudioContext", "webkitAudioContext"]) {
     const Real = classes[key];
     if (!Real) continue;
+    Real.prototype.resume = async () => {};
     classes[key] = class extends Real {
       constructor(options?: AudioContextOptions) {
         super(options);
         // 作っただけで動き出すブラウザがある。失敗しても、ゲームの例外にはしない
         super.suspend().catch(() => {});
       }
-      override async resume(): Promise<void> {}
     };
   }
 }

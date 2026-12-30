@@ -195,6 +195,9 @@ describe("自前の音を無音にする（gc#B.16、#411）", () => {
       expect(ctx.state, key).toBe("suspended");
       await ctx.resume();
       expect(ctx.state, key).toBe("suspended");
+      // 元のクラスの `resume` を借りても動かない
+      await Object.getPrototypeOf(Given.prototype).resume.call(ctx);
+      expect(ctx.state, key).toBe("suspended");
     }
   });
 
