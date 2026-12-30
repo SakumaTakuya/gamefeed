@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BGM_NAMES } from "../src/bgm.ts";
 import { FORBIDDEN_IDENTIFIERS } from "../src/forbidden-identifiers.ts";
 import { SFX_NAMES } from "../src/sfx.ts";
 import {
@@ -383,6 +384,27 @@ describe("R-4.1-5 警告（拒否しない）", () => {
     "class Audio2 {} new Audio2(); GF.score = 1;",
   ])("R-gc.B16-2 SELF_AUDIO なし: %s", (script) => {
     expect(warningsOf(html({ script }))).toEqual([]);
+  });
+
+  const bgm = (value: string) => html({ head: `<meta name="gf:bgm" content="${value}">` });
+
+  it.each(["loud", "", "RUSH", "rush calm"])("R-gc.B17-1 UNKNOWN_BGM: %j", (value) => {
+    const r = staticCheck(bgm(value));
+    expect(r.ok).toBe(true);
+    expect(r.warnings.map((w) => w.code)).toEqual(["UNKNOWN_BGM"]);
+    expect(r.warnings[0]?.message).toContain(`「${value}」`);
+    expect(r.warnings[0]?.line).toBeGreaterThan(0);
+    for (const name of BGM_NAMES) expect(r.warnings[0]?.fix).toContain(name);
+  });
+
+  it("R-gc.B17-1 UNKNOWN_BGM なし: 8 個の名前、宣言なし、コメントの中。`meta` には入れない", () => {
+    for (const name of BGM_NAMES) {
+      const r = staticCheck(bgm(` ${name} `));
+      expect(r.warnings, name).toEqual([]);
+      expect(r.ok && r.meta).not.toHaveProperty("bgm");
+    }
+    expect(warningsOf(html({}))).toEqual([]);
+    expect(warningsOf(html({ head: '<!-- <meta name="gf:bgm" content="loud"> -->' }))).toEqual([]);
   });
 
   it("R-4.1-5 警告は拒否と同時に返り、それぞれ fix を持つ", () => {
