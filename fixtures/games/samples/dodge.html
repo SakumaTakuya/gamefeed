@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="600">
 <meta name="gf:verb" content="よけろ！">
 <meta name="gf:input" content="drag">
+<meta name="gf:bgm" content="scary">
 <meta name="gf:target" content="85">
 <style>
   html, body { margin: 0; height: 100%; background: #070512; overflow: hidden; }
@@ -43,8 +44,9 @@ GF.onTick((frame) => {
     if ((s.x - px) ** 2 + (s.y - PY) ** 2 < (PR + BR) ** 2) dead = true;
   }
   shots = shots.filter(s => s.y < A + 0.1);
-  if (dead) { GF.end(); return; }
+  if (dead) { GF.sfx('boom'); GF.end(); return; }
   GF.score = Math.floor((frame + 1) / 6);
+  if (frame % 60 === 59) GF.sfx('tick', { pitch: 1 + frame * 0.001 });   // 1 秒耐えるごと
 });
 
 // ---- 絵: 画風カード「ネオン」（gf://style/neon）。暗い地に光だけで描く。光は加算、動く物は尾を引く ----

@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="180">
 <meta name="gf:verb" content="いまだ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="tense">
 <meta name="gf:target" content="85">
 <style>
   html, body { margin: 0; height: 100%; background: #22382e; overflow: hidden; }
@@ -31,12 +32,17 @@ GF.onInput((ev) => { if (ev.kind === 'tap') taps += 1; });
 
 GF.onTick((frame) => {
   const tapped = taps > 0; taps = 0;
-  if (done) { if (frame >= endAt) GF.end(); return; }
-  if (tapped) {
-    done = true; endAt = frame + 24;
-    if (lit) GF.score = Math.max(1, 100 - (frame - signalAt)); else foul = true;
+  if (done) {
+    if (frame === endAt - 12 && GF.score >= 85) GF.sfx('win');
+    if (frame >= endAt) GF.end();
     return;
   }
+  if (tapped) {
+    done = true; endAt = frame + 24;
+    if (lit) { GF.score = Math.max(1, 100 - (frame - signalAt)); GF.sfx('boom', { pitch: 1.5 }); } else { foul = true; GF.sfx('bad'); }
+    return;
+  }
+  if (frame === signalAt) GF.sfx('tick');       // 「！」の絵と同時
   if (frame >= signalAt) lit = true;
 });
 

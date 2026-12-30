@@ -3,7 +3,7 @@
 // 手触り（開始の瞬間から操作できるか、1.5 倍で解けるか）は実機でしか分からない（README.md）。
 import { readdirSync, readFileSync } from "node:fs";
 import { createContext, Script } from "node:vm";
-import { type GameMeta, staticCheck } from "@gamefeed/domain";
+import { BGM_NAMES, type GameMeta, SFX_PER_SECOND, staticCheck } from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import { createGuest } from "../src/guest.ts";
 import type { GuestToHost, InputLogEntry, InputLogKind } from "../src/messages.ts";
@@ -26,6 +26,8 @@ interface Played {
   frames: number;
   inputs: InputLogEntry[];
   errors: string[];
+  /** 鳴らした効果音。何フレームめに、何を */
+  sounds: { frame: number; name: string }[];
 }
 
 function metaOf(html: string): GameMeta {
@@ -50,8 +52,15 @@ function play(
 ): Played {
   const meta = metaOf(html);
   const sent: GuestToHost[] = [];
+  const sounds: Played["sounds"] = [];
   const clock = { t: 1000 };
-  const guest = createGuest({ post: (m) => sent.push(m), now: () => clock.t });
+  const guest = createGuest({
+    post: (m) => {
+      sent.push(m);
+      if (m.type === "sfx") sounds.push({ frame: guest.GF.frame, name: m.name });
+    },
+    now: () => clock.t,
+  });
   // 呼ばれても何もしない 2D コンテキスト。メソッドの戻り値（グラデーション、パターン）も、何を呼ばれても何もしない
   const nothing: unknown = new Proxy(() => undefined, {
     get: () => nothing,
@@ -112,6 +121,7 @@ function play(
     frames: end?.type === "end" ? end.frames : Number.NaN,
     inputs: sent.flatMap((m) => (m.type === "log" ? m.inputs : [])),
     errors: sent.flatMap((m) => (m.type === "error" ? [m.message] : [])),
+    sounds,
   };
 }
 
@@ -292,6 +302,20 @@ describe("サンプルゲーム（#217、R-gc.A1-1）", () => {
     for (const id of Object.keys(names)) expect(count[id] ?? 0, id).toBeGreaterThanOrEqual(4);
   });
 
+  it("どのゲームも曲の種類（gc#A.8）を 1 つ選び、8 種類がどれも使われている。README.md の表と合っている", () => {
+    const readme = read("README.md");
+    const used = new Set<string>();
+    for (const name of FILES) {
+      const found = [...read(name).matchAll(/<meta name="gf:bgm" content="([a-z]+)">/g)];
+      expect(found.length, name).toBe(1);
+      const kind = found[0]?.[1] as string;
+      expect(BGM_NAMES as readonly string[], name).toContain(kind);
+      expect(readme, name).toMatch(new RegExp(`^\\| \`${name}\` \\|.*\\| \`${kind}\` \\|$`, "m"));
+      used.add(kind);
+    }
+    expect([...used].sort()).toEqual([...BGM_NAMES].sort());
+  });
+
   it("README.md の表に、すべてのファイルが 1 行ずつある", () => {
     const readme = read("README.md");
     const listed = [...readme.matchAll(/^\| `([a-z-]+\.html)` \|/gm)].map((m) => m[1] as string);
@@ -327,6 +351,17 @@ describe("サンプルゲーム（#217、R-gc.A1-1）", () => {
         expect(r.errors, `seed ${seed}`).toEqual([]);
         expect(r.score, `seed ${seed}`).toBeGreaterThanOrEqual(benchmark);
         expect(r.frames, `seed ${seed}`).toBeLessThanOrEqual(meta.duration);
+      }
+    }, 30_000);
+
+    it("上手い入力なら効果音が鳴る。鳴らしすぎて捨てられない（gc#A.8）", () => {
+      for (let seed = 0; seed < 30; seed++) {
+        const { sounds } = play(html, { seed, bot: botOf(name), draw: false });
+        expect(sounds.length, `seed ${seed}`).toBeGreaterThan(0);
+        for (const { frame } of sounds) {
+          const near = sounds.filter((s) => s.frame > frame - 60 && s.frame <= frame).length;
+          expect(near, `seed ${seed}`).toBeLessThan(SFX_PER_SECOND);
+        }
       }
     }, 30_000);
 

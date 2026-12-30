@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="300">
 <meta name="gf:verb" content="ふくらませ！">
 <meta name="gf:input" content="hold">
+<meta name="gf:bgm" content="silly">
 <meta name="gf:target" content="80">
 <style>
   html, body { margin: 0; height: 100%; background: #2c6170; overflow: hidden; }
@@ -33,10 +34,12 @@ GF.onTick((frame) => {
   if (done) { if (frame >= endAt) GF.end(); return; }
   if (holding) {
     size += 0.0008 + size * 0.012;       // 大きくなるほど速くふくらむ
+    if (frame % 9 === 0) GF.sfx('charge', { pitch: 0.7 + size * 2.5 });   // ふくらむほど高くなる
     GF.score = Math.round((size / limit) * 100);   // 押したまま時間切れになっても、そのときの大きさが点になる
-    if (size > limit) { popped = true; done = true; endAt = frame + 30; GF.score = 0; }
+    if (size > limit) { popped = true; done = true; endAt = frame + 30; GF.score = 0; GF.sfx('crack'); }
   } else if (size > 0.03) {
     done = true; endAt = frame + 30;
+    GF.sfx(GF.score >= 80 ? 'win' : 'get');
   }
 });
 

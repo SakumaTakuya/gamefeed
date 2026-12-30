@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="480">
 <meta name="gf:verb" content="ためろ！">
 <meta name="gf:input" content="hold">
+<meta name="gf:bgm" content="calm">
 <meta name="gf:target" content="240">
 <style>
   html, body { margin: 0; height: 100%; background: #22382e; overflow: hidden; }
@@ -31,13 +32,16 @@ GF.onInit(() => {
 GF.onInput((ev) => { if (ev.kind === 'hold') holding = ev.data[2] === 1; });
 
 GF.onTick(() => {
+  // 跳んだ少し後に、近さを音で知らせる
+  if (wait === 18) GF.sfx(last >= 90 ? 'win' : last >= 50 ? 'good' : 'bad');
   if (round >= 3) { if (wait > 0) wait -= 1; else GF.end(); return; }
   if (wait > 0) { wait -= 1; if (wait === 0) { power = 0; goal = 0.35 + GF.rng() * 0.55; } wasHolding = holding; return; }
   if (holding) {
     power = Math.min(1, power + STEP);
+    if (Math.round(power / STEP) % 7 === 1) GF.sfx('charge', { pitch: 0.7 + power * 0.9 });   // たまるほど高くなる
   } else if (wasHolding && power > 0) {
     last = Math.max(0, Math.round(100 - Math.abs(power - goal) * 250));
-    GF.score += last; round += 1; wait = 30;
+    GF.score += last; round += 1; wait = 30; GF.sfx('jump');
   }
   wasHolding = holding;
 });

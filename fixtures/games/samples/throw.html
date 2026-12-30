@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="420">
 <meta name="gf:verb" content="なげろ！">
 <meta name="gf:input" content="swipe">
+<meta name="gf:bgm" content="calm">
 <meta name="gf:target" content="7">
 <style>
   html, body { margin: 0; height: 100%; background: #2c6170; overflow: hidden; }
@@ -40,13 +41,14 @@ GF.onTick((frame) => {
       const len = Math.sqrt(dx * dx + dy * dy);
       if (len < 0.05 || dy >= 0) continue;          // 短いもの、下向きは投げない
       ball = { x: SX, y: SY, vx: dx / len * V, vy: dy / len * V };
+      GF.sfx('swish');
       break;
     }
     return;
   }
   ball.x += ball.vx; ball.y += ball.vy;
   if ((ball.x - target.x) ** 2 + (ball.y - target.y) ** 2 < (target.r + BR) ** 2) {
-    GF.score += 1; hitAt = frame; ball = null; nextTarget();
+    GF.score += 1; hitAt = frame; ball = null; nextTarget(); GF.sfx('hit', { pitch: 1 + Math.min(GF.score, 12) * 0.05 });
   } else if (ball.x < -0.1 || ball.x > 1.1 || ball.y < -0.1) {
     ball = null;
   }

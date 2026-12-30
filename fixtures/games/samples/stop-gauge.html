@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="300">
 <meta name="gf:verb" content="止めろ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="tense">
 <meta name="gf:target" content="240">
 <style>
   html, body { margin: 0; height: 100%; background: #22382e; overflow: hidden; }
@@ -39,6 +40,7 @@ GF.onTick((frame) => {
   if (tapped) {
     last = Math.max(0, Math.round(100 - Math.abs(pos - goal) * 400));
     GF.score += last; shown = 30;
+    GF.sfx(last >= 90 ? 'win' : last >= 50 ? 'good' : 'bad');
     round += 1; speed *= 1.3; nextGoal();
     if (round >= ROUNDS) endAt = frame + 24;
     return;

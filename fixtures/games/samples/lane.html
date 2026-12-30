@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="480">
 <meta name="gf:verb" content="きりかえろ！">
 <meta name="gf:input" content="swipe">
+<meta name="gf:bgm" content="cool">
 <meta name="gf:target" content="8">
 <style>
   html, body { margin: 0; height: 100%; background: #141433; overflow: hidden; }
@@ -34,7 +35,7 @@ GF.onInput((ev) => {
 GF.onTick((frame) => {
   const got = moves; moves = [];
   if (dead) { GF.end(); return; }
-  if (got.length > 0) lane = Math.max(0, Math.min(2, lane + got[0]));   // 1 フレームに 1 レーンだけ
+  if (got.length > 0) { lane = Math.max(0, Math.min(2, lane + got[0])); GF.sfx('swish'); }   // 1 フレームに 1 レーンだけ
   if (frame % 40 === 10) {
     // 2 個に 1 個は今いるレーンに落とす。動かなければ必ず当たる
     rocks.push({ lane: count % 2 === 0 ? lane : Math.floor(GF.rng() * 3), y: -0.1 });
@@ -44,8 +45,8 @@ GF.onTick((frame) => {
   const rest = [];
   for (const r of rocks) {
     r.y += speed;
-    if (r.lane === lane && Math.abs(r.y - PY) < 0.11) dead = true;
-    if (r.y > PY + 0.11 && !r.passed) { r.passed = true; if (!dead) GF.score += 1; }
+    if (r.lane === lane && Math.abs(r.y - PY) < 0.11 && !dead) { dead = true; GF.sfx('boom'); }
+    if (r.y > PY + 0.11 && !r.passed) { r.passed = true; if (!dead) { GF.score += 1; GF.sfx('get', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); } }
     if (r.y < A + 0.1) rest.push(r);
   }
   rocks = rest;

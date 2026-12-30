@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="360">
 <meta name="gf:verb" content="たたけ！">
 <meta name="gf:input" content="tap">
+<meta name="gf:bgm" content="silly">
 <meta name="gf:target" content="10">
 <style>
   html, body { margin: 0; height: 100%; background: #2c6170; overflow: hidden; }
@@ -31,10 +32,12 @@ GF.onInput((ev) => { if (ev.kind === 'tap') taps.push([ev.data[0], ev.data[1] * 
 
 GF.onTick((frame) => {
   for (const [x, y] of taps) {
+    const before = GF.score;
     for (let i = 0; i < HOLES.length; i++) {
       const dx = HOLES[i][0] - x, dy = HOLES[i][1] - y;
       if (up[i] > 0 && dx * dx + dy * dy < R * R) { up[i] = 0; hitAt[i] = frame; GF.score += 1; break; }
     }
+    if (GF.score > before) GF.sfx('hit', { pitch: 1 + Math.min(GF.score, 12) * 0.05 }); else GF.sfx('tap');   // 空振りは軽い音
   }
   taps = [];
   for (let i = 0; i < up.length; i++) if (up[i] > 0) up[i] -= 1;

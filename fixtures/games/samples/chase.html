@@ -6,6 +6,7 @@
 <meta name="gf:duration" content="360">
 <meta name="gf:verb" content="おいかけろ！">
 <meta name="gf:input" content="drag">
+<meta name="gf:bgm" content="space">
 <meta name="gf:target" content="40">
 <style>
   html, body { margin: 0; height: 100%; background: #070512; overflow: hidden; }
@@ -41,7 +42,9 @@ GF.onInput((ev) => {
 GF.onTick((frame) => {
   const [x, y] = spot(frame);
   if (down && (x - px) * (x - px) + (y - py) * (y - py) < R * R) inside += 1;
-  GF.score = Math.floor(inside / 6);
+  const score = Math.floor(inside / 6);
+  if (score > GF.score && score % 5 === 0) GF.sfx('get', { pitch: 1 + Math.min(score, 60) * 0.012 });   // 5 点ごと
+  GF.score = score;
 });
 
 // ---- 絵: 画風カード「ネオン」（gf://style/neon）。暗い地に光だけで描く。光は加算、動く物は尾を引く ----
