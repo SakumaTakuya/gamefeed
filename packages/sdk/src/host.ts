@@ -7,6 +7,7 @@
  */
 
 import {
+  type BgmName,
   type Effect,
   initialSession,
   type SessionEvent,
@@ -43,6 +44,8 @@ export interface Host {
   readonly inputs: readonly InputLogEntry[];
   /** 直近の問題（Guest の `error.message`、またはプロトコル違反の理由）。なければ null。 */
   readonly problem: string | null;
+  /** ゲームが選んだ曲の種類（gc#B.17）。`ready` が届くまでと、選んでいないときは null。 */
+  readonly bgm: BgmName | null;
   /** Guest から届いた生のメッセージ。 */
   receive(raw: unknown): void;
   /**
@@ -62,6 +65,7 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
   let state: SessionState = initialSession();
   let inputs: InputLogEntry[] = [];
   let problem: string | null = null;
+  let bgm: BgmName | null = null;
   let timer: unknown = null;
   /** 直近 1 秒に渡した効果音の時刻 */
   let sfxAt: number[] = [];
@@ -120,6 +124,9 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
     get problem() {
       return problem;
     },
+    get bgm() {
+      return bgm;
+    },
 
     receive(raw) {
       if (state.kind === "DESTROYED") return;
@@ -131,8 +138,12 @@ export function createHost(env: HostEnv, onChange: () => void = () => {}): Host 
       }
       const m = parsed.message;
       if (!dispatch(toSessionEvent(m))) return;
-      // dispatch の中の通知は inputs / problem を更新する前なので、更新した後にもう一度知らせる
-      if (m.type === "log") {
+      // dispatch の中の通知は inputs / problem / bgm を更新する前なので、更新した後にもう一度知らせる
+      if (m.type === "ready") {
+        if (m.bgm === undefined) return;
+        bgm = m.bgm;
+        onChange();
+      } else if (m.type === "log") {
         inputs = [...inputs, ...m.inputs];
         onChange();
       } else if (m.type === "error") {

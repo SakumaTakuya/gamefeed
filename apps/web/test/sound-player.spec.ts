@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { createSoundPlayer, type Synth } from "../src/sound/player.ts";
 import { SILENT, type SoundScene } from "../src/sound/scene.ts";
-import { SONG_STEPS } from "../src/sound/songs.ts";
+import { SONG_STEPS, SONGS } from "../src/sound/songs.ts";
+import { TUNE_STEPS, TUNES } from "../src/sound/tunes.ts";
 
 function rig(opts: { ready?: boolean } = {}) {
   let now = 0;
@@ -266,5 +267,117 @@ describe("R-hd.A13-1 BGM", () => {
     expect(() => player.show(s)).not.toThrow();
     expect(() => player.tick()).not.toThrow();
     expect(calls).toBe(1);
+  });
+});
+
+describe("R-hd.A13-5 種類の曲と番組の曲の行き来（#409）", () => {
+  const program = scene({ key: "interlude:0", bgm });
+  const rush = scene({ key: "game:0", bgm: { ...bgm, part: "rush" } });
+  const result = scene({ key: "result:0", bgm: { ...bgm, speed: null, muffled: true } });
+  /** 番組の曲の 1 刻み（秒） */
+  const LEN = 60 / SONGS.gold.bpm / 4;
+
+  it("始まった瞬間に、鳴り残りを切って、その曲の頭から。間隔はその曲のテンポと手番の速さ", () => {
+    const { player, steps, log, pass } = rig();
+    player.show(program);
+    pass(1);
+    const n = steps.length;
+    player.show(scene({ key: "game:0", bgm: { ...bgm, part: "rush", speed: 1.5 } }));
+    expect(log.at(-1)).toBe("cut");
+    pass(1);
+    expect(steps[n]).toMatchObject({ part: "rush", step: 0, slot: "gold" });
+    expect((steps[n + 1]?.at ?? 0) - (steps[n]?.at ?? 0)).toBeCloseTo(
+      60 / TUNES.rush.bpm / 4 / 1.5,
+    );
+  });
+
+  it("4 小節で頭に戻る", () => {
+    const { player, steps, pass } = rig();
+    player.show(rush);
+    pass(8);
+    expect(steps[TUNE_STEPS - 1]?.step).toBe(TUNE_STEPS - 1);
+    expect(steps[TUNE_STEPS]?.step).toBe(0);
+  });
+
+  it("終わったら、番組の曲が、聞こえていた所の次の小節の頭から戻る。鳴っている間は進まない", () => {
+    // 1 小節めの途中（9 刻みめ）で始まり、長く遊んでも、2 小節めから
+    for (const [heard, back] of [
+      [9, 16],
+      [15.5, 16],
+      [20, 32],
+      [126, 0],
+    ] as const) {
+      const { player, steps, pass } = rig();
+      player.show(program);
+      pass(heard * LEN);
+      player.show(rush);
+      pass(6);
+      const n = steps.length;
+      player.show(result);
+      pass(0.5);
+      expect(steps[n], `${heard}`).toMatchObject({ part: "full", step: back });
+    }
+  });
+
+  it("ミスなら両方止まり、次の幕間で番組の曲が次の小節から戻る", () => {
+    const { player, steps, log, pass } = rig();
+    player.show(program);
+    pass(9 * LEN);
+    player.show(rush);
+    pass(3);
+    player.show(scene({ key: "result:0", bgm: "pause" }));
+    expect(log.at(-1)).toBe("stop");
+    const n = steps.length;
+    pass(1);
+    expect(steps).toHaveLength(n);
+    player.show(scene({ key: "interlude:1", bgm }));
+    pass(0.5);
+    expect(steps[n]).toMatchObject({ part: "full", step: 16 });
+  });
+
+  it("ミスの後に番組が替わったら、次の組の曲の頭から", () => {
+    const { player, steps, pass } = rig();
+    player.show(program);
+    pass(1);
+    player.show(rush);
+    pass(1);
+    player.show(scene({ key: "result:0", bgm: "pause" }));
+    const n = steps.length;
+    player.show(scene({ key: "swap:1", bgm: { ...bgm, slot: "yoru" } }));
+    pass(0.5);
+    expect(steps[n]).toMatchObject({ slot: "yoru", part: "full", step: 0 });
+  });
+
+  it("次のゲームも同じ種類なら、また頭から。選んでいないゲームでは、番組の曲が途切れない", () => {
+    const { player, steps, log, pass } = rig();
+    player.show(rush);
+    pass(1);
+    player.show(result);
+    pass(1);
+    let n = steps.length;
+    player.show(scene({ key: "game:1", bgm: { ...bgm, part: "rush" } }));
+    pass(0.5);
+    expect(steps[n]).toMatchObject({ part: "rush", step: 0 });
+    player.show(scene({ key: "interlude:2", bgm }));
+    pass(0.5);
+    n = steps.length;
+    log.length = 0;
+    player.show(scene({ key: "game:2", bgm }));
+    pass(0.5);
+    expect(log).not.toContain("cut");
+    expect(steps[n]?.step).toBe(((steps[n - 1]?.step ?? 0) + 1) % SONG_STEPS);
+  });
+
+  it("ランが終わったら、覚えていた所も忘れる", () => {
+    const { player, steps, pass } = rig();
+    player.show(program);
+    pass(1);
+    player.show(rush);
+    pass(1);
+    player.show(SILENT);
+    const n = steps.length;
+    player.show(program);
+    pass(0.5);
+    expect(steps[n]).toMatchObject({ part: "full", step: 0 });
   });
 });

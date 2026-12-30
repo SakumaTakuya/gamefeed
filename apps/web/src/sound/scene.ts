@@ -1,4 +1,5 @@
 // 場面ごとの音（hd#A.13 の表。#389）。進行（`RunView`）を読むだけで、変えない（H9）。DOM にも音にも触らない。
+import type { BgmName, Speed } from "@gamefeed/domain";
 import { chromeOf, finaleBurst, type Slot, type Word, wordOf } from "../run/channel.ts";
 import type { RunView } from "../run/controller.ts";
 
@@ -21,10 +22,11 @@ export interface Cue {
 }
 
 /**
- * BGM の組み方。曲は同じで、鳴らす楽器を替える。
- * "full" はランの間、"cover" は太鼓と旋律を抜いた形、"roll" はドラムロールだけ、"report" は太鼓を抜いた静かな形
+ * 何を流すか。番組の曲は、同じ曲で鳴らす楽器を替える。
+ * "full" はランの間、"cover" は太鼓と旋律を抜いた形、"roll" はドラムロールだけ、"report" は太鼓を抜いた静かな形。
+ * 種類の名前（`BgmName`）は、ゲームが選んだ曲（gc#B.17）。番組の曲の調に合わせるので、`slot` も要る
  */
-export type BgmPart = "full" | "cover" | "roll" | "report";
+export type BgmPart = "full" | "cover" | "roll" | "report" | BgmName;
 
 export interface Bgm {
   slot: Slot;
@@ -66,6 +68,18 @@ export const reportScene = (slot: Slot): SoundScene => ({
   bgm: { slot, part: "report", speed: REPORT_SPEED, muffled: false },
 });
 
+/** ゲームページと試遊。遊んでいる間だけ、ゲームが選んだ曲。効果音はゲームが頼んだ分だけ */
+export function singleScene(input: {
+  playing: boolean;
+  bgm: BgmName | null;
+  slot: Slot;
+  speed: Speed;
+}): SoundScene {
+  const { playing, bgm, slot, speed } = input;
+  if (!playing || !bgm) return SILENT;
+  return { ...SILENT, key: "single", bgm: { slot, part: bgm, speed, muffled: false } };
+}
+
 /** 動詞が弾んで出る時点（秒）。`channel.css` の `ch-pop` の遅れと同じ */
 const TELOP_AT = 0.12;
 
@@ -104,7 +118,8 @@ export function soundScene(view: RunView, startSlot: Slot, settled = false): Sou
       key: `game:${done}`,
       cues: [],
       word: null,
-      bgm: { slot, part: "full", speed: now, muffled: false },
+      // ゲームが種類を選んでいれば、その曲（#409）
+      bgm: { slot, part: view.bgm ?? "full", speed: now, muffled: false },
     };
   }
   if (screen === "result") {

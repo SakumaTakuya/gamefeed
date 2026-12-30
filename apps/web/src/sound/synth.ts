@@ -1,35 +1,11 @@
 // 音の合成（hd#A.13、#389）。音声ファイルを持たず、Web Audio でその場で作る。値は見本「GameFeed 音の見本」のもの。
-// 1 つの音は、層（波かノイズ）の重ね合わせ。
 import type { SfxName } from "@gamefeed/domain";
 import type { Slot } from "../run/channel.ts";
+import { hz, type Layer } from "./layer.ts";
 import type { BgmMode, Synth } from "./player.ts";
 import type { Bgm, HostSoundName } from "./scene.ts";
 import { SONGS } from "./songs.ts";
-
-interface Layer {
-  /** 鳴り始めるまで（秒） */
-  at?: number;
-  /** 波の形。`noise` があれば使わない */
-  wave?: OscillatorType;
-  /** ノイズに掛けるフィルタ */
-  noise?: BiquadFilterType;
-  freq: number;
-  /** 終わりの高さ */
-  to?: number;
-  /** 長さ（秒） */
-  dur: number;
-  vol: number;
-  attack?: number;
-  /** 消えていかず、同じ大きさのまま切れる */
-  hold?: boolean;
-  /** 高い音を削る境と、その終わりの値 */
-  cut?: number;
-  cutTo?: number;
-  q?: number;
-  detune?: number;
-  /** やまびこを足す（BGM だけ） */
-  echo?: boolean;
-}
+import { isTune, tuneLayers } from "./tunes.ts";
 
 /** 音量。オーナーがランの中で聴いて決めた（2026-12-29、#402）。BGM は効果音より小さくする */
 const VOLUME = { master: 0.8, bgm: 0.47, sound: 0.75 };
@@ -254,8 +230,6 @@ const ALL = { ...SOUNDS, ...SFX };
 /** ドラムロールが盛り上がりきるまでの刻みの数。およそ `FINALE_ROLL_MS` */
 const ROLL_STEPS = 13;
 
-const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
-
 /** 組ごとの編成。刻みの位置は 1 小節（16）の中の番号 */
 const ARRANGE: Record<
   Slot,
@@ -294,6 +268,7 @@ const ARRANGE: Record<
 function bgmLayers({ slot, part }: Pick<Bgm, "slot" | "part">, step: number, len: number): Layer[] {
   if (part === "roll") return rollLayers(step, len);
   if (part === "full") return songLayers(slot, step, len);
+  if (isTune(part)) return tuneLayers(part, slot, step, len);
   return quietLayers(slot, part, step, len);
 }
 
@@ -521,7 +496,18 @@ export function createSynth(ctx: BaseAudioContext): Synth {
       o.type = l.wave ?? "sine";
       o.frequency.setValueAtTime(l.freq * pitch, at);
       if (l.to) o.frequency.exponentialRampToValueAtTime(l.to * pitch, end);
+      if (l.from) {
+        o.frequency.setValueAtTime(l.from * pitch, at);
+        o.frequency.exponentialRampToValueAtTime(l.freq * pitch, at + Math.min(0.16, l.dur * 0.4));
+      }
       if (l.detune) o.detune.value = l.detune;
+      if (l.vibrato) {
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 5.6;
+        lfo.connect(gain(l.vibrato)).connect(o.detune);
+        lfo.start(at);
+        lfo.stop(end + 0.02);
+      }
       source = o;
       last = o;
     }

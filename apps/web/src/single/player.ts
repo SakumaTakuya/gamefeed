@@ -1,7 +1,7 @@
 // iframe 1 枚で 1 本だけ遊ぶ Host の配線（run#A.12 の試遊ページ、run#A.14 のゲームページ）。
 // DOM に触らない。iframe への送信・時計・タイマーは `HostEnv` で受け、iframe の `load` と
 // Guest のメッセージは呼び出し側が `frameLoaded` / `receive` で伝える。
-import type { GameMeta, SessionResult, SessionState, Speed } from "@gamefeed/domain";
+import type { BgmName, GameMeta, SessionResult, SessionState, Speed } from "@gamefeed/domain";
 import { createHost, type HostEnv, type InputLogEntry } from "@gamefeed/sdk";
 
 /** 最初の load から ready までに待つ時間（ms）。過ぎたら読み込めなかったものとして破棄する */
@@ -18,6 +18,8 @@ export interface SinglePlayer {
   readonly state: SessionState;
   /** 最後に届いたメタ宣言。破棄した後も残す */
   readonly meta: GameMeta | null;
+  /** ゲームが選んだ曲の種類（gc#B.17）。選んでいなければ null */
+  readonly bgm: BgmName | null;
   /** 直近のセッションの結果。終わっていなければ null */
   readonly result: SessionResult | null;
   /** 現在のセッションで受理した入力ログ */
@@ -82,6 +84,9 @@ export function createSinglePlayer(opts: {
     },
     get meta() {
       return meta;
+    },
+    get bgm() {
+      return host.bgm;
     },
     get result() {
       return host.state.kind === "ENDED" ? host.state.result : null;
