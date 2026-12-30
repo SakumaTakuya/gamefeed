@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FORBIDDEN_IDENTIFIERS } from "../src/forbidden-identifiers.ts";
+import { SFX_NAMES } from "../src/sfx.ts";
 import {
   ACCEPTED_INPUTS,
   CODE_MAX_BYTES,
@@ -322,6 +323,66 @@ describe("R-4.1-5 警告（拒否しない）", () => {
     '<!-- <meta name="viewport" content="x"> -->',
   ])("R-4.1-5 VIEWPORT なし: %j", (head) => {
     expect(warningsOf(html({ head }))).toEqual([]);
+  });
+
+  it.each([
+    ["GF.sfx('coin'); GF.score = 1;", ["coin"]],
+    ['GF . sfx ( "Get", { pitch: 2 }); GF.score = 1;', ["Get"]],
+    [
+      "GF.sfx(`beep`); GF.sfx('get'); GF.sfx('coin'); GF.sfx('beep'); GF.score = 1;",
+      ["beep", "coin"],
+    ],
+    ["GF.sfx(''); GF.score = 1;", [""]],
+  ])("R-gc.B16-2 UNKNOWN_SFX: %s", (script, names) => {
+    const r = staticCheck(html({ script }));
+    expect(r.ok).toBe(true);
+    // 名前がいくつあっても 1 件にまとめる
+    expect(r.warnings.map((w) => w.code)).toEqual(["UNKNOWN_SFX"]);
+    for (const name of names) expect(r.warnings[0]?.message).toContain(`「${name}」`);
+    expect(r.warnings[0]?.line).toBeGreaterThan(0);
+    // 直し方に、ある名前をすべて出す
+    for (const name of SFX_NAMES) expect(r.warnings[0]?.fix).toContain(name);
+  });
+
+  it.each([
+    ...SFX_NAMES.map((name) => `GF.sfx('${name}', { pitch: 1.2 }); GF.score = 1;`),
+    // 変数や式で選んだ名前は見ない
+    "const n = 'coin'; GF.sfx(n); GF.score = 1;",
+    "GF.sfx(`g${x}`); GF.score = 1;",
+    "// GF.sfx('coin')\nGF.score = 1;",
+    "my.GF.sfx('coin'); GF.score = 1;",
+    // 文字列の中に書いた例
+    `const help = "GF.sfx('coin')"; GF.score = 1;`,
+  ])("R-gc.B16-2 UNKNOWN_SFX なし: %s", (script) => {
+    expect(warningsOf(html({ script }))).toEqual([]);
+  });
+
+  it.each([
+    "const a = new AudioContext(); GF.score = 1;",
+    "const a = new (window.AudioContext || window.webkitAudioContext)(); GF.score = 1;",
+    "const a = new Audio(); GF.score = 1;",
+    "const a = new window.Audio(); GF.score = 1;",
+    "const a = new globalThis.Audio(); GF.score = 1;",
+  ])("R-gc.B16-2 SELF_AUDIO: %s", (script) => {
+    const r = staticCheck(html({ script }));
+    expect(r.ok).toBe(true);
+    expect(r.warnings.map((w) => w.code)).toEqual(["SELF_AUDIO"]);
+    expect(r.warnings[0]?.line).toBeGreaterThan(0);
+    expect(r.warnings[0]?.fix).toContain("GF.sfx(");
+  });
+
+  it("R-gc.B16-2 SELF_AUDIO: <audio> 要素", () => {
+    expect(warningsOf(html({ body: "<audio></audio>" }))).toEqual(["SELF_AUDIO"]);
+    expect(warningsOf(html({ body: "<!-- <audio> --><p>audio</p>" }))).toEqual([]);
+  });
+
+  it.each([
+    "// AudioContext は使わない\nGF.score = 1;",
+    "const s = 'AudioContext'; GF.score = 1;",
+    "const myAudioContext = 1; GF.score = 1;",
+    "class Audio2 {} new Audio2(); GF.score = 1;",
+  ])("R-gc.B16-2 SELF_AUDIO なし: %s", (script) => {
+    expect(warningsOf(html({ script }))).toEqual([]);
   });
 
   it("R-4.1-5 警告は拒否と同時に返り、それぞれ fix を持つ", () => {

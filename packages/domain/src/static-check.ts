@@ -4,6 +4,7 @@
 
 import { FORBIDDEN_IDENTIFIERS } from "./forbidden-identifiers.ts";
 import type { GameMeta, InputKind } from "./session.ts";
+import { SFX_NAMES } from "./sfx.ts";
 
 /** コードの上限（gzip 前、UTF-8 バイト数）。gc#A.2 */
 export const CODE_MAX_BYTES = 128 * 1024;
@@ -29,7 +30,9 @@ export type FindingCode =
   | "EXTERNAL_REF"
   | "DIRECT_INPUT"
   | "NO_SCORE"
-  | "VIEWPORT";
+  | "VIEWPORT"
+  | "UNKNOWN_SFX"
+  | "SELF_AUDIO";
 
 export interface Finding {
   code: FindingCode;
@@ -78,6 +81,8 @@ export function staticCheck(html: string): StaticCheckResult {
   checkDirectInput(html, warnings);
   checkNoScore(html, warnings);
   checkViewport(html, metas, warnings);
+  checkUnknownSfx(html, warnings);
+  checkSelfAudio(html, warnings);
 
   if (
     errors.length > 0 ||
@@ -487,6 +492,63 @@ function checkViewport(html: string, metas: Map<string, string>, warnings: Findi
   };
   if (m?.index !== undefined) finding.line = lineAt(html, m.index);
   warnings.push(finding);
+}
+
+/** `GF.sfx("名前"` の呼び出し。名前を文字列で直接書いたものだけ（変数や `${}` は見ない） */
+const SFX_CALL_RE = /(?<![\w$.])GF\s*\.\s*sfx\s*\(\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|`([^`\\$]*)`)/g;
+
+/** 用意した効果音に無い名前（gc#A.8）。鳴らないだけなので拒否しない */
+function checkUnknownSfx(html: string, warnings: Finding[]): void {
+  const known: readonly string[] = SFX_NAMES;
+  const names = new Set<string>();
+  let offset: number | undefined;
+  for (const chunk of collectCode(html)) {
+    // 名前は文字列の中にあるので、文字列を残して探す。呼び出しそのものが文字列の中なら数えない
+    const bare = blankCommentsAndStrings(chunk.code);
+    for (const m of blankComments(chunk.code).matchAll(SFX_CALL_RE)) {
+      if (!bare.startsWith("GF", m.index)) continue;
+      const name = m[1] ?? m[2] ?? m[3] ?? "";
+      if (known.includes(name)) continue;
+      names.add(name);
+      offset ??= chunk.offset + m.index;
+    }
+  }
+  if (offset === undefined) return;
+  warnings.push({
+    code: "UNKNOWN_SFX",
+    message: `用意した効果音に無い名前です: ${[...names].map((n) => `「${n}」`).join("、")}。鳴りません。`,
+    fix: `GF.sfx の名前は ${SFX_NAMES.join(" / ")} のどれかにしてください。`,
+    line: lineAt(html, offset),
+  });
+}
+
+const OWN_AUDIO_RE =
+  /(?<![\w$])(?:webkit)?AudioContext(?![\w$])|(?<![\w$.])new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Audio(?![\w$])/;
+
+/** 自分で鳴らす音（gc#A.8）。遊ぶ側の音の入り切りが効かないので、SDK が `AudioContext` を止めている */
+function checkSelfAudio(html: string, warnings: Finding[]): void {
+  let offset: number | undefined;
+  for (const chunk of collectCode(html)) {
+    const m = OWN_AUDIO_RE.exec(blankCommentsAndStrings(chunk.code));
+    if (!m) continue;
+    offset = chunk.offset + m.index;
+    break;
+  }
+  if (offset === undefined) {
+    for (const { name, index } of startTags(markupOnly(html))) {
+      if (name !== "audio") continue;
+      offset = index;
+      break;
+    }
+  }
+  if (offset === undefined) return;
+  warnings.push({
+    code: "SELF_AUDIO",
+    message:
+      "自分で音を鳴らすコードがあります。AudioContext は SDK が止めるので鳴りません。ほかの方法も、遊ぶ側の音の入り切りが効きません。",
+    fix: `GF.sfx('get') のように、用意した効果音を名前で呼んでください。名前は ${SFX_NAMES.join(" / ")}。`,
+    line: lineAt(html, offset),
+  });
 }
 
 const ASSET_RE = /^\.\/assets\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
