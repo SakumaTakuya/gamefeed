@@ -2,6 +2,7 @@
 // 何を出すかの計算は `channel.ts`（`chromeOf`、`voicesFeed`）。部品は `Channel*.tsx`。
 // iframe（ゲームの画面）は呼ぶ側が `children` で渡す。Host の層はその上に重ねる（se#A.3、run#A.5、hd#A.9）。
 import { type ReactNode, useEffect, useState } from "react";
+import { Haptic } from "../haptic/Haptic.tsx";
 import type { RunReport, Today } from "./api.ts";
 import { Band, ChannelCol, ChannelPage, Cover, DailyCover, Notice, SwapPage } from "./Channel.tsx";
 import { ChannelReportPage, Finale, OffAir, ReportNext } from "./ChannelReport.tsx";
@@ -49,9 +50,11 @@ function ReportActions(props: {
     : runShareText(report);
   return (
     <>
-      <button type="button" className="ch-button" onClick={props.onAgain} disabled={busy}>
-        {busy ? "読み込んでいます…" : daily ? "もう一回（練習）" : "もう一回"}
-      </button>
+      <Haptic off={busy}>
+        <button type="button" className="ch-button" onClick={props.onAgain} disabled={busy}>
+          {busy ? "読み込んでいます…" : daily ? "もう一回（練習）" : "もう一回"}
+        </button>
+      </Haptic>
       <ShareButtons target={{ text, url: props.shareUrl }} />
     </>
   );
@@ -177,9 +180,11 @@ export function RunScreen(props: {
   }, [screen]);
 
   const again = (
-    <button type="button" className="ch-button" onClick={props.onAgain} disabled={busy}>
-      {busy ? "読み込んでいます…" : "もう一回"}
-    </button>
+    <Haptic off={busy}>
+      <button type="button" className="ch-button" onClick={props.onAgain} disabled={busy}>
+        {busy ? "読み込んでいます…" : "もう一回"}
+      </button>
+    </Haptic>
   );
   const waiting = run.loadSkips > 0 ? "読み込みに時間がかかっています…" : "読み込んでいます…";
   const onStart = view.startable ? props.onBegin : null;

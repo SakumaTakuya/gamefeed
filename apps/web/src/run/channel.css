@@ -161,6 +161,10 @@
 }
 
 /* 表紙（hd#A.4）。全面がボタン */
+.ch-cover-hap {
+  position: absolute;
+  inset: 0;
+}
 .ch-cover {
   appearance: none;
   border: 0;
@@ -251,9 +255,12 @@
 .ch-daily .ch-cover-record {
   margin: 0;
 }
-.ch-daily .ch-button {
+.ch-daily .hap {
   justify-self: stretch;
   margin-top: 3cqw;
+}
+.ch-daily .ch-button {
+  margin: 0;
 }
 .ch-daily-foot {
   padding: 0.8cqw 3cqw;

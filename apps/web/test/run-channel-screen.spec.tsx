@@ -244,7 +244,9 @@ describe("R-hd.A3-1 表紙と知らせ（hd#A.4、A.9）", () => {
     const html = renderToStaticMarkup(<Cover onStart={noop} waiting={null} />);
     expect(text(html)).toBe("GameFeed エンドレス スタート");
     expect(html).not.toContain("ch-cover-record");
-    expect(html).toMatch(/^<button type="button" class="ch-page ch-rays ch-cover"/);
+    expect(html).toMatch(
+      /^<span class="hap ch-cover-hap"><button type="button" class="ch-page ch-rays ch-cover"/,
+    );
     expect(html).not.toMatch(/偏差値|残機|ミス|ドリル/);
   });
   it("表紙: 元のランの記録が読めたら、札の下の箱に「この山札の記録」「n 本に挑戦」の 2 行。札は替えない（run#A.14、#366）", () => {
