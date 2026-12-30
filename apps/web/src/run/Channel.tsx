@@ -2,6 +2,7 @@
 // 見た目は `channel.css`（読み込むのはページの側）。ひとこと・熱・色の組の計算は `channel.ts`。
 import { ENDLESS_LIVES, ENDLESS_TURN_LIMIT, type InputKind } from "@gamefeed/domain";
 import { type ReactNode, useEffect, useRef } from "react";
+import { Haptic } from "../haptic/Haptic.tsx";
 import { SoundButton } from "../sound/SoundButton.tsx";
 import { channelLabel, type Heat, type Punch, ratingOf, SLOT_NAME, type Slot } from "./channel.ts";
 import type { DailyCoverView } from "./daily.ts";
@@ -190,26 +191,28 @@ export function Cover(props: {
 }) {
   const { onStart, waiting, record } = props;
   return (
-    <button
-      type="button"
-      className="ch-page ch-rays ch-cover"
-      disabled={!onStart}
-      onClick={onStart ?? undefined}
-    >
-      <span className="ch-title">GameFeed</span>
-      <span className="ch-tag">エンドレス</span>
-      {record && (
-        <span className="ch-cover-record">
-          <small>この山札の記録</small>
-          <b>{record}</b>
-        </span>
-      )}
-      {onStart ? (
-        <span className="ch-button">スタート</span>
-      ) : (
-        <span className="ch-osd">{waiting}</span>
-      )}
-    </button>
+    <Haptic className="ch-cover-hap" off={!onStart}>
+      <button
+        type="button"
+        className="ch-page ch-rays ch-cover"
+        disabled={!onStart}
+        onClick={onStart ?? undefined}
+      >
+        <span className="ch-title">GameFeed</span>
+        <span className="ch-tag">エンドレス</span>
+        {record && (
+          <span className="ch-cover-record">
+            <small>この山札の記録</small>
+            <b>{record}</b>
+          </span>
+        )}
+        {onStart ? (
+          <span className="ch-button">スタート</span>
+        ) : (
+          <span className="ch-osd">{waiting}</span>
+        )}
+      </button>
+    </Haptic>
   );
 }
 
@@ -239,9 +242,11 @@ export function DailyCover(props: {
         </p>
       )}
       {onStart ? (
-        <button type="button" className="ch-button" onClick={onStart}>
-          {v.start}
-        </button>
+        <Haptic>
+          <button type="button" className="ch-button" onClick={onStart}>
+            {v.start}
+          </button>
+        </Haptic>
       ) : (
         <span className="ch-osd">{waiting}</span>
       )}

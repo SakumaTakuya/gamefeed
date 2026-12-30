@@ -2,6 +2,7 @@
 // 絵は、キャンバス「GameFeed 主な画面」の「ゲームページ 結果」。何を出すかは `view.ts`、見た目は `game.css`。
 import "./game.css";
 import type { CSSProperties } from "react";
+import { Haptic } from "../haptic/Haptic.tsx";
 import { ShareButtons } from "../run/ShareButtons.tsx";
 import { SoundButton } from "../sound/SoundButton.tsx";
 import type { GameView, HistogramView } from "./view.ts";
@@ -70,9 +71,11 @@ export function GameResult(props: {
           )}
           {view.author && <p className="gp-dim">{view.author}</p>}
         </section>
-        <button type="button" className="gp-btn" onClick={props.onAgain}>
-          もう一回
-        </button>
+        <Haptic>
+          <button type="button" className="gp-btn" onClick={props.onAgain}>
+            もう一回
+          </button>
+        </Haptic>
         {view.shareText && (
           <ShareButtons
             target={{ text: view.shareText, url: props.shareUrl }}

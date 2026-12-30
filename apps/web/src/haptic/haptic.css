@@ -1,0 +1,25 @@
+/* ボタンの振動（hd#A.14）。中のボタンを、包まないときと同じ大きさで置く */
+.hap {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+}
+/* iPhone だけ。ボタンの上に重ねて、指のタップをスイッチに渡す */
+.hap-tap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.hap-tap input {
+  position: absolute;
+  margin: 0;
+  width: 1px;
+  height: 1px;
+  visibility: hidden;
+}

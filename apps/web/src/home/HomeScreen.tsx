@@ -1,6 +1,7 @@
 // ホーム（/。host-design.md A.12、#301）。選ぶ場所: エンドレス、今日の特番、新しいゲーム、ゲームをつくる。
 // 絵は、キャンバス「GameFeed 主な画面」の「ホーム /」と「遊んだ後のホーム 案 A」。値を受け取って描くだけ。見た目は `home.css`。
 import "./home.css";
+import { Haptic } from "../haptic/Haptic.tsx";
 import { isPlainClick } from "../place.ts";
 import { type Best, bestLine } from "../run/best.ts";
 import type { HomeCard } from "../run/daily.ts";
@@ -35,9 +36,11 @@ function SpecialCard({ card }: { card: HomeCard }) {
         <h2>{card.title}</h2>
         <p>{card.sub}</p>
       </div>
-      <a className="hm-btn2" href={card.href}>
-        {card.button}
-      </a>
+      <Haptic>
+        <a className="hm-btn2" href={card.href}>
+          {card.button}
+        </a>
+      </Haptic>
     </section>
   );
 }
@@ -69,17 +72,19 @@ export function HomeScreen(props: {
           <span className="hm-tag">ずっと続く</span>
           <h1 className="hm-tel">エンドレス</h1>
           {props.best && <p className="hm-osd">{bestLine(props.best)}</p>}
-          <a
-            className="hm-btn"
-            href="/endless"
-            onClick={(e) => {
-              if (!onStart || !isPlainClick(e)) return;
-              e.preventDefault();
-              onStart();
-            }}
-          >
-            はじめる
-          </a>
+          <Haptic>
+            <a
+              className="hm-btn"
+              href="/endless"
+              onClick={(e) => {
+                if (!onStart || !isPlainClick(e)) return;
+                e.preventDefault();
+                onStart();
+              }}
+            >
+              はじめる
+            </a>
+          </Haptic>
         </section>
         {props.special && <SpecialCard card={props.special} />}
         {props.games.length > 0 && (
