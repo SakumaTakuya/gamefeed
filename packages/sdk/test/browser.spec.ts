@@ -21,7 +21,7 @@ describe("installGuest", () => {
     expect(f.sent).toEqual([
       {
         type: "ready",
-        sdk: "2.0",
+        sdk: "2.1",
         title: "まるタップ",
         verb: "タップ！",
         input: "tap",
@@ -163,5 +163,58 @@ describe("installGuest", () => {
     f.win.dispatch("message", { source: f.win, data: INIT });
     expect(f.sent).toEqual([]);
     expect(inits).toBe(0);
+  });
+});
+
+describe("自前の音を無音にする（gc#B.16、#411）", () => {
+  /** 本物は、操作した後なら作っただけで動き出す */
+  class RealContext {
+    state = "running";
+    readonly given: unknown[];
+    constructor(...given: unknown[]) {
+      this.given = given;
+    }
+    async suspend(): Promise<void> {
+      this.state = "suspended";
+    }
+    async resume(): Promise<void> {
+      this.state = "running";
+    }
+  }
+  type Ctor = new (...args: unknown[]) => RealContext;
+
+  it("R-gc.B16-2 AudioContext は作れるが、止まったまま。resume は何もせず、待っても例外を出さない", async () => {
+    for (const key of ["AudioContext", "webkitAudioContext"]) {
+      const f = fakeWindow();
+      Object.assign(f.win, { [key]: RealContext });
+      installGuest(f.win as unknown as Window);
+      const Given = (f.win as unknown as Record<string, Ctor>)[key] as Ctor;
+      const ctx = new Given({ sampleRate: 44100 });
+      expect(ctx, key).toBeInstanceOf(RealContext);
+      expect(ctx.given, key).toEqual([{ sampleRate: 44100 }]);
+      expect(ctx.state, key).toBe("suspended");
+      await ctx.resume();
+      expect(ctx.state, key).toBe("suspended");
+    }
+  });
+
+  it("R-gc.B16-2 suspend が失敗する端末でも例外を出さない", async () => {
+    const f = fakeWindow();
+    class Odd extends RealContext {
+      override async suspend(): Promise<void> {
+        throw new Error("InvalidStateError");
+      }
+    }
+    Object.assign(f.win, { AudioContext: Odd });
+    installGuest(f.win as unknown as Window);
+    const Given = (f.win as unknown as Record<string, Ctor>).AudioContext as Ctor;
+    expect(() => new Given()).not.toThrow();
+    await Promise.resolve();
+  });
+
+  it("R-gc.B16-2 AudioContext の無い環境では、何も足さない", () => {
+    const f = install();
+    expect("AudioContext" in f.win).toBe(false);
+    expect("webkitAudioContext" in f.win).toBe(false);
   });
 });

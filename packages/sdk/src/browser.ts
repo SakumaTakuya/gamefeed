@@ -24,8 +24,31 @@ export function readMeta(doc: Document): GameMeta {
   };
 }
 
+type AudioContextClass = new (options?: AudioContextOptions) => AudioContext;
+
+/**
+ * ゲームが自分で鳴らす音を無音にする（gc#B.16）。音の入り切りと音量を、Host の 1 か所で効かせるため。
+ * 作れて、音をつなげて、`resume()` を待てるが、止まったまま動かない。
+ */
+function muteOwnAudio(win: Window): void {
+  const classes = win as unknown as Record<string, AudioContextClass | undefined>;
+  for (const key of ["AudioContext", "webkitAudioContext"]) {
+    const Real = classes[key];
+    if (!Real) continue;
+    classes[key] = class extends Real {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        // 作っただけで動き出すブラウザがある。失敗しても、ゲームの例外にはしない
+        super.suspend().catch(() => {});
+      }
+      override async resume(): Promise<void> {}
+    };
+  }
+}
+
 export function installGuest(win: Window): void {
   const doc = win.document;
+  muteOwnAudio(win);
   // ゲームに差し替えられる前の実体をつかんでおく
   const perf = win.performance;
   const now = perf.now.bind(perf);

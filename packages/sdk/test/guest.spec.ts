@@ -1,5 +1,11 @@
 // Guest ランタイム本体（protocol#A.2〜A.10、gc#A.4）。DOM なしで、送信と時計を差し替えて検査する。
-import { type GameMeta, initialSession, type SessionState, transition } from "@gamefeed/domain";
+import {
+  type GameMeta,
+  initialSession,
+  type SessionState,
+  SFX_NAMES,
+  transition,
+} from "@gamefeed/domain";
 import { describe, expect, it } from "vitest";
 import { createGuest, type Guest } from "../src/guest.ts";
 import {
@@ -55,11 +61,11 @@ function started(over: Parameters<ReturnType<typeof setup>["init"]>[0] = {}) {
 }
 
 describe("ready と Host メッセージの受理（pr#A.4, A.10）", () => {
-  it("ready は 1 回だけ送られ、メタ宣言と sdk 2.0 が載る", () => {
+  it("ready は 1 回だけ送られ、メタ宣言と sdk 2.1 が載る", () => {
     const { guest, sent } = setup();
     guest.ready(META);
     guest.ready(META);
-    expect(sent).toEqual([{ type: "ready", sdk: "2.0", ...META }]);
+    expect(sent).toEqual([{ type: "ready", sdk: "2.1", ...META }]);
   });
 
   it("R-6.1-2: ready より前に届いた init は捨てる（onInit が呼ばれない）", () => {
@@ -580,5 +586,115 @@ describe("Host の状態機械とのかみ合わせ（pr#A.5, A.9）", () => {
     expect(state).toMatchObject({
       result: { score: 300, frames: 300, via: "guest" },
     });
+  });
+});
+
+describe("GF.sfx（gc#B.16、#411）", () => {
+  const names = (s: ReturnType<typeof setup>) => s.ofType("sfx").map((m) => m.name);
+
+  it("R-gc.B16-1 12 個の名前を、session_id と高さ 1 を付けて送る。Host のスキーマに合う", () => {
+    const s = started();
+    for (const name of SFX_NAMES) s.guest.GF.sfx(name);
+    expect(names(s)).toEqual([...SFX_NAMES]);
+    for (const m of s.ofType("sfx")) {
+      expect(m).toEqual({ type: "sfx", session_id: SID, name: m.name, pitch: 1 });
+      expect(parseGuestMessage(m).ok).toBe(true);
+    }
+  });
+
+  it("R-gc.B16-1 無い名前は送らず、例外にもしない。ゲームは続く", () => {
+    const s = started();
+    let ticks = 0;
+    s.guest.GF.onTick(() => {
+      ticks++;
+      for (const bad of ["coin", "", "GET", "toString", undefined, null, 3, {}]) {
+        s.guest.GF.sfx(bad as never);
+      }
+    });
+    s.step(50);
+    expect(ticks).toBe(3);
+    expect(s.ofType("sfx")).toEqual([]);
+    expect(s.ofType("error")).toEqual([]);
+  });
+
+  it("R-gc.B16-1 pitch は 0.5〜2 に丸める。数でなければ 1", () => {
+    const s = started();
+    const cases: [unknown, number][] = [
+      [{ pitch: 1.5 }, 1.5],
+      [{ pitch: 0.1 }, 0.5],
+      [{ pitch: -3 }, 0.5],
+      [{ pitch: 9 }, 2],
+      [{ pitch: Number.POSITIVE_INFINITY }, 2],
+      [{ pitch: Number.NaN }, 1],
+      [{ pitch: "2" }, 1],
+      [{}, 1],
+      [null, 1],
+      [2, 1],
+    ];
+    for (const [opts] of cases) s.guest.GF.sfx("get", opts as never);
+    expect(s.ofType("sfx").map((m) => m.pitch)).toEqual(cases.map(([, want]) => want));
+    for (const m of s.ofType("sfx")) expect(parseGuestMessage(m).ok).toBe(true);
+  });
+
+  it("R-pr.A3-1 送るのは play の RUNNING の間だけ（start の前・止まっている間・end の後は送らない）", () => {
+    const s = setup();
+    const { GF } = s.guest;
+    GF.onInit(() => GF.sfx("bad"));
+    GF.onStart(() => GF.sfx("get"));
+    GF.sfx("bad");
+    s.guest.ready(META);
+    s.init({ time_limit: 3 });
+    GF.sfx("bad");
+    s.guest.receive({ type: "start" });
+    s.guest.receive({ type: "pause" });
+    GF.sfx("bad");
+    s.guest.receive({ type: "resume" });
+    // 最後の tick で頼んだ音は、`end` より先に届く
+    GF.onTick((frame) => {
+      if (frame === 2) GF.sfx("win");
+    });
+    GF.onDraw(() => {
+      if (s.guest.state === "ENDED") GF.sfx("bad");
+    });
+    s.step(100);
+    expect(s.guest.state).toBe("ENDED");
+    GF.sfx("bad");
+    expect(names(s)).toEqual(["get", "win"]);
+    expect(s.sent.map((m) => m.type)).toEqual(["ready", "sfx", "sfx", "log", "end"]);
+  });
+
+  it("R-pr.A3-1 replay では送らない", () => {
+    const s = started({ mode: "replay", inputs: [] });
+    s.guest.GF.onTick(() => s.guest.GF.sfx("get"));
+    s.step(50);
+    expect(s.ofType("sfx")).toEqual([]);
+  });
+
+  it("R-pr.A3-1 1 秒に 20 個を超えた分は送らない。1 秒たてばまた送る", () => {
+    const s = started({ time_limit: 600 });
+    for (let i = 0; i < 25; i++) s.guest.GF.sfx("tick");
+    expect(s.ofType("sfx")).toHaveLength(20);
+    s.clock.t += 999;
+    s.guest.GF.sfx("tick");
+    expect(s.ofType("sfx")).toHaveLength(20);
+    s.clock.t += 1;
+    s.guest.GF.sfx("tick");
+    expect(s.ofType("sfx")).toHaveLength(21);
+  });
+
+  it("R-gc.B16-1 点数・log・end は、音を頼んでも変わらない", () => {
+    const play = (sound: boolean) => {
+      const s = started({ time_limit: 90 });
+      s.guest.GF.onInput(() => {
+        s.guest.GF.score += 1 + Math.floor(s.guest.GF.rng() * 5);
+        if (sound) s.guest.GF.sfx("hit", { pitch: 1.2 });
+      });
+      for (let i = 0; i < 100; i++) {
+        if (i % 20 === 5) s.guest.input("tap", [0.5, 0.5]);
+        s.step(1000 / 60);
+      }
+      return s.sent.filter((m) => m.type !== "sfx");
+    };
+    expect(play(true)).toEqual(play(false));
   });
 });
