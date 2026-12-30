@@ -29,7 +29,7 @@ import {
 import * as v from "valibot";
 
 /** protocol#A.2。Host は自分が知らないメジャーを拒否する */
-export const SDK_PROTOCOL_VERSION = "2.0";
+export const SDK_PROTOCOL_VERSION = "2.1";
 export const SDK_PROTOCOL_MAJOR = 2;
 
 /** gc#A.4 / protocol#A.3: 0 ≤ score ≤ 2^31−1。値は domain が持つ（サーバの受理条件と同じ。sc#A.2） */
@@ -121,7 +121,7 @@ const log = v.strictObject({
   inputs: v.array(inputLogEntry),
 });
 
-/** ゲームが名前で頼む効果音（gc#B.16、#389）。SDK はまだ送らない */
+/** ゲームが名前で頼む効果音（gc#B.16、#389）。SDK は 2.1 から送る */
 const sfx = v.strictObject({
   type: v.literal("sfx"),
   session_id: sessionId,
