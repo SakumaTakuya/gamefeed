@@ -28,7 +28,7 @@ export async function buildApiBundle(outfile: string, spaIndexHtml?: string): Pr
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  // 本番のビルド（vercel.json の buildCommand）。先に apps/web をビルドしておく。
+  // 本番のビルド（vercel-config.ts の buildCommand）。先に apps/web をビルドしておく。
   // 無ければ止める（黙って進むと、共有リンクが SPA を返さなくなる）
   const indexPath = `${apiRoot}../web/dist/index.html`;
   let spaIndexHtml: string;

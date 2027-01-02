@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src", "scripts", "test"],
+  "include": ["src", "scripts", "test", "../../vercel.ts"],
   "exclude": ["test/e2e"]
 }
