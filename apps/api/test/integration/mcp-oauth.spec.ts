@@ -33,6 +33,8 @@ import {
 } from "../../src/auth.ts";
 import { createDb, type Db, migrateDb, resetDb } from "../../src/db/client.ts";
 import { posts, users } from "../../src/db/schema.ts";
+import { banUser } from "../../src/moderation.ts";
+import { ensureUser } from "../../src/users.ts";
 import { gameHtml } from "../helpers/game-html.ts";
 
 const url = process.env.DATABASE_URL;
@@ -98,6 +100,8 @@ dbSuite("R-9-1 MCP OAuth 2.1（DCR・PKCE・.well-known）", () => {
   /** ログイン済みブラウザのふりをするための Cookie ヘッダ */
   let cookie: string;
   let userId: string;
+  /** Google ログインの代わりに、user と session を作る */
+  let signUp: (name: string) => Promise<{ id: string; cookie: string }>;
 
   beforeAll(async () => {
     const h = createDb(url as string, { max: 1 });
@@ -147,11 +151,13 @@ dbSuite("R-9-1 MCP OAuth 2.1（DCR・PKCE・.well-known）", () => {
           : never;
       }
     ).test;
-    const user = test.createUser({ email: "poc@example.test", name: "PoC" });
-    await test.saveUser(user);
-    const login = await test.login({ userId: user.id });
-    userId = user.id;
-    cookie = login.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    signUp = async (name) => {
+      const user = test.createUser({ email: `${name.toLowerCase()}@example.test`, name });
+      await test.saveUser(user);
+      const login = await test.login({ userId: user.id });
+      return { id: user.id, cookie: login.cookies.map((c) => `${c.name}=${c.value}`).join("; ") };
+    };
+    ({ id: userId, cookie } = await signUp("PoC"));
   }, 60_000);
 
   afterAll(async () => {
@@ -351,5 +357,56 @@ dbSuite("R-9-1 MCP OAuth 2.1（DCR・PKCE・.well-known）", () => {
     const t2 = (await r2.json()) as Record<string, unknown>;
     expect(t2.refresh_token).toBe(t1.refresh_token);
     expect(t2.access_token).toBe(t1.access_token);
+  }, 30_000);
+
+  it("R-mo.A5-3 BAN すると、発行済みのアクセストークンは 401（WWW-Authenticate 付き）、リフレッシュは invalid_grant になる", async () => {
+    const owner = { userId, cookie };
+    const target = await signUp("Banned");
+    await ensureUser(db, owner.userId);
+    const provider = new TestOAuthProvider();
+    cookie = target.cookie;
+    try {
+      const client = await connectWithOAuth(provider);
+      await client.callTool({ name: "publish_game", arguments: { html: gameHtml({ salt: "b" }) } });
+      await client.close();
+    } finally {
+      cookie = owner.cookie;
+    }
+    const list = () =>
+      fetch(`${baseURL}${MCP_PATH}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${provider.savedTokens?.access_token}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+    const before = await list();
+    expect(before.status).toBe(200);
+    await before.body?.cancel();
+
+    const banned = await banUser(
+      { db, now: () => new Date(), kv: { put: async () => {} } },
+      { userId: target.id, moderatorId: owner.userId, reason: "テスト" },
+    );
+    expect(banned).toMatchObject({ ok: true, value: { status: "banned", drafts_deleted: 1 } });
+
+    const after = await list();
+    expect(after.status).toBe(401);
+    expect(after.headers.get("www-authenticate")).toBe(
+      `Bearer error="invalid_token", resource_metadata="${baseURL}/.well-known/oauth-protected-resource${MCP_PATH}"`,
+    );
+    const refreshed = await fetch(`${baseURL}${AUTH_BASE_PATH}/oauth2/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: provider.savedTokens?.refresh_token as string,
+        client_id: provider.info?.client_id as string,
+      }),
+    });
+    expect(refreshed.status).toBe(400);
+    expect(await refreshed.json()).toMatchObject({ error: "invalid_grant" });
   }, 30_000);
 });
