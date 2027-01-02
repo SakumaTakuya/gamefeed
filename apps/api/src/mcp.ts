@@ -130,7 +130,8 @@ export function createMcpServer(ctx: McpContext): McpServer {
 
 function toResult(outcome: ToolOutcome<object>): ToolResult {
   if (outcome.ok) return success(outcome.value);
-  // banned はツールの結果にしない（mc#A.2: トークンを無効として 401。HTTP 層の検査は moderation の実装で入れる）
+  // banned はツールの結果にしない（mc#A.2: トークンを無効として 401）。ふつうは HTTP の層（app.ts）が先に断る。
+  // ここに来るのは、その検査のあとに BAN が確定したときだけ
   if (outcome.error.code === "banned") throw new Error("unauthorized");
   return failure(outcome.error);
 }

@@ -1,19 +1,30 @@
 /**
- * 運営の操作（moderation.md A.7）のうち、`post_id` を対象にするもの。ツリー制限・ユーザーの制限・BAN は #427。
+ * 運営の操作（moderation.md A.7）。`unban_user` だけは Phase 2。
+ *
+ * 投稿（`post_id`）が対象:
  *
  * | 操作 | 効果 | `open` の通報 | 信頼スコア |
  * | --- | --- | --- | --- |
  * | `restrict` | `indiv_restricted = true` | `upheld` | 作者 −20（まだなら）、通報者 +1 |
  * | `restore` | `indiv_restricted = false`。昇格の条件（mo#A.2、B.9）を満たせば `public` | `dismissed` | 通報者 −2。作者は戻さない |
  * | `remove` | `base_status = removed`。`indiv_restricted` は残す | `upheld` | 作者 −50（−20 がまだなら足す）、通報者 +1 |
+ * | `restrict_tree` | `tree_locks` に 1 行。根と子孫が制限される（mo#A.6） | 根と子孫の分を `upheld` | 根の作者 −20（まだなら）、通報者 +1 |
+ * | `restore_tree` | `tree_locks` から消す。根と子孫のうち昇格の条件を満たすものは `public` | 変えない | 変えない |
  * | `calibration_confirm` / `_invalidate` | `review` → `calibrated`（と昇格） / `invalid` | 変えない | 変えない |
+ *
+ * ユーザー（`user_id`）が対象:
+ *
+ * | 操作 | 効果 | `open` の通報 | 信頼スコア |
+ * | --- | --- | --- | --- |
+ * | `restrict` / `restore` | `post_restricted` / `active` | 変えない | 変えない |
+ * | `ban_user` | `banned`。投稿はすべて `removed`（`draft` は行を消す）。ログインを無効にする | その人の投稿の分を `upheld` | 本人は変えない。通報者 +1 |
  *
  * どれも `moderation_actions` に 1 行残し、状態の変更と同じトランザクションにする（I6）。
  * 配信に関わる操作は、確定後に KV `serve:<post_id>` を合わせる（se#A.5）。書けなくても操作は確定していて、
  * `served: false` を返し、呼び直しで書き直す。
  *
- * ツリー制限（`tree_locks`）は触らない。ツリー制限が効いていれば投稿状態は `restricted` のまま（mo#A.6）。
- * 誰が呼べるか（se#A.8 の `MODERATOR_IDS`）は呼び出し側（app.ts）が先に確かめる。
+ * `tree_locks` は `restrict_tree` / `restore_tree` だけが触る。ツリー制限が効いていれば、`restore` しても投稿状態は
+ * `restricted` のまま（mo#A.6）。誰が呼べるか（se#A.8 の `MODERATOR_IDS`）は呼び出し側（app.ts）が先に確かめる。
  */
 
 import {
@@ -22,14 +33,20 @@ import {
   TRUST_DELTA_REPORT_UPHELD,
   TRUST_DELTA_RESTRICTED,
 } from "@gamefeed/domain";
-import { and, eq, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
+import { deleteDraftRow, type ReplayCleaner, stopServe } from "./daily.ts";
+import { oauthAccessToken, oauthRefreshToken, session } from "./db/auth-schema.ts";
 import type { Db } from "./db/client.ts";
-import { moderationActions, posts, reports, users } from "./db/schema.ts";
+import { moderationActions, posts, reports, sessions, treeLocks, users } from "./db/schema.ts";
 import { type PostStatus, type ServeKv, statusOf, syncServe } from "./publish.ts";
 import { type Calibration, promoteCalibrated } from "./turns.ts";
 
 /** ULID（dm#A.1）。形の違う ID は DB を引かずに「無い」 */
 const POST_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+/** Better Auth の ID に出る文字。形の違う ID は DB を引かずに「無い」 */
+const USER_ID = /^[\w-]{1,64}$/;
+/** 確定後の後始末を同時に走らせる数。配信の書き直しは 1 つが DB の接続を 1 本使う（`createDb` の既定は 5 本） */
+const CONCURRENCY = 4;
 
 /** `{reason}` を確かめる。`reason` は必須（mo#A.7）。前後の空白を落として空なら null */
 export function parseModerationReason(body: unknown): string | null {
@@ -47,31 +64,34 @@ export interface ModerationDeps {
   db: Db;
   now: () => Date;
   kv: ServeKv;
+  /** BAN で消した下書きの入力ログを R2 から消す側。無ければ残す */
+  replays?: ReplayCleaner;
 }
-export interface ModerationInput {
-  postId: string;
+interface By {
   moderatorId: string;
   reason: string;
 }
+export interface ModerationInput extends By {
+  postId: string;
+}
+export interface UserModerationInput extends By {
+  userId: string;
+}
 
+type Kind = (typeof moderationActions.$inferInsert)["kind"];
 type LockedPost = { baseStatus: string; calibration: Calibration };
 
 /**
- * 1 つの操作を 1 トランザクションで行う: 運営と投稿を確かめ、投稿を行ロックし、`apply` を呼ぶ。
- * 監査行は `apply` が `record` で残す（何もしない呼び直しでは残さない）。
+ * 1 つの操作を 1 トランザクションで行う（I6）。運営であることを確かめてから `run` を呼ぶ。
+ * 監査行は `run` が `record` で残し（何もしない呼び直しでは残さない）、その id を受け取る
  */
-async function moderate<T extends { post_id: string }>(
+async function asModerator<T extends object>(
   deps: ModerationDeps,
-  input: ModerationInput,
-  o: {
-    kind: (typeof moderationActions.$inferInsert)["kind"];
-    /** 作者の信頼スコアを変える操作。作者の行を、投稿より先にロックする */
-    author?: boolean;
-    apply: (tx: Db, post: LockedPost, record: () => Promise<void>) => Promise<T | "invalid_state">;
-  },
+  kind: Kind,
+  by: By,
+  target: { postId: string } | { userId: string },
+  run: (tx: Db, record: () => Promise<number>) => Promise<T | ModerationError>,
 ): Promise<Moderated<T>> {
-  const { postId, moderatorId, reason } = input;
-  if (!POST_ID.test(postId)) return { ok: false, error: "not_found" };
   const done = await deps.db.transaction(async (txn) => {
     const tx = txn as unknown as Db;
     // 運営の操作どうしは 1 つずつ。作者と通報者の行を続けて更新するので、同時に走ると待ち合ってデッドロックになる
@@ -80,9 +100,44 @@ async function moderate<T extends { post_id: string }>(
     const [moderator] = await tx
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.id, moderatorId));
+      .where(eq(users.id, by.moderatorId));
     if (!moderator) return "forbidden" as const;
+    return run(tx, async () => {
+      const [action] = await tx
+        .insert(moderationActions)
+        .values({
+          moderatorId: by.moderatorId,
+          kind,
+          ...target,
+          reason: by.reason,
+          createdAt: deps.now(),
+        })
+        .returning({ id: moderationActions.id });
+      if (!action) throw new Error(`${kind} の監査行を入れられなかった`);
+      return action.id;
+    });
+  });
+  return typeof done === "string" ? { ok: false, error: done } : { ok: true, value: done };
+}
 
+/** 投稿 1 件が対象の操作。投稿を行ロックしてから `apply` を呼ぶ */
+async function moderate<T extends { post_id: string }>(
+  deps: ModerationDeps,
+  input: ModerationInput,
+  o: {
+    kind: Kind;
+    /** 作者の信頼スコアを変える操作。作者の行を、投稿より先にロックする */
+    author?: boolean;
+    apply: (
+      tx: Db,
+      post: LockedPost,
+      record: () => Promise<number>,
+    ) => Promise<T | "invalid_state">;
+  },
+): Promise<Moderated<T>> {
+  const { postId } = input;
+  if (!POST_ID.test(postId)) return { ok: false, error: "not_found" };
+  return asModerator<T>(deps, o.kind, input, { postId }, async (tx, record) => {
     // 作者の公開・非公開・再公開は users → posts の順にロックする。逆の順にすると、同時に来たときデッドロックになる
     if (o.author) {
       await tx.execute(sql`
@@ -95,14 +150,8 @@ async function moderate<T extends { post_id: string }>(
       .from(posts)
       .where(eq(posts.id, postId))
       .for("update");
-    if (!post) return "not_found" as const;
-    return o.apply(tx, post, async () => {
-      await tx
-        .insert(moderationActions)
-        .values({ moderatorId, kind: o.kind, postId, reason, createdAt: deps.now() });
-    });
+    return post ? o.apply(tx, post, record) : "not_found";
   });
-  return typeof done === "string" ? { ok: false, error: done } : { ok: true, value: done };
 }
 
 /**
@@ -154,6 +203,18 @@ async function resolveReports(
   return resolved.length;
 }
 
+/** `of` の投稿の `open` の通報をまとめて `upheld` にする。通報者の +1 は投稿ごと（mo#A.5）。解決した件数を返す */
+async function upholdReports(tx: Db, of: string[]): Promise<number> {
+  if (of.length === 0) return 0;
+  const reported = await tx
+    .selectDistinct({ id: reports.postId })
+    .from(reports)
+    .where(and(inArray(reports.postId, of), eq(reports.resolution, "open")));
+  let upheld = 0;
+  for (const { id } of reported) upheld += await resolveReports(tx, id, "upheld");
+  return upheld;
+}
+
 /**
  * 作者の −20 がまだか（投稿ごとに 1 回。mo#A.5）。運営の `restrict` / `remove` と、この投稿を根にした
  * `restrict_tree` で適用される。自動制限（`moderator_id` が NULL）と、祖先のツリー制限では適用されない（mo#A.7）。
@@ -171,11 +232,31 @@ async function restrictionPenalty(tx: Db, postId: string): Promise<number> {
 const authorOf = (postId: string): SQL =>
   sql`u.id = (select p.user_id from posts p where p.id = ${postId})`;
 
-/** 配信を DB の状態に合わせる（se#A.5）。書けなければ false */
+/**
+ * 配信を DB の状態に合わせる（se#A.5）。書けなければ false。操作はもう確定しているので、
+ * DB の失敗でも投げない（500 にすると、止まったのかどうかが運営に分からない）
+ */
 async function serve(deps: ModerationDeps, kind: string, postId: string): Promise<boolean> {
-  const served = await syncServe(deps.db, deps.kv, postId);
-  if (!served) console.error(`${kind} した投稿 ${postId} の配信の状態が KV に反映されていない`);
+  let cause: unknown;
+  const served = await syncServe(deps.db, deps.kv, postId).catch((e) => {
+    cause = e;
+    return false;
+  });
+  if (!served) {
+    console.error(`${kind} した投稿 ${postId} の配信の状態が KV に反映されていない`, cause ?? "");
+  }
   return served;
+}
+
+/** 全部に `run` を行い（同時に `CONCURRENCY` 件まで）、1 件でも false なら false。途中で false が出ても残りを続ける */
+async function all<T>(items: T[], run: (item: T) => Promise<boolean>): Promise<boolean> {
+  const queue = items.values();
+  let ok = true;
+  const worker = async () => {
+    for (const item of queue) if (!(await run(item))) ok = false;
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return ok;
 }
 
 export interface Restored {
@@ -310,11 +391,263 @@ const decideCalibration =
       },
     });
 
+// ---- ツリー（mo#A.6） ------------------------------------------------------------------------
+
+/** 根から `parent_id` を辿って届く子孫（根を含む）。ビュー `post_status` がツリー制限を導く範囲と同じ（dm#A.4） */
+async function subtreeOf(db: Db, rootId: string): Promise<{ ids: string[]; authors: string[] }> {
+  const rows = (await db.execute(sql`
+    with recursive tree as (
+      select id, user_id from posts where id = ${rootId}
+      union all
+      select p.id, p.user_id from posts p join tree t on p.parent_id = t.id
+    )
+    select id, user_id from tree`)) as unknown as { id: string; user_id: string }[];
+  return { ids: rows.map((r) => r.id), authors: [...new Set(rows.map((r) => r.user_id))] };
+}
+
+/** ツリーが対象の操作。子孫の作者と投稿をすべて行ロックしてから `apply` を呼び、確定後に子孫全員の配信を合わせる */
+async function moderateTree<T extends { post_id: string }>(
+  deps: ModerationDeps,
+  input: ModerationInput,
+  kind: "restrict_tree" | "restore_tree",
+  apply: (
+    tx: Db,
+    tree: { root: string; ids: string[] },
+    record: () => Promise<number>,
+  ) => Promise<T | "invalid_state">,
+): Promise<Moderated<T & { served: boolean }>> {
+  const { postId } = input;
+  if (!POST_ID.test(postId)) return { ok: false, error: "not_found" };
+  const done = await asModerator<T>(deps, kind, input, { postId }, async (tx, record) => {
+    const { ids, authors } = await subtreeOf(tx, postId);
+    if (ids.length === 0) return "not_found";
+    // 作者の操作と同じ users → posts の順。通報者の点を変えるとき、その人がツリーの中の作者でもありうるので、
+    // 子孫の作者も先にロックする
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.id, authors))
+      .orderBy(users.id)
+      .for("no key update");
+    const locked = await tx
+      .select({ id: posts.id, baseStatus: posts.baseStatus })
+      .from(posts)
+      .where(inArray(posts.id, ids))
+      .orderBy(posts.id)
+      .for("no key update");
+    const root = locked.find((p) => p.id === postId);
+    if (!root) return "not_found";
+    return apply(tx, { root: root.baseStatus, ids: locked.map((p) => p.id) }, record);
+  });
+  if (!done.ok) return done;
+  // 子孫は確定後に読み直す。これより後に足された子孫は、自分の公開の側で、確定済みの制限を見て KV を書く
+  const { ids } = await subtreeOf(deps.db, postId);
+  const served = await all(ids, (id) => serve(deps, kind, id));
+  return { ok: true, value: { ...done.value, served } };
+}
+
+/**
+ * 根が `draft` 以外なら使える。根が `removed` / `unpublished` でも、見えている子孫は止まる（mo#A.6）。
+ * 制限中の根への呼び直しでは制限はそのままで、そのあと付いた通報を `upheld` にする
+ */
+export const restrictTree = (
+  deps: ModerationDeps,
+  input: ModerationInput,
+): Promise<Moderated<Upheld>> =>
+  moderateTree(deps, input, "restrict_tree", async (tx, { root, ids }, record) => {
+    const { postId } = input;
+    if (root === "draft") return "invalid_state";
+    const penalty = await restrictionPenalty(tx, postId);
+    if (penalty !== 0) await addTrust(tx, penalty, authorOf(postId));
+    const upheld = await upholdReports(tx, ids);
+    await tx
+      .insert(treeLocks)
+      .values({ rootPostId: postId, actionId: await record() })
+      .onConflictDoNothing();
+    return { post_id: postId, status: await statusOf(tx, postId), upheld };
+  });
+
+export interface TreeRestored {
+  post_id: string;
+  /** 復帰後の根の投稿状態。個別制限か、外側のツリー制限が残っていれば `restricted` */
+  status: PostStatus;
+  /** 子孫全員の KV を書けたか */
+  served: boolean;
+}
+
+/**
+ * この根のツリー制限だけを解く。子孫の個別制限と、別の根の制限は残る（mo#A.6）。
+ * この根の制限が無ければ DB では何もせず、KV だけ書き直す
+ */
+export const restoreTree = (
+  deps: ModerationDeps,
+  input: ModerationInput,
+): Promise<Moderated<TreeRestored>> =>
+  moderateTree(deps, input, "restore_tree", async (tx, { ids }, record) => {
+    const { postId } = input;
+    const unlocked = await tx
+      .delete(treeLocks)
+      .where(eq(treeLocks.rootPostId, postId))
+      .returning({ id: treeLocks.rootPostId });
+    if (unlocked.length > 0) {
+      // 制限中に校正済みになった分の昇格（mo#A.7、B.9）
+      await tx
+        .update(posts)
+        .set({ baseStatus: "public" })
+        .where(
+          and(
+            inArray(posts.id, ids),
+            eq(posts.baseStatus, "limited"),
+            eq(posts.calibration, "calibrated"),
+            eq(posts.indivRestricted, false),
+            sql`not exists (
+              select 1 from reports r where r.post_id = ${posts.id} and r.resolution = 'upheld')`,
+          ),
+        );
+      await record();
+    }
+    return { post_id: postId, status: await statusOf(tx, postId) };
+  });
+
+// ---- ユーザー（mo#A.5 の処分） ------------------------------------------------------------------
+
+type UserStatus = (typeof users.$inferSelect)["status"];
+
+/** ユーザーが対象の操作。`users` の行をロックしてから `apply` を呼ぶ */
+async function moderateUser<T extends { user_id: string }>(
+  deps: ModerationDeps,
+  input: UserModerationInput,
+  kind: "restrict" | "restore" | "ban_user",
+  apply: (
+    tx: Db,
+    status: UserStatus,
+    record: () => Promise<number>,
+  ) => Promise<T | "invalid_state">,
+): Promise<Moderated<T>> {
+  const { userId } = input;
+  if (!USER_ID.test(userId)) return { ok: false, error: "not_found" };
+  return asModerator<T>(deps, kind, input, { userId }, async (tx, record) => {
+    // 投稿の挿入と公開は users を FOR SHARE で持つ（I3）。進行中の publish_game は、ここで終わるのを待つ
+    const [user] = await tx
+      .select({ status: users.status })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("no key update");
+    return user ? apply(tx, user.status, record) : "not_found";
+  });
+}
+
+export interface UserDecided {
+  user_id: string;
+  status: UserStatus;
+}
+
+/** 投稿制限と、その解除。`banned` には使えない（解くのは `unban_user`）。投稿・通報・信頼スコアは変えない */
+const decideUser =
+  (kind: "restrict" | "restore", to: UserStatus) =>
+  (deps: ModerationDeps, input: UserModerationInput): Promise<Moderated<UserDecided>> =>
+    moderateUser(deps, input, kind, async (tx, status, record) => {
+      if (status === "banned") return "invalid_state";
+      await tx.update(users).set({ status: to }).where(eq(users.id, input.userId));
+      await record();
+      return { user_id: input.userId, status: to };
+    });
+
+export interface Banned extends UserDecided {
+  /** `removed` にした投稿の数 */
+  removed: number;
+  /** 行を消した下書きの数 */
+  drafts_deleted: number;
+  /** `upheld` にした通報の数 */
+  upheld: number;
+  /**
+   * 投稿と、消した下書きの KV をすべて書けたか。false なら、同じ呼び出しをもう一度すると投稿の分を書き直す。
+   * 下書きの分は行が無いので書き直せない。出ている試遊トークンが切れるまで（最大 10 分。se#A.5）配られうる
+   */
+  served: boolean;
+}
+
+/**
+ * BAN（mo#A.5、I3）。`users` の行を持ったまま全投稿を消すので、並行する `publish_game` の投稿も残らない。
+ * ログインは、セッションと OAuth のトークンの行を消し、新しいセッションを作らせない（auth.ts）ことで無効にする。
+ * 期限の残るアクセストークン（JWT）は MCP の入口が 401 で断る（app.ts）。
+ * 既に `banned` なら DB では何もせず、KV だけ書き直す
+ */
+export async function banUser(
+  deps: ModerationDeps,
+  input: UserModerationInput,
+): Promise<Moderated<Banned>> {
+  const { userId } = input;
+  const drafts: { id: string; hash: string }[] = [];
+  const logs: string[] = [];
+  const done = await moderateUser(deps, input, "ban_user", async (tx, status, record) => {
+    const result = { user_id: userId, status: "banned" as const };
+    if (status === "banned") return { ...result, removed: 0, drafts_deleted: 0, upheld: 0 };
+
+    const mine = await tx
+      .select({ id: posts.id, hash: posts.gameHash, baseStatus: posts.baseStatus })
+      .from(posts)
+      .where(eq(posts.userId, userId))
+      .orderBy(posts.id)
+      .for("no key update");
+    drafts.push(...mine.filter((p) => p.baseStatus === "draft"));
+    for (const { id } of drafts) {
+      const rows = await tx
+        .select({ key: sessions.logKey })
+        .from(sessions)
+        .where(eq(sessions.postId, id));
+      for (const { key } of rows) if (key) logs.push(key);
+      // 入力ログは確定後に消す。R2 に届かないことで BAN を止めない
+      await deleteDraftRow(tx, id, undefined);
+    }
+    const removed = await tx
+      .update(posts)
+      .set({ baseStatus: "removed" })
+      .where(and(eq(posts.userId, userId), ne(posts.baseStatus, "removed")))
+      .returning({ id: posts.id });
+    const upheld = await upholdReports(
+      tx,
+      removed.map((p) => p.id),
+    );
+    await tx.update(users).set({ status: "banned" }).where(eq(users.id, userId));
+    await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
+    await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
+    await tx.delete(session).where(eq(session.userId, userId));
+    await record();
+    return { ...result, removed: removed.length, drafts_deleted: drafts.length, upheld };
+  });
+  if (!done.ok) return done;
+
+  // 下書きの後始末を先にする。行が無いので、ここで途切れると呼び直しでは探せない（投稿の配信は呼び直しで直る）
+  const stopped = await all(drafts, ({ id, hash }) => stopServe(deps.kv, id, hash));
+  await all(logs, async (key) => {
+    try {
+      await deps.replays?.deleteReplay(key);
+      return true;
+    } catch (e) {
+      console.error(`BAN で消した下書きの入力ログ ${key} が R2 に残っている`, e);
+      return false;
+    }
+  });
+  const left = await deps.db.select({ id: posts.id }).from(posts).where(eq(posts.userId, userId));
+  const served = await all(left, ({ id }) => serve(deps, "ban_user", id));
+  return { ok: true, value: { ...done.value, served: stopped && served } };
+}
+
 /** `POST /api/moderation/posts/{id}/{kind}` の `kind` と、その操作 */
 export const POST_OPERATIONS = {
   restore: restorePost,
   restrict: restrictPost,
   remove: removePost,
+  restrict_tree: restrictTree,
+  restore_tree: restoreTree,
   calibration_confirm: decideCalibration("calibration_confirm", "calibrated"),
   calibration_invalidate: decideCalibration("calibration_invalidate", "invalid"),
+} as const;
+
+/** `POST /api/moderation/users/{id}/{kind}` の `kind` と、その操作 */
+export const USER_OPERATIONS = {
+  restrict: decideUser("restrict", "post_restricted"),
+  restore: decideUser("restore", "active"),
+  ban_user: banUser,
 } as const;
