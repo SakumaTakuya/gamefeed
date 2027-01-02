@@ -5,7 +5,7 @@
 ## 現在地（2027-01-02）
 - **運営画面の規則を書いた（#437、2027-01-02。PR はオーナーがマージする）**。絵はオーナーが承認した（キャンバス「GameFeed 主な画面」の「通報と運営画面の案」5 枚: https://claude.ai/artifact/V2vmDzPqCFa61YwibfYXJY ）
   - 運営だけが `restricted` / `unpublished` の投稿を遊べるようにする（運営の試遊トークン、60 秒。se#A.5）。**マージされるまで実装しない**。実装は #428
-  - お題の入れ替えは `theme-set`（Actions）のまま。校正で止まった投稿の見せ方は #438（未定）
+  - お題の入れ替えは `theme-set`（Actions）のまま。校正で止まった投稿の見せ方（#438）と、公開された投稿のサムネを全件見るか（#439。`plan.md` には「MVP から」とある）は未定
 - **ツリーごとの制限・ユーザーの制限・BAN の API が入った（#427、PR #436 をマージ、2027-01-02）**。これで mo#A.7 の操作は `unban_user`（Phase 2）以外そろった。`apps/api/src/moderation.ts`
   - `POST /api/moderation/posts/{id}/{restrict_tree|restore_tree}`（`id` は根）と、`POST /api/moderation/users/{id}/{restrict|restore|ban_user}`。本文はどちらも `{reason}`（必須）
   - `restore`（users）は、点が 0 になって止まった人も戻す（点は 0 のまま）
