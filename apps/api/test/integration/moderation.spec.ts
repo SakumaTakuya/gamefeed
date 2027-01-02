@@ -18,7 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createApp } from "../../src/app.ts";
 import { type Auth, createAuth } from "../../src/auth.ts";
 import { recordAuthorPlay } from "../../src/author-play.ts";
-import { oauthAccessToken, oauthClient } from "../../src/db/auth-schema.ts";
+import { oauthAccessToken, oauthClient, session } from "../../src/db/auth-schema.ts";
 import { createDb, type Db, migrateDb, resetDb } from "../../src/db/client.ts";
 import * as s from "../../src/db/schema.ts";
 import { listMyGames, republishGame, unpublishGame } from "../../src/my-games.ts";
@@ -1334,6 +1334,29 @@ dbSuite("POST /api/moderation/{posts|users}/{id}/{kind}（mo#A.7）", () => {
       expect((await test.login({ userId: other.id })).cookies).not.toEqual([]);
     });
 
+    it("R-mo.A5-3 ログインの途中で BAN が確定しても、セッションは残らない", async () => {
+      // BAN の確認（before）とセッションの挿入のあいだに BAN が確定した形を、挿入の直前に status を変えて作る
+      await db.execute(sql`
+        create function ban_during_login() returns trigger language plpgsql as $$
+        begin
+          update users set status = 'banned' where id = new.user_id;
+          return new;
+        end $$`);
+      await db.execute(sql`
+        create trigger ban_during_login before insert on auth_session
+        for each row execute function ban_during_login()`);
+      try {
+        const test = ((await auth.$context) as unknown as { test: TestHelpers }).test;
+        await db.delete(session).where(eq(session.userId, author.id));
+        await test.login({ userId: author.id }).catch(() => {});
+        expect((await userOf(author.id))?.status).toBe("banned");
+        expect(await db.select().from(session).where(eq(session.userId, author.id))).toEqual([]);
+      } finally {
+        await db.execute(sql`drop trigger ban_during_login on auth_session`);
+        await db.execute(sql`drop function ban_during_login`);
+      }
+    });
+
     it("R-mo.A5-3 M2 進行中の publish_game を待ってから BAN するので、その投稿も残らない", async () => {
       const res = await whileHolding(1, {
         hold: (tx) => tx.execute(sql`select 1 from users where id = ${author.id} for share`),
@@ -1408,6 +1431,51 @@ dbSuite("POST /api/moderation/{posts|users}/{id}/{kind}（mo#A.7）", () => {
       expect(await actions()).toHaveLength(1);
       expect((await userOf(reporter.id))?.trustScore).toBe(11);
     }, 30_000);
+
+    it("消した下書きの KV を no にできなければ served: false（出ている試遊トークンで、期限まで配られうる）", async () => {
+      const draft = await post(false);
+      kvFailsFor.add(draft);
+      expect(await asOwner("ban_user", author.id, "users")).toMatchObject({
+        drafts_deleted: 1,
+        served: false,
+      });
+      expect(await postOf(draft)).toBeUndefined();
+    }, 30_000);
+
+    it("R-se.A5-3 確定のあと、配信を合わせる途中で DB が失敗しても 500 にせず、残りを続けて served: false", async () => {
+      const shown = [await post(), await post(), await post()];
+      const draft = await post(false);
+      await play(draft);
+      kvPuts = [];
+      // 1 回目（操作そのもの）は通し、2 回目（1 件目の投稿の配信）だけ失敗させる
+      let calls = 0;
+      const flaky = new Proxy(db, {
+        get(target, key) {
+          const value = Reflect.get(target, key, target);
+          if (key !== "transaction")
+            return typeof value === "function" ? value.bind(target) : value;
+          return (...args: Parameters<Db["transaction"]>) =>
+            ++calls === 2 ? Promise.reject(new Error("DB down")) : target.transaction(...args);
+        },
+      });
+      const res = await operate("ban_user", author.id, {
+        on: "users",
+        cookie: owner.cookie,
+        app: createApp({
+          auth,
+          baseURL: BASE,
+          publish: { ...deps, db: flaky },
+          moderatorIds: [owner.id],
+          replayCleaner: { deleteReplay: async (key) => void logsDeleted.push(key) },
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ status: "banned", removed: 3, served: false });
+      expect(Object.keys(serving()).filter((id) => shown.includes(id))).toHaveLength(2);
+      // 呼び直しでは探せない下書きの後始末は、投稿の配信より先に済ませる
+      expect(kvPuts[0]).toEqual({ postId: draft, status: "no" });
+      expect(logsDeleted).toHaveLength(1);
+    });
 
     it("下書きの入力ログを R2 から消せなくても、BAN は確定する", async () => {
       const draft = await post(false);

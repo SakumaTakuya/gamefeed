@@ -45,8 +45,8 @@ import { type Calibration, promoteCalibrated } from "./turns.ts";
 const POST_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Better Auth の ID に出る文字。形の違う ID は DB を引かずに「無い」 */
 const USER_ID = /^[\w-]{1,64}$/;
-/** 配信の書き直しを同時に走らせる数。1 つが DB の接続を 1 本使う（`createDb` の既定は 5 本） */
-const SERVE_CONCURRENCY = 4;
+/** 確定後の後始末を同時に走らせる数。配信の書き直しは 1 つが DB の接続を 1 本使う（`createDb` の既定は 5 本） */
+const CONCURRENCY = 4;
 
 /** `{reason}` を確かめる。`reason` は必須（mo#A.7）。前後の空白を落として空なら null */
 export function parseModerationReason(body: unknown): string | null {
@@ -232,24 +232,31 @@ async function restrictionPenalty(tx: Db, postId: string): Promise<number> {
 const authorOf = (postId: string): SQL =>
   sql`u.id = (select p.user_id from posts p where p.id = ${postId})`;
 
-/** 配信を DB の状態に合わせる（se#A.5）。書けなければ false */
+/**
+ * 配信を DB の状態に合わせる（se#A.5）。書けなければ false。操作はもう確定しているので、
+ * DB の失敗でも投げない（500 にすると、止まったのかどうかが運営に分からない）
+ */
 async function serve(deps: ModerationDeps, kind: string, postId: string): Promise<boolean> {
-  const served = await syncServe(deps.db, deps.kv, postId);
-  if (!served) console.error(`${kind} した投稿 ${postId} の配信の状態が KV に反映されていない`);
+  let cause: unknown;
+  const served = await syncServe(deps.db, deps.kv, postId).catch((e) => {
+    cause = e;
+    return false;
+  });
+  if (!served) {
+    console.error(`${kind} した投稿 ${postId} の配信の状態が KV に反映されていない`, cause ?? "");
+  }
   return served;
 }
 
-/** 何件もの投稿の配信を合わせる。1 件でも書けなければ false（残りは続ける） */
-async function serveAll(deps: ModerationDeps, kind: string, postIds: string[]): Promise<boolean> {
-  const queue = [...postIds];
-  let served = true;
+/** 全部に `run` を行い（同時に `CONCURRENCY` 件まで）、1 件でも false なら false。途中で false が出ても残りを続ける */
+async function all<T>(items: T[], run: (item: T) => Promise<boolean>): Promise<boolean> {
+  const queue = items.values();
+  let ok = true;
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-      if (!(await serve(deps, kind, id))) served = false;
-    }
+    for (const item of queue) if (!(await run(item))) ok = false;
   };
-  await Promise.all(Array.from({ length: SERVE_CONCURRENCY }, worker));
-  return served;
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return ok;
 }
 
 export interface Restored {
@@ -435,7 +442,8 @@ async function moderateTree<T extends { post_id: string }>(
   if (!done.ok) return done;
   // 子孫は確定後に読み直す。これより後に足された子孫は、自分の公開の側で、確定済みの制限を見て KV を書く
   const { ids } = await subtreeOf(deps.db, postId);
-  return { ok: true, value: { ...done.value, served: await serveAll(deps, kind, ids) } };
+  const served = await all(ids, (id) => serve(deps, kind, id));
+  return { ok: true, value: { ...done.value, served } };
 }
 
 /**
@@ -552,7 +560,10 @@ export interface Banned extends UserDecided {
   drafts_deleted: number;
   /** `upheld` にした通報の数 */
   upheld: number;
-  /** 残った投稿すべての KV を書けたか。false なら、同じ呼び出しをもう一度すると書き直す */
+  /**
+   * 投稿と、消した下書きの KV をすべて書けたか。false なら、同じ呼び出しをもう一度すると投稿の分を書き直す。
+   * 下書きの分は行が無いので書き直せない。出ている試遊トークンが切れるまで（最大 10 分。se#A.5）配られうる
+   */
   served: boolean;
 }
 
@@ -607,22 +618,20 @@ export async function banUser(
   });
   if (!done.ok) return done;
 
-  const left = await deps.db.select({ id: posts.id }).from(posts).where(eq(posts.userId, userId));
-  const served = await serveAll(
-    deps,
-    "ban_user",
-    left.map((p) => p.id),
-  );
-  // 消えた下書きは試遊トークンが出ないので、KV に書けなくても配られない（daily.ts の自動削除と同じ）
-  for (const { id, hash } of drafts) await stopServe(deps.kv, id, hash);
-  for (const key of logs) {
+  // 下書きの後始末を先にする。行が無いので、ここで途切れると呼び直しでは探せない（投稿の配信は呼び直しで直る）
+  const stopped = await all(drafts, ({ id, hash }) => stopServe(deps.kv, id, hash));
+  await all(logs, async (key) => {
     try {
       await deps.replays?.deleteReplay(key);
+      return true;
     } catch (e) {
       console.error(`BAN で消した下書きの入力ログ ${key} が R2 に残っている`, e);
+      return false;
     }
-  }
-  return { ok: true, value: { ...done.value, served } };
+  });
+  const left = await deps.db.select({ id: posts.id }).from(posts).where(eq(posts.userId, userId));
+  const served = await all(left, ({ id }) => serve(deps, "ban_user", id));
+  return { ok: true, value: { ...done.value, served: stopped && served } };
 }
 
 /** `POST /api/moderation/posts/{id}/{kind}` の `kind` と、その操作 */
