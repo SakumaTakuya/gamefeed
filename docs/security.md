@@ -19,6 +19,7 @@
 | Guest | 配信オリジンから読まれ、Host の iframe の中で動くゲーム（`protocol.md`） |
 | 配信可否 | その `post_id` の HTML を今返してよいか。投稿状態（`moderation.md` A.3）から決まる |
 | 試遊トークン | `draft` の試遊で、作者だけに配信するための短命の署名付きトークン |
+| 運営の試遊トークン | `restricted` / `unpublished` の投稿を、運営だけに配信するための短命の署名付きトークン（A.5、#437） |
 
 ## A.2 オリジンと Cookie
 
@@ -52,7 +53,7 @@ Host は次の属性でだけ Guest を埋め込む。
 | `allow` | 付けない | MVP の入力は tap / hold / swipe / drag / stick（`game-contract.md` A.4）で、センサーを使わない。tilt を入れるときに `accelerometer 'src'; gyroscope 'src'` を足す（B.6） |
 | `referrerpolicy` | `no-referrer` | 配信オリジンに Host の URL（`run_id` を含む）を渡さない |
 | `credentialless` | 付ける | 対応ブラウザでは iframe が空の Cookie ジャーで動く。未対応でも配信オリジンが Cookie を持たないので影響しない |
-| `src` | A.2 の 1 関数が作る | `draft` の試遊は `?t=<試遊トークン>` を付ける（A.5）。クエリは CSP のパス照合に影響しない |
+| `src` | A.2 の 1 関数が作る | `draft` の試遊は `?t=<試遊トークン>`、運営が `restricted` / `unpublished` を見るときは `?t=<運営の試遊トークン>` を付ける（A.5）。クエリは CSP のパス照合に影響しない |
 
 Host が描く UI（幕間・結果フラッシュ・ヘッダー・「タップしてスタート」）は iframe より上のレイヤに置き、ゲームが全画面を偽装できないようにする（`run.md` A.4）。
 
@@ -91,7 +92,7 @@ Referrer-Policy: no-referrer
 | `worker-src 'none'` | Web Worker と Service Worker の両方を禁じる |
 | CORP `cross-origin` | 不透明オリジンはどのサイトとも same-site にならないので、`same-site` だと自分のアセットを `<img>` で読めない。配信するのは公開済みの静的ファイルだけなので、他サイトから読まれても害がない（B.3） |
 | リダイレクトなし | CSP のパス照合はリダイレクト後に効かない。末尾スラッシュなし等は 404。`GET` / `HEAD` 以外は 405 |
-| `Cache-Control` | 404 / 405: `no-store`（非公開 → 公開の切り替えが 404 のキャッシュで遅れないように。却下した案: `public, max-age=60`。公開直後に 404 が 60 秒残る。#103）。`draft`: `no-store`。`limited` / `public`: `public, max-age=60`（A.5 の KV の遅延に合わせる）。`/lib/`: `public, max-age=31536000, immutable` |
+| `Cache-Control` | 404 / 405: `no-store`（非公開 → 公開の切り替えが 404 のキャッシュで遅れないように。却下した案: `public, max-age=60`。公開直後に 404 が 60 秒残る。#103）。`draft` と、運営の試遊トークンで返すとき: `no-store`。`limited` / `public`: `public, max-age=60`（A.5 の KV の遅延に合わせる）。`/lib/`: `public, max-age=31536000, immutable` |
 | `Content-Type` | HTML は `text/html; charset=utf-8`。拡張子からの推定だけで、`nosniff` を付ける |
 
 `/lib/` 配下には `Cross-Origin-Resource-Policy: cross-origin`、`X-Content-Type-Options: nosniff`、`Cache-Control`（上記）だけを付け、CSP は付けない（スクリプトとして読まれる。トップレベルで開かれても実行されない）。
@@ -107,7 +108,7 @@ Referrer-Policy: no-referrer
 | KV のキー | `serve:<post_id>` → `{hash, status}`。`status` は `draft` / `ok` / `no` の 3 値。`hash` は R2 の `games/{hash}.html` |
 | 書く側 | API。`publish_game`（下書きの作成・置き換え・公開）、`unpublish_game`、再公開、運営の操作（`restrict` / `restore` / `remove` / `restrict_tree` / `restore_tree` / `ban_user`）、自動制限、`draft` の削除。DB のトランザクションが確定した後に書き、失敗したらリトライする。ツリー制限は子孫全員分を書く |
 | 対応 | 投稿状態 `limited` / `public` → `ok`。`draft` → `draft`。`restricted` / `unpublished` / `removed` と、`draft` の削除 → `no`（キーは残す） |
-| Worker | `ok` なら配信。`draft` なら試遊トークンが有効で、トークンが名指しした内容（`game_hash`）が KV の `hash` と同じときだけ配信（下）。`no` と未知のキーは 404。404 の文言は 3 つで同じ（存在を漏らさない） |
+| Worker | `ok` なら配信。`draft` なら試遊トークンが有効で、トークンが名指しした内容（`game_hash`）が KV の `hash` と同じときだけ配信（下）。`no` は、運営の試遊トークンが有効で、名指しした内容が KV の `hash` と同じときだけ配信（下）。ほかの `no` と未知のキーは 404。404 の文言はどれも同じ（存在を漏らさない） |
 | 遅延 | KV は結果整合（最大 60 秒、暫定）。制限・非公開が配信に効くまで最大 60 秒 + `Cache-Control` の 60 秒を受け入れる（A.7）。日次で DB と KV を突き合わせ、ずれていれば書き直す |
 
 下書きの試遊:
@@ -120,6 +121,15 @@ Referrer-Policy: no-referrer
 | 使い回し | 期限内で内容が同じ間は何度でも使える（試遊で何度もリロードする）。期限が切れるか、読み込めなければ Host が取り直す |
 
 公開後の投稿はトークンなしで配信する。`?t=` が付いていても無視する。公開後の自分の投稿を試遊ページで開くとき（`run.md` A.12）、Host は `play-token` の応答の `status` で公開後だと知り、トークンなしの URL を iframe に入れる。この入口が公開後の投稿について答えるのは「呼んだ人が作者か」と状態と `game_hash` だけで、作者以外には下書きと同じ `not_found` を返す。公開後の内容は変わらない（`product.md` 9）ので、読み込んだ内容と記録が付く内容がずれることはなく、トークンで内容を名指しする必要が無い（B.5）。
+
+運営の試遊（#437。何のためかは `moderation.md` A.4「運営が遊んで見る」）:
+
+| 項目 | 規則 |
+| --- | --- |
+| 発行 | 運営画面が `GET /api/moderation/posts/{id}/play-token` を呼ぶ。運営（A.8）にだけ答える。投稿が `restricted` / `unpublished` ならトークンを発行し、`limited` / `public` なら `token` と `exp` が `null`。`draft` / `removed` / 存在しない投稿は `not_found`。応答の形は試遊トークンと同じ `{status, token, exp, game_hash}` |
+| 形 | 試遊トークンと同じ。違うのは 2 つだけ: 署名する文字列の頭に `mod.` を付ける（`HMAC-SHA256(secret, "mod." + post_id + "." + exp + "." + game_hash)`）、期限が `MOD_PLAY_TOKEN_TTL = 60 秒`（暫定） |
+| 検証 | Worker は KV の `status` でどちらの署名を求めるかを決める。`draft` なら試遊トークン、`no` なら運営の試遊トークン。取り違えたトークンは署名が合わず 404。`post_id`・`exp`・`game_hash` の確かめ方は試遊トークンと同じ。KV は書き換えない（ほかの人には 404 のまま） |
+| 使い回し | しない。Host は読み込むたびに取り直す。読み込んだ後は期限が切れても遊べる |
 
 ## A.6 アプリのオリジンのヘッダ
 
@@ -142,16 +152,18 @@ Referrer-Policy: no-referrer
 | Host の Cookie・トークンの窃取 | 別サイト + 不透明オリジン + `HttpOnly` | なし |
 | 他のユーザー・他のゲームへの干渉 | 投稿ごとのパス + CSP `sandbox` + パス指定の CSP。配信オリジンは Cookie もストレージも持たない | ブラウザのバグで `sandbox` が破られると、同じ配信オリジンの他の投稿（公開済みの静的ファイル）に触れうる。実害は小さい。必要ならサブドメイン方式へ戻す（A.2） |
 | 外部へのデータ送信 | `connect-src` は自投稿パスと `/lib/` だけ。`img-src` 等も同じ。`worker-src 'none'`。`referrerpolicy=no-referrer`。静的検査が `fetch` 等と `location` への代入を拒否（補助） | DNS プリフェッチ等の副作用は `default-src 'none'` で抑止。画像に情報を描いて作者が後で見る帯域外の経路は残る（通報で対処） |
-| iframe 自身の遷移（外部 URL へ `location` を書く、`meta refresh`、`<a>`） | `sandbox` と CSP では止められない。Host が 2 回目以降の `load` で即 `destroy`（A.3）。`allow-popups` / `allow-top-navigation` なしで親・トップ・別窓には行けない | 遷移先に 1 リクエストが届き、`destroy` までの数十 ms だけ外部ページが iframe に描かれる。持ち出せるのは Guest 自身の状態と `?t=`（`draft` の試遊トークン）だけ。トークンが指すのは作者自身の下書きで、それを読めるのは作者が自分で動かしたゲームだけなので、漏れても作者の意思の範囲（B.5） |
+| iframe 自身の遷移（外部 URL へ `location` を書く、`meta refresh`、`<a>`） | `sandbox` と CSP では止められない。Host が 2 回目以降の `load` で即 `destroy`（A.3）。`allow-popups` / `allow-top-navigation` なしで親・トップ・別窓には行けない | 遷移先に 1 リクエストが届き、`destroy` までの数十 ms だけ外部ページが iframe に描かれる。持ち出せるのは Guest 自身の状態と `?t=`（`draft` の試遊トークン）だけ。トークンが指すのは作者自身の下書きで、それを読めるのは作者が自分で動かしたゲームだけなので、漏れても作者の意思の範囲（B.5）。運営の試遊トークンは下の行 |
 | `postMessage` の偽装 | Host は `event.source === iframe.contentWindow`、Guest は `event.source === window.parent`。内容はスキーマで検証し、違反は即破棄（`protocol.md` A.1, A.2） | なし |
 | フィッシング（偽ログイン画面） | `allow-forms` なし、`form-action 'none'`、Host の UI が常に上のレイヤ（A.3） | 画面内に偽 UI を描くことはできる。通報で対処 |
 | 点数の改ざん | Guest の点数は主張として扱い、サーバが 3 段階で検証する（`scoring.md` A.3）。`speed` と `seed` はサーバが計画と手番番号から求めた値を使い、Host の申告は使わない（`run.md` A.3） | リプレイごと偽造する改ざんは検知できない。上位・外れ値だけ再実行 |
 | 資源の枯渇（無限ループ、巨大 canvas） | RUNNING は常に 1 枚、監視タイマー、500 ms の long task で skip（`run.md` A.13、`protocol.md` A.7）。公開直後のジョブが決定論ハーネスで 1 回実行し、固まるゲームは新作枠に出さない（`mcp.md` A.9） | iOS Safari では Guest と Host が同じプロセスで、無限ループが Host も止める（`run.md` 未解決） |
 | 光過敏・音量 | 音は Host だけが、そろえた音量で鳴らす。ゲームが自分で鳴らす音は SDK が無音にする（#389、#411。`game-contract.md` A.8）。音の入り切りは帯にいつもある（`host-design.md` A.13）。通報の `flashing` は係数 3（`moderation.md` A.4）。サーバ描画のフレーム列から輝度の変化を検知するのは Phase 2 | 検知前の露出。SDK の差し替えを避けて鳴らすゲーム（通報の `loud` で対処） |
-| 不適切な画像・文字 | 公開時の静止サムネとプレビュー動画を運営がキューで目視（`moderation.md` A.4）、通報 | canvas に描くものは投稿時に検出できない |
+| 不適切な画像・文字 | 通報。通報された投稿は、運営が静止サムネを見て、遊んで確かめる（`moderation.md` A.4） | canvas に描くものは投稿時に検出できない |
 | クリックジャッキング | Host は `X-Frame-Options: DENY` と `frame-ancestors 'none'`（A.6） | なし |
 | 制限した投稿が配信され続ける | KV の遅延 60 秒 + キャッシュ 60 秒（A.5）。`POST /runs` は作成時に DB を見て山札に入れない（`moderation.md` A.3） | 直リンクと、制限前に始まったランで最大 2 分。制限前に読んだゲームは手番が終わるまで。受け入れる（#151 で、進行中のランに出なくなるまでが「次の発行」から「配信が止まるまで」に延びた） |
 | 試遊トークンの漏洩 | 10 分で失効、`post_id` と内容に紐づく、`draft` 以外には効かない | 10 分以内に作者が URL を貼れば他人が下書きを遊べる。作者の意思なので問題ない |
+| 運営の試遊トークンの漏洩（運営が開いたゲームが、自分の URL を外に持ち出す） | 60 秒で失効、`post_id` と内容に紐づく、`no` 以外には効かない。開くのは、その作者がもともと持っている内容だけで、Host の Cookie や運営の操作には届かない | 60 秒の間だけ、止めた投稿がその URL で開ける。受け入れる |
+| 運営が見るときだけおとなしくするゲーム | 通報のコメントと突き合わせる。止まった投稿は、運営が「問題なし」を押すまで止まったまま | ゲームは自分の URL の `?t=` で、試遊か運営だと気づける。受け入れる |
 | MCP 経由の大量投稿 | OAuth のトークンに紐づくユーザーの `trust_score` で 5 / 30 件/日（`moderation.md` A.5）。下書きは 10 件まで（I11） | 複数アカウント。Google アカウントの作成コストに頼る |
 | MCP トークンの窃取 | 作る側のアカウントで `publish_game` / `unpublish_game` / `list_my_games` ができるだけ。削除・運営の操作はツールにない（`mcp.md`） | 他人の名前でスパムを投稿される。`moderation.md` の処分で止める |
 
@@ -162,7 +174,7 @@ Referrer-Policy: no-referrer
 | 作る側のログイン | Better Auth（Google）。セッション Cookie は `HttpOnly` / `Secure` / `SameSite=Lax`。遊ぶ側はログインしない（`product.md` 3） |
 | MCP | OAuth 2.1（PKCE）。DCR と CIMD の両方を受ける（`status.md`）。MCP サーバはユーザーのアクセストークンで API を呼ぶだけで、独自の権限を持たない。アクセストークンは 24 時間以上、リフレッシュトークンは 30 日、ローテーション後の旧トークンは猶予内なら同じ応答（R-9-5） |
 | トークンの検証 | `requireMcpAuth` が JWKS（`/api/auth/jwks`）で検証する。トークンなしは 401 と `WWW-Authenticate`（R-9-1） |
-| 運営 | `users.id` が `MODERATOR_IDS`（環境変数）に含まれるユーザーだけが運営画面と運営の操作を使える。MVP ではオーナーだけ。ロールの列は持たない |
+| 運営 | `users.id` が `MODERATOR_IDS`（環境変数）に含まれるユーザーだけが、運営画面・運営の操作・運営の試遊トークン（A.5）を使える。MVP ではオーナーだけ。ロールの列は持たない |
 | 秘密情報 | `DATABASE_URL`、`BETTER_AUTH_SECRET`、`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`、`GAMES_SIGNING_SECRET`、`R2_*`、`CLOUDFLARE_API_TOKEN`。Vercel の環境変数と GitHub Secrets にだけ置く。リポジトリには `.env.example`（キー名だけ）。不足時は 503 `not_configured`（`status.md`） |
 | 内部 API | API → Worker の KV 書き込みは Cloudflare API（`CLOUDFLARE_API_TOKEN`、KV 限定。`CLOUDFLARE_ACCOUNT_ID` と `KV_NAMESPACE_ID` で namespace を指す。`mcp.md` A.8）。Worker → API の呼び出しはない |
 
@@ -189,7 +201,7 @@ Referrer-Policy: no-referrer
 | X6 | Host の iframe は A.3 の属性だけ（`allow` なし） | R-5.2-1, R-5.2-2 |
 | X7 | Guest から Host の DOM・Cookie・他 iframe・外部に触れない | R-5.4-1〜4 |
 | X11 | Guest が自分の iframe を遷移させたら Host が即 `destroy` し、手番は error で終わる | R-5.4-9, PT-5.4-16 |
-| X8 | `limited` / `public` 以外の投稿は配信されない。`draft` は有効な試遊トークンで、トークンが名指しした内容だけ | R-se.A5-1, R-se.A5-2 |
+| X8 | `limited` / `public` 以外の投稿は配信されない。例外は 2 つで、`draft` は有効な試遊トークン、`restricted` / `unpublished` は有効な運営の試遊トークンがあるとき。どちらもトークンが名指しした内容だけ | R-se.A5-1, R-se.A5-2, R-se.A5-4 |
 | X9 | 状態遷移のたびに KV が書かれ、日次の突き合わせでずれが直る | R-se.A5-3 |
 | X10 | `manifest.json` にないライブラリは配信も投稿もされない | R-se.A9-1 |
 
@@ -222,6 +234,8 @@ iframe の `sandbox` 属性だけでは、ゲーム URL をトップレベルで
 公開後の自分の投稿について、同じ入口が状態を答える（トークンは出さない）のは #276 から。試遊ページが公開後の投稿を開く（`run.md` A.12）には、「ログインしている人がこの投稿の作者か」を知る入口が要る。`GET /api/posts/{id}` は誰にでも同じ内容を返すので分からない。却下した案: (a) 作者用の入口を別に足す。答える内容（作者か・状態・内容のハッシュ）がこの入口とほぼ同じで、入口だけが増える。(b) 試遊ページを誰でも開けるようにし、作者でなければ記録の送信が `not_found` になるだけにする。内容は公開されているので漏れるものは無いが、デバッグ表示と速度の切り替えが他人にも出て、`mcp.md` A.9 の「作者（ログイン要）」と違う。(c) 公開後にもトークンを発行して Worker に確かめさせる。公開後の内容は変わらないので確かめるものが無く、`?t=` で URL が毎回変わるぶんキャッシュが効かなくなるだけ（2026-12-03、オーナー）。
 
 却下した案: API 側の `stale` の検査だけにする（上の反例）。Worker が差し込む SDK に内容のハッシュを持たせ、`ready` で Host に伝える（Guest のコードが書き換えられる値を、公開の条件に使うことになる）。受け入れる（起きるのは置き換えから 2 分ほどの間だけだが、AI に直させてすぐ試す、という作る側のいつもの動きがちょうどその間に入る）。
+
+運営の試遊トークン（#437）も同じ理由で (c) にした。違いは漏れたときの相手で、下書きのトークンを読めるゲームは作者自身のものだが、運営の試遊トークンは、疑わしいゲームが運営のブラウザの中で読む。外へ持ち出されれば、止めたはずの投稿がその URL で開ける。だから期限は 10 分でなく 60 秒にし、使い回さない。読み込みの直前に取るので、60 秒で足りる。署名する文字列の頭に `mod.` を付けるのは、同じ秘密のまま 2 つの用途を分けるため。付けないと、作者が下書きのうちに取ったトークンで、公開後すぐに止められた投稿を 10 分間開ける。`post_id` は 26 文字の ULID なので、`mod.` で始まる文字列が試遊トークンの署名と重なることは無い。却下した案: 試遊トークンと別の秘密を使う（鍵の置き場所が 2 か所ずつ増えるが、防げるものは同じ）。KV に「運営だけ」の状態を足す（`no` の意味が分かれ、状態遷移のたびに書く値が増える）。
 
 ## B.6 `allow` を付けない理由
 
