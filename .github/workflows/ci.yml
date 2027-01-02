@@ -16,7 +16,9 @@ jobs:
           POSTGRES_DB: gamefeed_test
         ports:
           - 5432:5432
+        # データはメモリに置く。ディスクに置くと、CI 機のディスクが詰まったときに truncate が時間切れになる（#441）
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s

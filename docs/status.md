@@ -3,7 +3,10 @@
 新しいセッションはまずこのファイルを読む。更新は PR をマージするたび、または週次レビューで行う。
 
 ## 現在地（2027-01-02）
-- **ツリーごとの制限・ユーザーの制限・BAN の API が入った（#427、2027-01-02）**。これで mo#A.7 の操作は `unban_user`（Phase 2）以外そろった。`apps/api/src/moderation.ts`
+- **運営画面の規則を書いた（#437、2027-01-02。PR はオーナーがマージする）**。絵はオーナーが承認した（キャンバス「GameFeed 主な画面」の「通報と運営画面の案」5 枚: https://claude.ai/artifact/V2vmDzPqCFa61YwibfYXJY ）
+  - 運営だけが `restricted` / `unpublished` の投稿を遊べるようにする（運営の試遊トークン、60 秒。se#A.5）。**マージされるまで実装しない**。実装は #428
+  - お題の入れ替えは `theme-set`（Actions）のまま。校正で止まった投稿の見せ方（#438）と、公開された投稿のサムネを全件見るか（#439。`plan.md` には「MVP から」とある）は未定
+- **ツリーごとの制限・ユーザーの制限・BAN の API が入った（#427、PR #436 をマージ、2027-01-02）**。これで mo#A.7 の操作は `unban_user`（Phase 2）以外そろった。`apps/api/src/moderation.ts`
   - `POST /api/moderation/posts/{id}/{restrict_tree|restore_tree}`（`id` は根）と、`POST /api/moderation/users/{id}/{restrict|restore|ban_user}`。本文はどちらも `{reason}`（必須）
   - `restore`（users）は、点が 0 になって止まった人も戻す（点は 0 のまま）
   - **BAN は元に戻せない**（`unban_user` は Phase 2 で、投稿は `removed` のまま）。下書きは行ごと消える。ログイン（セッションと OAuth のトークン）も消え、MCP は 401 を返す。ログインし直すと Better Auth のエラー画面に着く（専用の文言は無い）
@@ -28,7 +31,7 @@
 - **ボタンの振動を入れた（#397、2026-12-30）**。`apps/web/src/haptic/`。Host の進むボタンと音の入り切りだけ（hd#A.14）。実機の確認は `docs/manual-tests/haptic.md`。ゲーム中の振動は、連打の拡大を止める対策（#316）と両立しないので入れていない（hd#B.11）
 - **デイリーの API を足した（#379、2026-12-22）**。`POST /runs` の `{mode: "daily", theme}`（`runs.ts`、山札は `themes.ts` の `themeDeck`）と `GET /api/themes/today`（`readTodayTheme`）。日付と回す番目は `packages/domain/src/theme.ts`。記録になるのは同じ主体・お題・日付の初回だけで、判定は部分一意索引（I16）。通信エラーで終わったランは `recorded` を外し、その日の次のランに譲る（run#A.6）
   - 仕様は #223（2026-11-27）と #377（「今日のお題」は `open` のお題を日替わりで順に回す。2026-12-22）
-  - **お題を入れる道具は Actions の `theme-set`（#383、2026-12-27）**。`slug`・`title`・`post_ids` 10 個・`status`。`title` と `post_ids` は空なら今のまま。`post_ids` を空で新しい `slug` を動かすと、何も書かずに候補の一覧が結果のページに出る。運営画面（W6）ができたら消す
+  - **お題を入れる道具は Actions の `theme-set`（#383、2026-12-27）**。`slug`・`title`・`post_ids` 10 個・`status`。`title` と `post_ids` は空なら今のまま。`post_ids` を空で新しい `slug` を動かすと、何も書かずに候補の一覧が結果のページに出る。運営画面には入れず、このまま使う（#437）
   - **本番にはお題がまだ 1 つも無い**（オーナーが `theme-set` を動かすまで `GET /api/themes/today` は `theme: null`）。画面からは呼んでいない
   - 開いただけのランは初回に数えない（#381、実装 #386、2026-12-28）。新しいランを作るとき、記録のランが `settled = 0` なら記録を移す（`runs.ts` の `insertDaily`）。だから作成時の `recorded: true` は、後で別のタブが開かれると false に変わりうる
   - 絵の案はオーナーが承認した（#385、2026-12-28。ホームは案 A）。見え方の仕様は PR #388 でマージ済み。API の残り（応答の `theme`・`date`・`recorded`、`/t/` のプレビュー）は #390。リンクの形は domain の `parseThemeLink` / `themeLink`。

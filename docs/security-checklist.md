@@ -13,6 +13,7 @@
 - [ ] 配信レスポンスの CSP が se#A.4 のヘッダと一致する（`default-src 'none'`、`worker-src 'none'`、`frame-src 'none'`、`object-src 'none'`、`base-uri 'none'`、`form-action 'none'`、`frame-ancestors <app origin>` を含む）。`Cross-Origin-Resource-Policy: cross-origin`、`nosniff`、`Referrer-Policy: no-referrer`（PT-5.3-7〜11）
 - [ ] `<meta http-equiv>` で CSP を緩められない（PT-5.3-8）
 - [ ] 配信可否は KV `serve:<post_id>` で判定し、`ok` 以外は 404。`draft` は有効な試遊トークン（`?t=`）があるときだけ配信し、期限切れ・他の `post_id` のトークン・KV と違う内容を名指ししたトークンは 404（R-se.A5-1, R-se.A5-2）
+- [ ] `no` は有効な運営の試遊トークンがあるときだけ配信し、`no-store`。試遊トークンでは `no` が、運営の試遊トークンでは `draft` が開かない（R-se.A5-4。#437）
 - [ ] `Cache-Control` が状態ごとに se#A.4 のとおり（`draft` は `no-store`）
 - [ ] `/lib/` は `manifest.json` にある `name@version` だけを返し、`sha256` が一致する（R-se.A9-1）
 
@@ -38,6 +39,6 @@
 
 ## アプリのオリジン（apps/api、se#A.6, A.8）
 - [ ] `X-Frame-Options: DENY`、`frame-ancestors 'none'`、`frame-src` は配信オリジンだけ（R-5.4-6, R-se.A6-1）
-- [ ] 運営の操作は `MODERATOR_IDS` に含まれるユーザーだけが呼べる（R-se.A8-1）
+- [ ] 運営の操作は `MODERATOR_IDS` に含まれるユーザーだけが呼べる（R-se.A8-1）。キュー・運営の試遊トークン・運営に出す静止サムネも同じ（R-mo.A4-4, R-se.A5-4）
 - [ ] 投稿者が決めた文字列（題、`handle`）をアプリのオリジンの HTML に入れる経路（共有リンクの `<head>`。run#A.14）は、HTML として解釈されない形で入れる（R-run.A14-8）
 - [ ] 秘密情報の追加は `.env.example` にキー名だけ。値はコミットしない
