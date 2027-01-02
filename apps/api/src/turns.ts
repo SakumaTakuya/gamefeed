@@ -427,13 +427,20 @@ export async function applyTally(
     calibration = decided;
   }
   if (decided === "calibrated") {
-    // limited は校正済みになる遷移で public に昇格する。制限中と upheld の通報がある投稿は昇格しない（mo#A.2）
-    await tx.execute(sql`
-      update posts set base_status = 'public'
-      where id = ${postId} and base_status = 'limited'
-        and exists (select 1 from post_status ps where ps.id = posts.id and ps.status = 'limited')
-        and not exists (
-          select 1 from reports r where r.post_id = posts.id and r.resolution = 'upheld')`);
+    await promoteCalibrated(tx, postId);
   }
   return calibration;
+}
+
+/**
+ * 校正済みになった `limited` を `public` に昇格する（mo#A.2）。制限中と `upheld` の通報がある投稿は昇格しない。
+ * `calibrated` にしたのと同じトランザクションで呼ぶ
+ */
+export async function promoteCalibrated(tx: Db, postId: string): Promise<void> {
+  await tx.execute(sql`
+    update posts set base_status = 'public'
+    where id = ${postId} and base_status = 'limited'
+      and exists (select 1 from post_status ps where ps.id = posts.id and ps.status = 'limited')
+      and not exists (
+        select 1 from reports r where r.post_id = posts.id and r.resolution = 'upheld')`);
 }

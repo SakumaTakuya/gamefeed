@@ -27,7 +27,7 @@ import {
   themePreview,
 } from "./link-preview.ts";
 import { createMcpFetchHandler } from "./mcp.ts";
-import { parseModerationReason, restorePost } from "./moderation.ts";
+import { POST_OPERATIONS, parseModerationReason } from "./moderation.ts";
 import { deleteDraft, listMyGames, republishGame, unpublishGame } from "./my-games.ts";
 import { CONSENT_SCRIPT, consentPage, SIGN_IN_SCRIPT, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
@@ -168,7 +168,7 @@ const RUN_ERROR_STATUS = {
   no_games: 409,
 } as const satisfies Record<RunError, number>;
 
-const RESTORE_ERROR_STATUS = {
+const MODERATION_ERROR_STATUS = {
   forbidden: 403,
   not_found: 404,
   invalid_state: 409,
@@ -475,26 +475,28 @@ export function createApp(input: AppInput): Hono {
     return result.ok ? c.body(null, 204) : meFailure(c, result.error);
   });
 
-  // 運営の復帰（mo#A.7 の restore）。se#A.8: MODERATOR_IDS に含まれるユーザーだけが呼べる。
+  // 運営の操作のうち投稿を対象にするもの（mo#A.7）。se#A.8: MODERATOR_IDS に含まれるユーザーだけが呼べる。
   // 権限の無い人には、投稿があるかどうかも本文の形も答えない（先に forbidden）
-  app.post("/api/moderation/posts/:id/restore", async (c) => {
-    c.header("cache-control", "no-store");
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: "unauthorized" }, 401);
-    if (!moderatorIds.has(session.user.id)) return c.json({ error: "forbidden" }, 403);
-    // 復帰は配信を戻す（se#A.5）。KV に書けない構成では DB だけ戻って配信が止まったままになるので、受け付けない
-    const kv = publish.kv;
-    if (!kv) return c.json({ error: "not_configured", missing: [...KV_VARS] }, 503);
-    const reason = parseModerationReason(await c.req.json().catch(() => null));
-    if (!reason) return c.json({ error: "invalid_request" }, 400);
-    const result = await restorePost(
-      { db: publish.db, now: publish.now, kv },
-      { postId: c.req.param("id"), moderatorId: session.user.id, reason },
-    );
-    return result.ok
-      ? c.json(result.value)
-      : c.json({ error: result.error }, RESTORE_ERROR_STATUS[result.error]);
-  });
+  for (const [kind, operate] of Object.entries(POST_OPERATIONS)) {
+    app.post(`/api/moderation/posts/:id/${kind}`, async (c) => {
+      c.header("cache-control", "no-store");
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.json({ error: "unauthorized" }, 401);
+      if (!moderatorIds.has(session.user.id)) return c.json({ error: "forbidden" }, 403);
+      // 操作は配信を変える（se#A.5）。KV に書けない構成では DB と配信が食い違ったままになるので、受け付けない
+      const kv = publish.kv;
+      if (!kv) return c.json({ error: "not_configured", missing: [...KV_VARS] }, 503);
+      const reason = parseModerationReason(await c.req.json().catch(() => null));
+      if (!reason) return c.json({ error: "invalid_request" }, 400);
+      const result = await operate(
+        { db: publish.db, now: publish.now, kv },
+        { postId: c.req.param("id"), moderatorId: session.user.id, reason },
+      );
+      return result.ok
+        ? c.json(result.value)
+        : c.json({ error: result.error }, MODERATION_ERROR_STATUS[result.error]);
+    });
+  }
 
   // 今日のお題（run#A.3、#377）。匿名で呼べ、セッションも端末も引かない。
   // だれが読んでも同じ内容なので、60 秒（暫定）だけ共有のキャッシュに置く
