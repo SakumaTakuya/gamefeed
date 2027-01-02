@@ -29,7 +29,7 @@ import {
 import { createMcpFetchHandler } from "./mcp.ts";
 import { parseModerationReason, restorePost } from "./moderation.ts";
 import { deleteDraft, listMyGames, republishGame, unpublishGame } from "./my-games.ts";
-import { consentPage, signInPage } from "./pages.ts";
+import { CONSENT_SCRIPT, consentPage, SIGN_IN_SCRIPT, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
 import type { ThumbStorage } from "./post-publish.ts";
 import {
@@ -44,6 +44,7 @@ import type { PublishDeps, ToolError, ToolErrorCode } from "./publish.ts";
 import { createR2Storage } from "./r2.ts";
 import { reportPost } from "./reports.ts";
 import { createRun, parseCreateRunInput, type RunError } from "./runs.ts";
+import { securityHeaders } from "./security-headers.ts";
 import { recordSinglePlay } from "./single-plays.ts";
 import { readTodayTheme } from "./themes.ts";
 import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns.ts";
@@ -73,7 +74,8 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/posts/:id/plays   ゲームページの結果（sc#A.13）
 //   /api/mcp               MCP エンドポイント（POST のみ。アクセストークン必須）
 //   /r/:id, /g/:id, /t/:theme/:date  共有リンク。SPA の HTML に、リンクごとの題・説明・絵を入れて返す（run#A.14）
-// Vercel の rewrite は vercel.json。/.well-known/* も関数に流す必要がある。
+// Vercel の rewrite は scripts/vercel-config.ts。/.well-known/* も関数に流す必要がある。
+// どの応答にも se#A.6 のヘッダーが付く（createApp の先頭）。静的ファイルの側は Vercel が付ける。
 
 export interface AppDeps {
   auth: Auth;
@@ -97,6 +99,8 @@ export interface AppDeps {
    * 無ければその経路は作らない（手元では Vite が SPA を配る）
    */
   spaIndexHtml?: string;
+  /** 配信オリジン（`VITE_GAMES_ORIGIN`。SPA のビルドと同じ値）。CSP の `frame-src` に入る。無ければ `'none'`（se#A.6） */
+  gamesOrigin?: string;
 }
 
 /**
@@ -149,7 +153,6 @@ function linkPreviewRoutes(
     return c.html(renderIndex(template, tags), 200, {
       // 値は閉じたラン・公開済みの内容から決まり、ほぼ変わらない。読めなかったときの既定の値は残さない
       "cache-control": failed ? "no-store" : "public, max-age=0, s-maxage=60",
-      "x-content-type-options": "nosniff",
     });
   };
   app.get("/r/*", handle("r"));
@@ -194,10 +197,18 @@ const AUTHOR_PLAY_ERROR_STATUS = {
   invalid_result: 422,
 } as const;
 
-export type AppInput = AppDeps | { missing: string[]; spaIndexHtml?: string };
+export type AppInput = AppDeps | { missing: string[]; spaIndexHtml?: string; gamesOrigin?: string };
 
 export function createApp(input: AppInput): Hono {
   const app = new Hono();
+
+  // se#A.6。404・例外（500）・Better Auth や MCP がそのまま返す応答も含め、すべてに付ける
+  const security = Object.entries(securityHeaders(input.gamesOrigin));
+  app.use(async (c, next) => {
+    await next();
+    for (const [name, value] of security) c.header(name, value);
+  });
+
   app.get("/api/health", (c) => c.json({ ok: true, service: "gamefeed-api" }));
 
   if ("missing" in input) {
@@ -244,6 +255,14 @@ export function createApp(input: AppInput): Hono {
 
   app.get(SIGN_IN_PAGE, (c) => c.html(signInPage()));
   app.get(CONSENT_PAGE, (c) => c.html(consentPage()));
+  for (const script of [SIGN_IN_SCRIPT, CONSENT_SCRIPT]) {
+    app.get(script.path, (c) =>
+      c.body(script.body, 200, {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "no-cache",
+      }),
+    );
+  }
 
   // 新しく公開されたゲーム（ホーム。hd#A.12、mo#A.3）。匿名で呼べ、セッションも端末も引かない。
   // だれが読んでも同じ内容なので、60 秒（暫定）だけ共有のキャッシュに置く
@@ -284,7 +303,6 @@ export function createApp(input: AppInput): Hono {
       headers: {
         "content-type": "image/webp",
         "cache-control": "public, max-age=3600",
-        "x-content-type-options": "nosniff",
       },
     });
   });
@@ -591,9 +609,12 @@ export function createApp(input: AppInput): Hono {
 /** 環境変数から app を組む。足りなければ認証系だけ 503 にした app を返す。 */
 export function createAppFromEnv(env: Record<string, string | undefined>): Hono {
   const result = configFromEnv(env);
-  const spa = EMBEDDED_SPA_INDEX ? { spaIndexHtml: EMBEDDED_SPA_INDEX } : {};
-  if (!result.ok) return createApp({ missing: result.missing, ...spa });
-  return createApp({ ...depsFromConfig(result.config), ...spa });
+  const common = {
+    ...(EMBEDDED_SPA_INDEX ? { spaIndexHtml: EMBEDDED_SPA_INDEX } : {}),
+    ...(env.VITE_GAMES_ORIGIN ? { gamesOrigin: env.VITE_GAMES_ORIGIN } : {}),
+  };
+  if (!result.ok) return createApp({ missing: result.missing, ...common });
+  return createApp({ ...depsFromConfig(result.config), ...common });
 }
 
 export function depsFromConfig(config: ApiConfig): AppDeps {

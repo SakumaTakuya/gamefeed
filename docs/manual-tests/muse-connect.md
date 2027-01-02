@@ -41,7 +41,7 @@ curl -si -X POST https://gamefeed-seven.vercel.app/api/mcp -H 'content-type: app
 - 1 つ目: `issuer` が `https://gamefeed-seven.vercel.app/api/auth`、`registration_endpoint` が `…/api/auth/oauth2/register`、`code_challenge_methods_supported` が `["S256"]`。
 - 2 つ目: `resource` が `https://gamefeed-seven.vercel.app/api/mcp`、`authorization_servers` が issuer の配列。
 - 3 つ目: `HTTP/2 401` と `www-authenticate: Bearer … resource_metadata="https://gamefeed-seven.vercel.app/.well-known/oauth-protected-resource/api/mcp"`。
-- どれかが `index.html`（SPA）を返したら `vercel.json` の `/.well-known/(.*)` rewrite が効いていない。503 `not_configured` なら Vercel の環境変数不足（`missing` に名前が出る）。
+- どれかが `index.html`（SPA）を返したら `vercel.ts` の `/.well-known/(.*)` rewrite が効いていない。503 `not_configured` なら Vercel の環境変数不足（`missing` に名前が出る）。
 
 ### MC-1 Muse にコネクタを登録する
 
