@@ -74,6 +74,8 @@ async function moderate<T extends { post_id: string }>(
   if (!POST_ID.test(postId)) return { ok: false, error: "not_found" };
   const done = await deps.db.transaction(async (txn) => {
     const tx = txn as unknown as Db;
+    // 運営の操作どうしは 1 つずつ。作者と通報者の行を続けて更新するので、同時に走ると待ち合ってデッドロックになる
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('moderation', 0))`);
     // 監査行の moderator_id は users を指す。users 行の無いログイン（遊ぶだけの人）は運営になれない
     const [moderator] = await tx
       .select({ id: users.id })

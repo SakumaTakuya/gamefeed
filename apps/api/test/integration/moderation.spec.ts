@@ -136,13 +136,51 @@ dbSuite("POST /api/moderation/posts/{id}/{kind}（mo#A.7）", () => {
     return [a, b];
   }
   type Call = { cookie?: string; body?: unknown; app?: typeof app };
-  const operate = (kind: string, id: string, o: Call = {}) =>
+  const operate = async (kind: string, id: string, o: Call = {}) =>
     (o.app ?? app).request(`/api/moderation/posts/${id}/${kind}`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(o.cookie ? { cookie: o.cookie } : {}) },
       body: typeof o.body === "string" ? o.body : JSON.stringify(o.body ?? { reason: "理由" }),
     });
   const restore = (id: string, o: Call = {}) => operate("restore", id, o);
+  /**
+   * 別の接続のトランザクションで `hold` を行い、`start` を始めて、`n` 本がロック待ちになってから `then` を行って確定する。
+   * 「ロックを待っている間に状態が変わる」を、時間に頼らずに作る
+   */
+  async function whileHolding<T>(
+    n: number,
+    o: {
+      hold: (tx: Pick<Db, "execute">) => Promise<unknown>;
+      start: (app2: typeof app) => Promise<T>;
+      then?: (tx: Pick<Db, "execute">) => Promise<unknown>;
+    },
+  ): Promise<T> {
+    const h = createDb(url as string, { max: n + 2 });
+    try {
+      const app2 = createApp({
+        auth,
+        baseURL: BASE,
+        publish: { ...deps, db: h.db },
+        moderatorIds: [owner.id],
+      });
+      let started: Promise<T> | undefined;
+      await h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '500ms'`);
+        await o.hold(tx);
+        started = o.start(app2);
+        await vi.waitFor(async () => {
+          const waiting = await h.db.execute(sql`
+            select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`);
+          expect(waiting).toHaveLength(n);
+        }, 5_000);
+        await o.then?.(tx);
+      });
+      return await (started as Promise<T>);
+    } finally {
+      await h.close();
+    }
+  }
   /** 運営として呼び、200 の本文を返す */
   async function asOwner(kind: string, id: string): Promise<unknown> {
     const res = await operate(kind, id, { cookie: owner.cookie });
@@ -619,40 +657,42 @@ dbSuite("POST /api/moderation/posts/{id}/{kind}（mo#A.7）", () => {
       "%s は作者の行を投稿より先にロックする。作者の非公開（users → posts の順）と重なってもデッドロックしない",
       async (kind) => {
         const id = await post();
-        const h = createDb(url as string, { max: 3 });
-        try {
-          const app2 = createApp({
-            auth,
-            baseURL: BASE,
-            publish: { ...deps, db: h.db },
-            moderatorIds: [owner.id],
-          });
-          let operated: Response | Promise<Response> | undefined;
+        const res = await whileHolding(1, {
           // 非公開の途中: 作者の行を持ったところで、運営の操作が来る
-          await h.db.transaction(async (tx) => {
-            await tx.execute(sql`set local lock_timeout = '500ms'`);
-            await tx.execute(sql`select 1 from users where id = ${author.id} for share`);
-            operated = operate(kind, id, { cookie: owner.cookie, app: app2 });
-            await vi.waitFor(async () => {
-              const waiting = await h.db.execute(sql`
-                select 1 from pg_stat_activity
-                where datname = current_database() and wait_event_type = 'Lock'`);
-              expect(waiting).toHaveLength(1);
-            }, 5_000);
-            // 操作は作者の行で待っている。投稿はまだ空いているので、非公開はそのまま終われる
+          hold: (tx) => tx.execute(sql`select 1 from users where id = ${author.id} for share`),
+          start: (app2) => operate(kind, id, { cookie: owner.cookie, app: app2 }),
+          // 操作は作者の行で待っている。投稿はまだ空いているので、非公開はそのまま終われる
+          then: async (tx) => {
             await tx.execute(sql`select 1 from posts where id = ${id} for update`);
             await tx.execute(sql`update posts set base_status = 'unpublished' where id = ${id}`);
-          });
-          expect((await operated)?.status).toBe(200);
-          expect((await postOf(id))?.baseStatus).toBe(
-            kind === "remove" ? "removed" : "unpublished",
-          );
-        } finally {
-          await h.close();
-        }
+          },
+        });
+        expect(res.status).toBe(200);
+        expect((await postOf(id))?.baseStatus).toBe(kind === "remove" ? "removed" : "unpublished");
       },
       15_000,
     );
+
+    it("互いに通報し合った 2 人の投稿を同時に制限しても、どちらも終わる", async () => {
+      const b = await login("b", 30);
+      const byAuthor = await post();
+      const byB = await post(true, b.id);
+      await report(byAuthor, "spam", 0, b.cookie);
+      await report(byB, "spam", 1, author.cookie);
+      const res = await whileHolding(2, {
+        hold: (tx) =>
+          tx.execute(sql`select 1 from posts where id in (${byAuthor}, ${byB}) for update`),
+        start: (app2) =>
+          Promise.all(
+            [byAuthor, byB].map((id) =>
+              operate("restrict", id, { cookie: owner.cookie, app: app2 }),
+            ),
+          ),
+      });
+      expect(res.map((r) => r.status)).toEqual([200, 200]);
+      expect((await userOf(author.id))?.trustScore).toBe(11);
+      expect((await userOf(b.id))?.trustScore).toBe(11);
+    }, 15_000);
   });
 
   describe("remove", () => {
@@ -718,6 +758,22 @@ dbSuite("POST /api/moderation/posts/{id}/{kind}（mo#A.7）", () => {
       expect(await actions()).toHaveLength(1);
       expect((await userOf(author.id))?.trustScore).toBe(30);
     }, 30_000);
+
+    it("R-mo.A4-1 remove と重なった通報は not_found になり、解決できない open の通報を残さない", async () => {
+      const id = await post();
+      const res = await whileHolding(1, {
+        hold: (tx) => tx.execute(sql`select 1 from posts where id = ${id} for update`),
+        start: async (app2) =>
+          app2.request(`/api/posts/${id}/reports`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-device-id": device(0) },
+            body: JSON.stringify({ category: "spam" }),
+          }),
+        then: (tx) => tx.execute(sql`update posts set base_status = 'removed' where id = ${id}`),
+      });
+      await expectError(res, 404, "not_found");
+      expect(await resolutions(id)).toEqual([]);
+    }, 15_000);
 
     it("消した投稿の子は残り、見えるまま（M6）", async () => {
       const parent = await post();
