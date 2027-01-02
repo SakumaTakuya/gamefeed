@@ -2,7 +2,13 @@
 
 新しいセッションはまずこのファイルを読む。更新は PR をマージするたび、または週次レビューで行う。
 
-## 現在地（2026-11-28）
+## 現在地（2027-01-02）
+- **アプリのオリジンに se#A.6 のヘッダーを付けた（#281、2027-01-02）**。値は `apps/api/src/security-headers.ts` の 1 か所。API の応答は `app.ts` の最初のミドルウェア、SPA と静的ファイルは Vercel（`vercel.ts` → `apps/api/scripts/vercel-config.ts`）が付ける。両方が付けるパスは無い
+  - **`vercel.json` は `vercel.ts` に替えた**。`frame-src` に環境ごとの配信オリジンを入れるため（`vercel.json` は固定の文字列しか書けない）。`VITE_GAMES_ORIGIN` が無いか正しくないとデプロイが失敗し、前の版が残る
+  - ログインと同意の画面のスクリプトは外に出した（`/api/connect/sign-in.js`・`consent.js`）。アプリの画面にインラインスクリプトは書けない
+  - 手元の e2e: `VITE_GAMES_ORIGIN=http://localhost:5301 pnpm --filter @gamefeed/web build` → `DATABASE_URL=<捨ててよい DB> pnpm --filter @gamefeed/api csp:e2e`。画面を足したら、ここにも足す
+  - **未検証**: 本番の応答と実機（`docs/manual-tests/app-headers.md`）
+- **オーナーの作業は済んでいる（オーナー申告、2027-01-02）。項目ごとの結果は聞いていない**。対象の候補: サンプル 18 本の出し直し（#422）、侵入テスト（#195）、実機の確認（#329・#308・#131・#5）。記録と合わない点が 1 つ: Actions の `theme-set` は 2026-12-28 のあと動いていないので、お題 `opening` の中身は入れ替わっていない。#195 は「通った」が 0 件と確かめてから閉じる
 - **サンプルゲーム 18 本に効果音と曲を付けた（#422、2026-12-30）**。`fixtures/games/samples/`。進行と点数は前と同じ。**残りはオーナーの作業**: 下書き → 試遊 → 公開 → ランに出たら、お題 `opening` を入れ替え、古い投稿を非公開に（README の「出し直すとき」）。本番に出ているサンプルは 9 本（2026-12-28 の `theme-set` の一覧）で、残り 9 本はまだ出していない
 - **ゲームごとに BGM の種類を選ぶ仕様を書いた（#409、2026-12-30）**。`<meta name="gf:bgm">` で 8 種類から 1 つ。順は Host（`ready.bgm` を受けて鳴らす。#416、済）→ SDK（`"2.2"`。#418、済）→ ガイドと投稿時の警告（#420、済。作者の AI は gc#A.8 を読む）
 - **音の仕様を書いた（#389、PR #391、2026-12-28）**。鳴らすのは Host だけで、ゲームは `GF.sfx(name)` で頼む。初回から鳴らす。見本: https://claude.ai/artifact/8m3qRoqpKZk6JEaHkuHLmx
@@ -80,7 +86,7 @@
   - 総合偏差値は成績表と同じ小数 1 桁で出す（仕様の例は「52」。共有リンクの題 #302 と揃えた）
   - **確かめていないこと（実機。#308）**: iPhone の Safari とアプリ内ブラウザで、X のリンクからアプリが開くか。共有シートが開くか、ストーリーズ・LINE に文面とリンクが渡るか
 - **共有リンクに題と絵が出るようにした（#302、R-run.A14-8、2026-12-06）**。`/r/<run_id>` と `/g/<post_id>` は Vercel の書き換えで API に回り、API が SPA の HTML の `<head>`（目印 `<!--gf:head-->` の間）にリンクごとの題・説明・絵を入れて返す（`apps/api/src/link-preview.ts`、`app.ts` の `linkPreviewRoutes`）。値が決まらない・読めないリンクは `/` と同じ値で、どの場合も 200 で SPA を返す。**残りはオーナーの確認**: 本番のリンクを X の投稿画面と LINE に貼って、カードが出るか
-  - **ビルドの順を逆にした**（`vercel.json`: web → api）。API の束に `apps/web/dist/index.html` を文字列で埋める（`scripts/build.ts` の `define`。関数の実行環境からは `dist` を読めない）。`pnpm --filter @gamefeed/api build` だけを単独で走らせると、web の `dist` が無ければ止まる
+  - **ビルドの順を逆にした**（`vercel.ts`。#281 までは `vercel.json`: web → api）。API の束に `apps/web/dist/index.html` を文字列で埋める（`scripts/build.ts` の `define`。関数の実行環境からは `dist` を読めない）。`pnpm --filter @gamefeed/api build` だけを単独で走らせると、web の `dist` が無ければ止まる
   - 固定の 1 枚は `apps/web/public/og.png`（1200 × 630。作り直しは `pnpm --filter @gamefeed/api og-image`）。`/` の `og:image` は、ビルドに `VERCEL_PROJECT_PRODUCTION_URL` があるときだけ入る（`vite.config.ts`）
   - **共有リンクの最初の表示が関数を通るようになった**（今までは静的な HTML）。プレビューの値を読むのは 1.5 秒で打ち切り、応答は CDN に 60 秒置く（`s-maxage=60`）。遅く感じたら、ここを疑う
   - 文書に無く、この PR で決めた点（PR 本文）: 既定の説明文、`/g/` の説明は「つくった人: <handle>」、`/g/` はサムネがあれば小さいカード（縦長の絵が正方形に切られる）、`<title>` は「<題> - GameFeed」
@@ -317,7 +323,7 @@
   - API: `GET /api/posts/{id}/play-token`（#110）。作者本人の `draft` にだけ `{token, exp}`（10 分）
   - 試遊ページ（#112、`apps/web/src/draft/`）: ログイン → トークン → iframe（`sandbox="allow-scripts"`）→「タップしてスタート」→ 結果 →「もう一回」「診断をコピー」。配信オリジンはビルド時の `VITE_GAMES_ORIGIN`。ゲーム URL は `gameUrl` だけが組む
   - tap は押した瞬間に出す（#117。gc#A.4 を直し、SDK は #120）。動く的で、離すまでの時間が遅れになっていた
-  - 残っているもの: 試遊ページの速度スライダー・フレームと残り時間の表示・「公開」ボタン（product#9）、タブを隠したときの `pause`、アプリのオリジンの CSP（se#A.6）、`stick`・`GF.audio`・使えない API の差し替え（gc#A.5）・`GF_HEADLESS`、`replay` モードの Host、実ブラウザの e2e と侵入テスト（Gate 0）。Issue はまだ切っていない
+  - 残っているもの: 試遊ページの速度スライダー・フレームと残り時間の表示・「公開」ボタン（product#9）、タブを隠したときの `pause`、`stick`・`GF.audio`・使えない API の差し替え（gc#A.5）・`GF_HEADLESS`、`replay` モードの Host、実ブラウザの e2e と侵入テスト（Gate 0）。Issue はまだ切っていない
   - 実装で仮に決めた点はオーナーの承認待ち: #103（試遊トークンの `exp` の単位、投稿 ID のないパスの CSP、404 の `Cache-Control`）、#106（`GF.rng` のアルゴリズム、`end.frames` の数え方ほか）
 - **W3 はラン本線**（公開済みのゲームを続けて遊ぶ）。#124 は済み: `packages/domain/src/deviation.ts` の `deviation(score, dist)` と `missBelow(dist)`（`dist` は昇順、自分の結果を含めない）。参照値は `verification/scoring_vectors.py` が `test/fixtures/deviation-vectors.gen.ts` に書き出す。#125 も済み: `run-record.ts` の `nextTurn(mode, deckLength, issued, misses)`（手番 → 山札の位置・周回・速度、上限と残機切れで `done`）と `summarizeRun(mode, turns)`（到達本数・ミス・平均偏差値・記号列・`ended`。`finish` はこれに `sessions` を手番順に渡すだけ）。#123 は案 A に決定（PR #135、オーナーのマージ待ち。`runs.new_index` → `new_indexes int[]` のマイグレーションは #126）。`nextTurn` の第 5 引数 `cursor` は山札の通算位置: `next` は出せなくなった投稿を手番を消費せずに飛ばす（mo#A.3）ので、#127 は飛ばすたびに cursor を進めて呼び直し、cursor をランに保存する。`RecordedTurn.deckIndex` はデイリーの記号列（山札の位置ごとに 1 文字）に使う（#139）。#136（読み込みの skip は `result` に `{skipped: true}`、記号列の長さ）は提案どおりに決定（PR #138、オーナーのマージ待ち）。Codex のレビューは 2026-11-14 に一時止まったが同日に再開した。Issue は #124〜#131（下の「次の一手」）。`requirements.md` の `todo` は約 50 行で、大半が run / sc / mo
 - **#126 は済み**（主体と `POST /api/runs`）。`apps/api/src/actors.ts` の `ensureActor(deps, deviceId, userId?)` が `X-Device-Id`（22〜64 文字の `[A-Za-z0-9_-]`、無ければ 400 `invalid_device`）から `actors` を upsert し、Cookie のセッションがあって `users` 行のある利用者なら `user_id` を埋める（一度埋まれば変えない）。`src/runs.ts` の `createRun` が山札を確定して `runs` に 1 行入れ、201 `{run_id, deck: [{post_id, is_new}]}` を返す（手番は作らない。`next` が発行する）。山札の組み方は `packages/domain/src/deck.ts` の `buildEndlessDeck(candidates, random)`（run#A.2 の「あるだけで組む」規則。0 本なら null → 409 `no_games`）で、API は `post_eligibility` と「その主体が直近 7 日のランの `deck` に入れた日時」を集めて渡すだけ。`from_run` は元のランの `deck` / `new_indexes` をそのまま写す。乱数は `AppDeps.random`（既定 `Math.random`、テストは seed）。マイグレーション `0007` で `runs.new_index` → `new_indexes int[]`（既存の行は 1 要素の配列に写す。**本番への適用はオーナーが `db-migrate` を実行**）。文書に無く仮に決めた 5 点は **#141**（`type:spec`、オーナーの承認待ち）: `device_id` はヘッダ、`user_id` を埋める時点、「引いた」は山札に入ったこと、応答とエラーの形、`from_run` は `is_new` を見直さない。#127 以降の `next` / `result` / `finish` も主体は `parseDeviceId(c.req.header(DEVICE_ID_HEADER))` → `ensureActor` で取る。新作枠は `thumb_key` が入った未校正だけ（`post_eligibility`）で、サムネを作る公開直後のジョブ（mc#A.9）はまだ無いので、本番では未校正がランに出ない（サンプルゲームの Issue で扱う）
@@ -336,7 +342,7 @@
   - Better Auth のテーブルは `auth_*` と `oauth_*`（`src/db/auth-schema.ts`、マイグレーション `0002_better_auth_oauth`）。spec#12 の `users` とは `id` で結ぶ予定だが、作成フック（handle 生成）は仕様にないので plan#9 で決める。
   - 設定不足（`DATABASE_URL` / `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` / `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`）のときは `/api/health` だけ生かし、認証系は 503 `not_configured` を返す（プレビュー環境向け）。
   - ログイン・同意画面は PoC として API が `/api/connect/sign-in`・`/api/connect/consent` で最小 HTML を返す。W5 で SPA に移す。
-  - `/.well-known/*` は `vercel.json` の rewrite で関数に流す。本番で効くかは MC-0 で確認する（未検証）。
+  - `/.well-known/*` は `vercel.ts`（#281 までは `vercel.json`）の rewrite で関数に流す。本番で効くかは MC-0 で確認する（未検証）。
   - `apps/api` の vitest は `fileParallelism: false`（db.spec と mcp-oauth.spec が同じ DB を `resetDb` するため）。
 - #9 で `apps/api/src/db/schema.ts`（drizzle、spec#12.1 + 12.4）、`migrations/`（`0000_schema.sql` は生成、`0001_triggers_and_views.sql` は手書きのトリガー 3 本とビュー 2 つ）、`createDb` / `migrateDb` / `resetDb`（`src/db/client.ts`）が入った。CI は Postgres 16 の service container で `DATABASE_URL` を渡す。R-12.1-*、R-12.2-1/3/4/5、R-12.4-* が green。I2・I6・I7・I9 はアプリ側のトランザクションで担保するので API の Issue に持ち越し（対応表は `todo`）。
 - スキーマ変更の手順: `schema.ts` を直す → `pnpm --filter @gamefeed/api db:generate --name <説明>` → 生成 SQL を読む → トリガー・ビューが要るなら `db:generate:custom --name <説明>` で空の SQL を作って手書き。本番（Supabase）への適用は Actions の `db-migrate` を手動実行（Secrets `SUPABASE_DIRECT_URL`、Session pooler :5432。direct 接続は IPv6 のみで Actions から届かない）。2026-11-05 に `0002` まで適用済み。
