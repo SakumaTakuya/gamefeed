@@ -59,3 +59,9 @@ export async function ensureUser(tx: Db, id: string): Promise<UserRow> {
   }
   throw new Error(`ensureUser: handle の候補が ${HANDLE_ATTEMPTS} 個すべて使われている（${base}）`);
 }
+
+/** BAN された作る側か（mo#A.5）。`users` 行の無い人（まだ何も作っていない）は false */
+export async function isBanned(db: Db, id: string): Promise<boolean> {
+  const [row] = await db.select({ status: users.status }).from(users).where(eq(users.id, id));
+  return row?.status === "banned";
+}

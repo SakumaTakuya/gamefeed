@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createApp } from "../../src/app.ts";
 import { type Auth, createAuth } from "../../src/auth.ts";
 import { recordAuthorPlay } from "../../src/author-play.ts";
+import { oauthAccessToken, oauthClient } from "../../src/db/auth-schema.ts";
 import { createDb, type Db, migrateDb, resetDb } from "../../src/db/client.ts";
 import * as s from "../../src/db/schema.ts";
 import { listMyGames, republishGame, unpublishGame } from "../../src/my-games.ts";
@@ -242,8 +243,7 @@ dbSuite("POST /api/moderation/{posts|users}/{id}/{kind}（mo#A.7）", () => {
       (r) => r.resolution,
     );
   const actions = () => db.select().from(s.moderationActions).orderBy(s.moderationActions.id);
-  const locks = async () =>
-    (await db.select().from(s.treeLocks)).map((l) => l.rootPostId).sort();
+  const locks = async () => (await db.select().from(s.treeLocks)).map((l) => l.rootPostId).sort();
   /** 最後に KV に書いた値 */
   const serving = () => Object.fromEntries(kvPuts.map((p) => [p.postId, p.status]));
   async function expectError(res: Response, status: number, error: string): Promise<void> {
@@ -1307,10 +1307,24 @@ dbSuite("POST /api/moderation/{posts|users}/{id}/{kind}（mo#A.7）", () => {
     it("R-mo.A5-3 ログインが無効になる: 今のセッションが切れ、新しいログインも断る。ほかの人は変わらない", async () => {
       const mine = (cookie: string) => app.request("/api/me/games", { headers: { cookie } });
       expect((await mine(author.cookie)).status).toBe(200);
+      // JWT でない形で出したアクセストークンは、行があるあいだ有効
+      await db.insert(oauthClient).values({ id: "c", clientId: "c", redirectUris: [] });
+      await db.insert(oauthAccessToken).values(
+        [author, other].map((u) => ({
+          id: u.id,
+          token: u.id,
+          clientId: "c",
+          userId: u.id,
+          scopes: [],
+        })),
+      );
       await asOwner("ban_user", author.id, "users");
 
       await expectError(await mine(author.cookie), 401, "unauthorized");
       expect((await mine(other.cookie)).status).toBe(200);
+      expect(await db.select({ id: oauthAccessToken.id }).from(oauthAccessToken)).toEqual([
+        { id: other.id },
+      ]);
       const test = ((await auth.$context) as unknown as { test: TestHelpers }).test;
       await expect(test.login({ userId: author.id })).rejects.toMatchObject({
         body: { code: "banned" },

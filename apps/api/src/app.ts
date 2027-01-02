@@ -27,7 +27,13 @@ import {
   themePreview,
 } from "./link-preview.ts";
 import { createMcpFetchHandler } from "./mcp.ts";
-import { POST_OPERATIONS, parseModerationReason } from "./moderation.ts";
+import {
+  type Moderated,
+  type ModerationDeps,
+  POST_OPERATIONS,
+  parseModerationReason,
+  USER_OPERATIONS,
+} from "./moderation.ts";
 import { deleteDraft, listMyGames, republishGame, unpublishGame } from "./my-games.ts";
 import { CONSENT_SCRIPT, consentPage, SIGN_IN_SCRIPT, signInPage } from "./pages.ts";
 import { issuePlayToken } from "./play-token.ts";
@@ -48,6 +54,7 @@ import { securityHeaders } from "./security-headers.ts";
 import { recordSinglePlay } from "./single-plays.ts";
 import { readTodayTheme } from "./themes.ts";
 import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns.ts";
+import { isBanned } from "./users.ts";
 
 // REST API・Better Auth・MCP サーバはすべてこの app に載せる。
 // Vercel からは /api/index.ts 経由で、ローカルは src/dev.ts から起動する。
@@ -65,7 +72,8 @@ import { deviceKindOf, parseTurn, type ReplayStorage, settleTurn } from "./turns
 //   /api/posts/:id/unpublish   非公開にする / /republish 再公開（POST。作者だけ。mc#A.13）
 //   /api/posts/:id             下書きの削除（DELETE。作者だけ。mc#A.13）
 //   /api/posts/:id/play-token  下書きの試遊トークン（ログイン済みの作者だけ。se#A.5）
-//   /api/moderation/posts/:id/restore  運営の復帰（POST。MODERATOR_IDS のユーザーだけ。mo#A.7、se#A.8）
+//   /api/moderation/posts/:id/:kind  運営の操作のうち投稿が対象（POST。MODERATOR_IDS のユーザーだけ。mo#A.7、se#A.8）
+//   /api/moderation/users/:id/:kind  同じくユーザーが対象（restrict / restore / ban_user）
 //   /api/runs              ランの作成（匿名可。主体は X-Device-Id。run#A.3）
 //   /api/runs/:id/turns/:t 手番 t の結果を記録に足す（そのランの主体だけ。run#A.3、sc#A.2）
 //   /api/runs/:id          閉じたランの成績表を読む（誰でも。返す範囲が主体で変わる。run#A.3）
@@ -475,10 +483,17 @@ export function createApp(input: AppInput): Hono {
     return result.ok ? c.body(null, 204) : meFailure(c, result.error);
   });
 
-  // 運営の操作のうち投稿を対象にするもの（mo#A.7）。se#A.8: MODERATOR_IDS に含まれるユーザーだけが呼べる。
-  // 権限の無い人には、投稿があるかどうかも本文の形も答えない（先に forbidden）
-  for (const [kind, operate] of Object.entries(POST_OPERATIONS)) {
-    app.post(`/api/moderation/posts/:id/${kind}`, async (c) => {
+  // 運営の操作（mo#A.7）。se#A.8: MODERATOR_IDS に含まれるユーザーだけが呼べる。
+  // 権限の無い人には、対象があるかどうかも本文の形も答えない（先に forbidden）
+  const moderation = (
+    path: string,
+    operate: (
+      deps: ModerationDeps,
+      id: string,
+      by: { moderatorId: string; reason: string },
+    ) => Promise<Moderated<object>>,
+  ) =>
+    app.post(path, async (c) => {
       c.header("cache-control", "no-store");
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
       if (!session) return c.json({ error: "unauthorized" }, 401);
@@ -489,13 +504,28 @@ export function createApp(input: AppInput): Hono {
       const reason = parseModerationReason(await c.req.json().catch(() => null));
       if (!reason) return c.json({ error: "invalid_request" }, 400);
       const result = await operate(
-        { db: publish.db, now: publish.now, kv },
-        { postId: c.req.param("id"), moderatorId: session.user.id, reason },
+        {
+          db: publish.db,
+          now: publish.now,
+          kv,
+          ...(input.replayCleaner ? { replays: input.replayCleaner } : {}),
+        },
+        c.req.param("id") as string,
+        { moderatorId: session.user.id, reason },
       );
       return result.ok
         ? c.json(result.value)
         : c.json({ error: result.error }, MODERATION_ERROR_STATUS[result.error]);
     });
+  for (const [kind, operate] of Object.entries(POST_OPERATIONS)) {
+    moderation(`/api/moderation/posts/:id/${kind}`, (deps, postId, by) =>
+      operate(deps, { postId, ...by }),
+    );
+  }
+  for (const [kind, operate] of Object.entries(USER_OPERATIONS)) {
+    moderation(`/api/moderation/users/:id/${kind}`, (deps, userId, by) =>
+      operate(deps, { userId, ...by }),
+    );
   }
 
   // 今日のお題（run#A.3、#377）。匿名で呼べ、セッションも端末も引かない。
@@ -589,8 +619,10 @@ export function createApp(input: AppInput): Hono {
   const mcpHandler = createMcpFetchHandler(publish);
   const protectedMcp = requireMcpAuth(
     auth,
-    (req, claims) =>
-      mcpHandler.fetch(req, {
+    async (req, claims) => {
+      // アクセストークン（JWT）は期限まで検証を通る。BAN された人の分は、ここで無効として扱う（mc#A.2）
+      if (claims.sub && (await isBanned(publish.db, claims.sub))) return bannedToken(baseURL);
+      return mcpHandler.fetch(req, {
         authInfo: {
           token: req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "",
           clientId: typeof claims.client_id === "string" ? claims.client_id : "",
@@ -598,7 +630,8 @@ export function createApp(input: AppInput): Hono {
           ...(claims.exp !== undefined ? { expiresAt: claims.exp } : {}),
           extra: { userId: claims.sub },
         },
-      }),
+      });
+    },
     { resource: `${baseURL}${MCP_PATH}` },
   );
   app.post(MCP_PATH, (c) => protectedMcp(c.req.raw));
@@ -606,6 +639,20 @@ export function createApp(input: AppInput): Hono {
   app.on(["GET", "DELETE"], MCP_PATH, (c) => c.text("Method not allowed", 405));
 
   return app;
+}
+
+/** トークンが無効なときの MCP の応答。@better-auth/mcp が無効なトークンに返す形に、RFC 6750 の `error` を足す */
+function bannedToken(baseURL: string): Response {
+  const metadata = `${baseURL}/.well-known/oauth-protected-resource${MCP_PATH}`;
+  return Response.json(
+    { jsonrpc: "2.0", error: { code: -32000, message: "invalid token" }, id: null },
+    {
+      status: 401,
+      headers: {
+        "www-authenticate": `Bearer error="invalid_token", resource_metadata="${metadata}"`,
+      },
+    },
+  );
 }
 
 /** 環境変数から app を組む。足りなければ認証系だけ 503 にした app を返す。 */

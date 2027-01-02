@@ -14,9 +14,11 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp } from "@better-auth/mcp";
 import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import { authSchema } from "./db/auth-schema.ts";
 import type { Db } from "./db/client.ts";
+import { isBanned } from "./users.ts";
 
 export const AUTH_BASE_PATH = "/api/auth";
 export const MCP_PATH = "/api/mcp";
@@ -52,6 +54,21 @@ export function createAuth(opts: AuthOptions) {
     socialProviders: opts.google
       ? { google: { clientId: opts.google.clientId, clientSecret: opts.google.clientSecret } }
       : {},
+    databaseHooks: {
+      session: {
+        create: {
+          // BAN された人のログインを断る（mo#A.5）。今あるセッションは BAN の操作が消す（moderation.ts）
+          before: async ({ userId }) => {
+            if (await isBanned(opts.db, userId)) {
+              throw new APIError("FORBIDDEN", {
+                code: "banned",
+                message: "このアカウントは利用できません。",
+              });
+            }
+          },
+        },
+      },
+    },
     plugins: [
       jwt(),
       mcp({
