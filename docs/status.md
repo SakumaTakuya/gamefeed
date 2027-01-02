@@ -3,7 +3,12 @@
 新しいセッションはまずこのファイルを読む。更新は PR をマージするたび、または週次レビューで行う。
 
 ## 現在地（2027-01-02）
-- **アプリのオリジンに se#A.6 のヘッダーを付けた（#281、2027-01-02）**。値は `apps/api/src/security-headers.ts` の 1 か所。API の応答は `app.ts` の最初のミドルウェア、SPA と静的ファイルは Vercel（`vercel.ts` → `apps/api/scripts/vercel-config.ts`）が付ける。両方が付けるパスは無い
+- **運営が投稿を止める API が入った（#426、2027-01-02）**。`POST /api/moderation/posts/{id}/{kind}`、本文 `{reason}`（必須）。`kind` は `restrict`・`remove`・`calibration_confirm`・`calibration_invalidate`（と、前からある `restore`）。`apps/api/src/moderation.ts`
+  - `restrict` / `remove` は通報を `upheld` にし、作者 −20 / −50、通報者 +1。作者の点が 0 になると投稿できなくなる（`post_restricted`）。**戻す操作はまだ無い**（#427）
+  - `served: false` が返ったら、配信は止まっていない。同じ呼び出しをもう一度する（`removed` にも効く）
+  - 画面はまだ無い（#428）。急ぐときは、ログインしたブラウザのコンソールから `fetch` で呼ぶ（`restore` の項と同じ形で、末尾の語を替える）
+  - 公開から 7 日の +5 は、付けた記録の置き場所が決まってから（#434、オーナー承認待ち）
+- **アプリのオリジンに se#A.6 のヘッダーを付けた（#281、PR #424 をマージ、2027-01-02）**。値は `apps/api/src/security-headers.ts` の 1 か所。API の応答は `app.ts` の最初のミドルウェア、SPA と静的ファイルは Vercel（`vercel.ts` → `apps/api/scripts/vercel-config.ts`）が付ける。両方が付けるパスは無い
   - **`vercel.json` は `vercel.ts` に替えた**。`frame-src` に環境ごとの配信オリジンを入れるため（`vercel.json` は固定の文字列しか書けない）。`VITE_GAMES_ORIGIN` が無いか正しくないとデプロイが失敗し、前の版が残る
   - ログインと同意の画面のスクリプトは外に出した（`/api/connect/sign-in.js`・`consent.js`）。アプリの画面にインラインスクリプトは書けない
   - 手元の e2e: `VITE_GAMES_ORIGIN=http://localhost:5301 pnpm --filter @gamefeed/web build` → `DATABASE_URL=<捨ててよい DB> pnpm --filter @gamefeed/api csp:e2e`。画面を足したら、ここにも足す

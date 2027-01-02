@@ -34,6 +34,12 @@ export const REPORT_COEF: Readonly<Record<ReportCategory, number>> = {
 /** コメントの長さの上限（文字数。符号位置で数える） */
 export const REPORT_COMMENT_MAX = 200;
 
+/** 投稿が運営に制限されたときの、作者の信頼スコアの変化。投稿ごとに 1 回（mo#A.5、A.9） */
+export const TRUST_DELTA_RESTRICTED = -20;
+/** 投稿が運営に消された（`remove`）ときの、作者の信頼スコアの変化（mo#A.5、A.9） */
+export const TRUST_DELTA_REMOVED = -50;
+/** 通報が運営に認められた（`upheld`）ときの、通報者の信頼スコアの変化（mo#A.5、A.9） */
+export const TRUST_DELTA_REPORT_UPHELD = 1;
 /** 通報が運営に退けられた（`dismissed`）ときの、通報者の信頼スコアの変化（mo#A.5、A.9） */
 export const TRUST_DELTA_REPORT_DISMISSED = -2;
 

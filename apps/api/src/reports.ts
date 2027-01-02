@@ -17,10 +17,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { ensureActor } from "./actors.ts";
 import type { Db } from "./db/client.ts";
 import { moderationActions, posts, reports, users } from "./db/schema.ts";
-import { type ServeKv, syncServe } from "./publish.ts";
+import { type PostStatus, type ServeKv, statusOf, syncServe } from "./publish.ts";
 
 /** ULID（dm#A.1）。形の違う ID は DB を引かずに「無い」 */
 const POST_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/** 通報を受け付ける投稿状態（mo#A.4） */
+const REPORTABLE: readonly PostStatus[] = ["limited", "public", "restricted"];
 
 export type ReportOutcome = "reported" | "not_found" | "invalid";
 
@@ -63,8 +66,9 @@ export async function reportPost(
       .from(posts)
       .where(eq(posts.id, input.postId))
       .for("update");
-    // 通報の検査の後に下書きが消えた。行が無ければ通報も入らない
-    if (!locked) return false;
+    // 行ロックを待つ間に、消された・非公開になった・運営に消された投稿には付けない。
+    // removed に付いた open の通報は、もう解決できない（mo#A.7）
+    if (!locked || !REPORTABLE.includes(await statusOf(tx, input.postId))) return "not_found";
 
     await tx
       .insert(reports)
@@ -103,6 +107,8 @@ export async function reportPost(
     });
     return true;
   });
+
+  if (restricted === "not_found") return "not_found";
 
   // 配信を止める（se#A.5）。制限済みの投稿でも書き直すので、前回 KV だけ失敗していても次の通報で直る。
   // 書けなくても通報は成功として返す（DB の制限は確定していて、API からはもう見えない。日次の突き合わせも直す）
